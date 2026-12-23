@@ -44,6 +44,10 @@ func (e *Engine) FlowOut(ctx context.Context, v *Viewer, id int64) (*FlowFile, e
 	if err != nil {
 		return nil, err
 	}
+	c, err := e.seenBy(ctx, e.db, v)
+	if err != nil {
+		return nil, err
+	}
 	newest := of.Versions[0]
 	row := newest.row()
 	f := &FlowFile{App: e.App, Name: of.Name, Object: of.Object, Labels: of.Labels, Trigger: newest.Trigger, If: newest.Criteria, Runs: newest.Runs, Stop: newest.Stop,
@@ -51,17 +55,18 @@ func (e *Engine) FlowOut(ctx context.Context, v *Viewer, id int64) (*FlowFile, e
 	var failed error
 	f.named(e, func(table string, id any) any {
 		n := WholeNum(id)
-		if n == 0 {
+		if there, err := e.sees(ctx, c, v, table, n); !there {
+			failed = CmpErr(failed, err)
 			return nil
 		}
 		if table == "webhook" {
 			var name string
-			if !v.Admin || e.db.QueryRowContext(ctx, `SELECT name FROM webhook WHERE id = ? AND is_active = 1`, n).Scan(&name) != nil {
+			if e.db.QueryRowContext(ctx, `SELECT name FROM webhook WHERE id = ? AND is_active = 1`, n).Scan(&name) != nil {
 				return nil
 			}
 			return map[string]any{"address": name}
 		}
-		to, err := e.portable(ctx, e.Catalog(), table, n)
+		to, err := e.portable(ctx, c, table, n)
 		ref, _ := to.(map[string]any)
 		if object, _, is := strings.Cut(Str(ref["record"]), ":"); is {
 			one, refused := e.Get(ctx, v, object, n, []string{"name"})
@@ -83,14 +88,20 @@ func (e *Engine) FlowIn(ctx context.Context, v *Viewer, f FlowFile, within []int
 	if f.App != e.App {
 		return 0, Refusing(400, i18n.T("flow.file_other", "This file is no flow’s. Pick one that was exported from a flow’s page."))
 	}
-	var failed error
+	c, failed := e.seenBy(ctx, e.db, v)
 	f.named(e, func(table string, id any) any {
 		ref, is := id.(map[string]any)
-		if !is {
+		if !is || failed != nil {
 			return nil
 		}
-		to, err := e.flowNames(ctx, v, ref)
-		failed = CmpErr(failed, err)
+		to, err := e.flowNames(ctx, c, v, ref)
+		if err == nil && to != nil {
+			var there bool
+			if there, err = e.sees(ctx, c, v, table, Num(to)); !there {
+				to = nil
+			}
+		}
+		failed = err
 		return to
 	})
 	if failed != nil {
@@ -117,8 +128,7 @@ func (e *Engine) FlowIn(ctx context.Context, v *Viewer, f FlowFile, within []int
 }
 
 // flowNames is the id here of what a file names, if whoever brings it in sees one thing of that name and no more.
-func (e *Engine) flowNames(ctx context.Context, v *Viewer, ref map[string]any) (any, error) {
-	c := e.Catalog()
+func (e *Engine) flowNames(ctx context.Context, c *Catalog, v *Viewer, ref map[string]any) (any, error) {
 	first := func(query, name string) (any, error) {
 		var id int64
 		err := e.db.QueryRowContext(ctx, query, name).Scan(&id)

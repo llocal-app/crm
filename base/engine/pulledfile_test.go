@@ -30,6 +30,30 @@ func (dock) Authorise(context.Context, *Pulling, *http.Request) error { return n
 func (dock) Who(context.Context, *Pulling) (account, name string, e error) {
 	return "dock", "Dock", nil
 }
+
+// keyed is one that is asked with a token, which it stops knowing.
+type keyed struct {
+	dock
+	given *int
+	ended *bool
+}
+
+func (k keyed) Authorise(_ context.Context, p *Pulling, r *http.Request) error {
+	if p.Token == "" {
+		*k.given++
+		p.Token = fmt.Sprint(*k.given)
+	}
+	r.Header.Set("Authorization", p.Token)
+	return nil
+}
+
+func (k keyed) Who(context.Context, *Pulling) (account, name string, e error) {
+	if *k.ended {
+		return "", "", errors.New("Dock didn’t accept the key.")
+	}
+	return "dock", "Dock", nil
+}
+
 func (dock) Describe(context.Context, *Pulling) error { return nil }
 func (dock) Page(context.Context, *Pulling, string, string) ([]bundle.Line, string, bool, error) {
 	return nil, "", true, nil
@@ -60,7 +84,8 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 		}
 		w.Write(long[len(long)/2:])
 	})
-	var given int
+	var given, tokens int
+	var ended bool
 	mux.HandleFunc("/endless", func(w http.ResponseWriter, r *http.Request) {
 		for given = 0; r.Context().Err() == nil && given < 1<<30; given += len(long) {
 			if _, err := w.Write(long); err != nil {
@@ -72,6 +97,15 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 		w.Header().Set("Content-Length", fmt.Sprint(int64(3)<<20))
 		w.WriteHeader(http.StatusOK)
 	})
+	mux.HandleFunc("/barred", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })
+	// It knows only the second token, and has the file elsewhere.
+	mux.HandleFunc("/moved", func(w http.ResponseWriter, r *http.Request) {
+		if n, _ := strconv.Atoi(r.Header.Get("Authorization")); n%2 == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		http.Redirect(w, r, "/whole", http.StatusFound)
+	})
 	site := httptest.NewTLSServer(mux)
 	defer site.Close()
 	pool := x509.NewCertPool()
@@ -81,7 +115,7 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 	e.PullTLS = &tls.Config{RootCAs: pool}
 	e.PullHosts = func(_, host string) bool { return host == u.Host }
 	e.Outside = func(ap netip.AddrPort) bool { return int(ap.Port()) == port }
-	e.Vendor(Vendor{Kind: "dock", Name: "Dock", Host: func(string) bool { return true }, Limits: func(http.Header) time.Duration { return 0 }, Pull: dock{site.URL}})
+	e.Vendor(Vendor{Kind: "dock", Name: "Dock", Host: func(string) bool { return true }, Limits: func(http.Header) time.Duration { return 0 }, Pull: keyed{dock{site.URL}, &tokens, &ended}})
 	company, _ := e.Company(t.Context(), &Viewer{ID: 1, Admin: true})
 	company.LargestFile = 2
 	if err := e.SetCompany(t.Context(), &Viewer{ID: 1, Admin: true}, *company); err != nil {
@@ -159,6 +193,18 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 			t.Errorf("%s: %v, %v, %s kept", at, err, l.Fields, came(id+".part"))
 		}
 	}
+	tokens = 0
+	if l, err := attach("8", "/moved"); err != nil || l.File != "8" || came("8") != "all of it" || tokens != 2 {
+		t.Errorf("by a new token, and from elsewhere: %v, %s, %d tokens", err, came("8"), tokens)
+	}
+	if l, err := attach("9", "/barred"); err != nil || l.Fields["_missing"] != "refused" {
+		t.Errorf("one file the key may not read: %v, %v", err, l.Fields)
+	}
+	ended = true
+	if l, err := attach("10", "/barred"); err == nil || err.Error() != "Dock didn’t accept the key." || l.Fields["_missing"] != nil {
+		t.Errorf("a file, once the key has ended for everything: %v, %v", err, l.Fields)
+	}
+	ended = false
 	if given > 32<<20 {
 		t.Errorf("%d bytes were taken of a file without an end", given)
 	}

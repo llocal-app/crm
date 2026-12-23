@@ -59,8 +59,9 @@ X-CRM-Signature: sha256=5d1f…
 An address may be sent headers too, like an `Authorization` its other end asks for: Setup, API and webhooks, open the
 address, Headers; or in a flow's Call step. A value is typed once. It is sealed with the address, goes to that address and
 no other, and is never shown again: not in Setup, a log, an export or the audit trail, which say its name alone. An
-address's own `https` address can't be changed, so another one starts with none. If an answer repeats a value, it is
-crossed out before it is kept.
+address's own `https` address can't be changed, so another one starts with none. What such an address answers isn't
+kept, as some say back what they were sent: later steps may use it while the run lasts, and the log has its status, its
+length and what kind of answer it was.
 
 ### When a setting changes
 

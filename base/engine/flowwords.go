@@ -290,7 +290,7 @@ func (s *facts) own(name string) (any, bool) {
 		}
 	}
 	if slices.Contains(s.kept, name) {
-		return s.run.value(name), true
+		return s.value(name), true
 	}
 	if fact, own := s.e.flowFacts[name]; own && (fact.On == nil || fact.On(s.f.trigger)) {
 		if s.sample {
@@ -490,7 +490,13 @@ func (s *facts) answer() any {
 	if s.run.kept.Answer == nil {
 		return nil
 	}
-	return group{"status": float64(s.run.kept.Answer.Status), "body": s.run.kept.Answer.Body}
+	k := s.run.kept
+	return group{"status": float64(k.Answer.Status), "body": func() any {
+		if k.Hushed == "" {
+			return k.Answer.Body
+		}
+		return s.hushed(k.Answer.Body, !k.Unsaid)
+	}}
 }
 
 func (s *facts) things(o *Object, ids []int64) []any {

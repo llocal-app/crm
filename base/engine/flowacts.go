@@ -59,7 +59,11 @@ func doKeep(d *Doing) error {
 	if d.r.kept.Values == nil {
 		d.r.kept.Values = map[string]any{}
 	}
-	d.r.kept.Values[d.st.Step.Name] = value
+	name := d.st.Step.Name
+	d.r.kept.Values[name] = value
+	if d.r.kept.Aside = slices.DeleteFunc(slices.Clone(d.r.kept.Aside), func(x string) bool { return x == name }); d.r.told {
+		d.r.kept.Aside = append(d.r.kept.Aside, name)
+	}
 	d.Tells(i18n.T("flow.did.keep", "{dry, select, yes {Would keep} other {Kept}} {value} as {name}", "value", TextOf(value), "name", d.st.Step.Name))
 	return nil
 }

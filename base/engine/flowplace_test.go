@@ -168,17 +168,19 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		d.out.d.Did = fmt.Sprint(strings.Contains(string(body), "length"), strings.Contains(string(body), "Tern"))
 		return err
 	}})
+	fields := []string{"length"}
 	kept := func(steps ...Step) FlowSpec {
 		n++
-		return FlowSpec{Name: fmt.Sprint("Kept ", n), Object: "boat", Trigger: "changed", Detail: Detail{Fields: []string{"length"}}, Within: []int64{y.berth}, Steps: steps}
+		return FlowSpec{Name: fmt.Sprint("Kept ", n), Object: "boat", Trigger: "changed", Detail: Detail{Fields: fields}, Within: []int64{y.berth}, Steps: steps}
 	}
 	log := func(message string, match ...Filter) Step { return Step{Do: "log", Message: message, Match: match} }
 	with := func(f FlowSpec, change func(*FlowSpec)) FlowSpec { change(&f); return f }
+	by := y.cal
 	mine := func(f FlowSpec) (id int64) {
 		t.Helper()
-		id, err := y.SaveFlow(ctx, y.cal, f)
+		id, err := y.SaveFlow(ctx, by, f)
 		ok(err)
-		ok(y.SwitchFlow(ctx, y.cal, id, true, 0))
+		ok(y.SwitchFlow(ctx, by, id, true, 0))
 		return id
 	}
 	change := func(by *Viewer, values map[string]any) {
@@ -190,6 +192,8 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 	_, err := y.db.Exec(`INSERT INTO webhook (id, kind, name, url, secret) VALUES (1, 'call', 'Yard', 'https://yard.example/hook', x'00')`)
 	ok(err)
 
+	// What Cal doesn't see only an Admin has a flow there name, and it gets no more of it.
+	by = y.ada
 	flows := map[string]struct {
 		id   int64
 		want string
@@ -219,6 +223,10 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		t.Errorf("one of the company's, set off by a kept one, did %s", got)
 	}
 
+	if _, err := y.SaveFlow(ctx, y.cal, kept(log("x"))); err == nil || !strings.Contains(err.Error(), "Boats have no field called length.") {
+		t.Errorf("Cal has one start on what Cal doesn't see: %v", err)
+	}
+	by, fields = y.cal, nil
 	refused := func(attack, ask string, err error) {
 		t.Helper()
 		if refusal, is := err.(*Error); !is || refusal.Ask != ask {
@@ -350,7 +358,7 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		}
 	}
 	ok(y.AllowLetters(ctx, y.ada, "shop.example"))
-	if got := y.one(`SELECT sum(kind = 'ask') || ' ' || group_concat(json_extract(body, '$.ask.address', '$.ask.flow', '$.ask.page'), ' ') FROM (SELECT * FROM notification WHERE kind = 'ask' OR kind = 'allowed' AND user_id = 3 ORDER BY id LIMIT 2)`); got != fmt.Sprintf(`0 [null,"Kept 11","/berths/%d/%d"] ["a0@shop.example",null,""]`, y.berth, waits) {
+	if got := y.one(`SELECT sum(kind = 'ask') || ' ' || group_concat(json_extract(body, '$.ask.address', '$.ask.flow', '$.ask.page'), ' ') FROM (SELECT * FROM notification WHERE kind = 'ask' OR kind = 'allowed' AND user_id = 3 ORDER BY id LIMIT 2)`); got != fmt.Sprintf(`0 [null,"Kept 12","/berths/%d/%d"] ["a0@shop.example",null,""]`, y.berth, waits) {
 		t.Errorf("Cal hears that what they asked for is allowed: %s", got)
 	}
 }

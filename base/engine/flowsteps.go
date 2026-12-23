@@ -596,7 +596,7 @@ func call(d *Doing) (did string, err error) {
 	if d.st.Method == "GET" {
 		body = nil
 	}
-	ask := asking{Method: d.st.Method, Path: path, Answer: d.st.Answer, body: body}
+	ask := asking{Method: d.st.Method, Path: path, Answer: d.st.Answer, Hushed: d.r.told, body: body}
 	d.ahead.delivery, d.ahead.answer, did, err = d.e.deliver(d.Ctx, d.st.Webhook, d.r.id, d.id, d.r.f.name, ask, strings.ReplaceAll(d.once(), ":", "."))
 	return did, err
 }
@@ -608,6 +608,11 @@ func doCall(d *Doing) error {
 	}
 	if d.out.d.Did, d.out.d.Delivery = d.ahead.did, d.ahead.delivery; d.st.Answer {
 		d.r.kept.Answer = d.ahead.answer
+		if a := d.ahead.answer; a != nil && a.hushed != "" {
+			d.r.kept.Hushed, d.r.kept.Unsaid = a.hushed, false
+			d.Tells(i18n.T("flow.did.call_hushed", "Called {name}: it answered {status}, {n, plural, one {# byte} other {# bytes}} of {kind, select, json {JSON} text {text} other {data}}. What it says isn’t kept, as that address is sent headers of its own",
+				"name", a.hushed, "status", a.Status, "n", a.size, "kind", a.kind))
+		}
 	}
 	return CmpErr(d.W.counts(), d.ahead.err)
 }

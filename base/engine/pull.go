@@ -125,6 +125,7 @@ func (p *Pulling) download(ctx context.Context, address, name string) error {
 func (p *Pulling) askFile(ctx context.Context, address string, from int64) (*http.Response, error) {
 	client := *p.client
 	client.Timeout = fileWhole
+	anew := false
 	for hop := 0; hop < 2; hop++ {
 		if strings.HasPrefix(address, "/") {
 			address = p.base + address
@@ -169,8 +170,9 @@ func (p *Pulling) askFile(ctx context.Context, address string, from int64) (*htt
 			// It isn't the file it was: begun again, it is asked for whole.
 			from = 0
 			hop--
-		case code == 401 && u.Host == p.Host && p.Token != "":
-			p.Token = ""
+		case code == 401 && u.Host == p.Host && p.Token != "" && !anew:
+			p.Token, anew = "", true
+			hop--
 		default:
 			return nil, &Answered{code, fmt.Sprintf("%s answered %d for a file.", p.Label, code)}
 		}
@@ -203,6 +205,15 @@ func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, si
 		// What it said of the file in an earlier slice may be too old to fetch it by.
 		p.old.Store(true)
 		return errSlice
+	case errors.As(err, &st) && (st.Code == 401 || st.Code == 403):
+		// This file's own, unless the system lets nothing be read any more.
+		if !p.let.Load() {
+			if _, _, ended := p.v.Who(ctx, p); ended != nil {
+				return ended
+			}
+			p.let.Store(true)
+		}
+		l.Fields["_missing"] = "refused"
 	case errors.As(err, &st) && st.Code < 500:
 		l.Fields["_missing"] = "kept"
 	case errors.As(err, &st) && p.failures >= 2:
@@ -236,6 +247,7 @@ type Pulling struct {
 	began       time.Time
 	slice       time.Duration
 	begun       atomic.Bool
+	let         atomic.Bool // the system said in this slice that it still knows whose key this is
 	Staged      *sql.DB
 	Manifest    *bundle.Manifest
 	steps       []pullStep

@@ -98,8 +98,12 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 		if err == nil && len(f.Within) > 1 {
 			f.Change, err = e.keepsAll(ctx, v, f.Within)
 		}
-		if b, broken := set.broken[f.ID]; broken && f.Stop {
-			f.Broken = problemsOf(b.problems)
+		if b, broken := set.broken[f.ID]; err == nil && broken && f.Stop {
+			problems := b.problems
+			if !v.Admin {
+				problems, err = e.amissTo(ctx, v, b.f.spec)
+			}
+			f.Broken = problemsOf(problems)
 		}
 	}
 	if err != nil || e.flowPlaces == nil {
@@ -176,7 +180,10 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 	if err != nil || f == nil {
 		return nil, CmpErr(err, notThere())
 	}
-	c := e.Catalog()
+	c, err := e.seenBy(ctx, e.db, v)
+	if err != nil {
+		return nil, err
+	}
 	err = Each(ctx, e.db, `SELECT v.id, v.number, v.created_at, v.created_by, u.name, v.trigger_kind, v.trigger_detail, v.criteria, v.steps, v.runs, v.stop_when, v.run_by, v.terms
 		FROM flow_version v LEFT JOIN _user u ON u.id = v.created_by WHERE v.flow_id = ? ORDER BY v.number DESC`, []any{id}, func(rows *sql.Rows) error {
 		var fv FlowVersion
@@ -191,9 +198,14 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 		if err := e.owned(&fv.FlowSpec); err != nil {
 			return err
 		}
-		_, problems := e.Compile(ctx, e.db, c, fv.FlowSpec)
+		problems, err := e.amiss(ctx, e.db, c, v, fv.FlowSpec)
+		if err != nil {
+			return err
+		}
 		if fv.Problems = problemsOf(c.saysGone(problems)); f.On && f.Live != nil && *f.Live == fv.Number {
-			f.Broken = fv.Problems
+			if _, whole := e.Compile(ctx, e.db, e.Catalog(), fv.FlowSpec); len(whole) > 0 {
+				f.Broken = fv.Problems
+			}
 		}
 		f.Versions = append(f.Versions, fv)
 		return nil
@@ -299,7 +311,13 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		if err := e.letOut(w.Ctx, w.Tx, v, spec.ID, &spec); err != nil && !(spec.brought && TurnedDown(err)) {
 			return err
 		}
-		if _, problems := w.e.Compile(w.Ctx, w.Tx, c, spec); len(problems) > 0 && !(spec.brought && brings(problems)) {
+		seen, err := e.seenBy(w.Ctx, w.Tx, v)
+		if err != nil {
+			return err
+		}
+		if problems, err := e.amiss(w.Ctx, w.Tx, seen, v, spec); err != nil {
+			return err
+		} else if len(problems) > 0 && !(spec.brought && brings(problems)) {
 			return AllWrong(problems)
 		}
 		id = spec.ID
@@ -388,6 +406,9 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 			return CmpErr(w.Exec(`UPDATE flow SET is_active = 0 WHERE id = ?`, id), w.Audit("flow", "changed", name, map[string]any{"id": id, "is_active": false}))
 		}
 		f, problems, err := w.e.version(w.Ctx, w.Tx, c, id, number)
+		if err == nil && !v.Admin && (len(problems) > 0 || e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_version WHERE id = ? AND by_admin = 1`, f.version) != nil) {
+			problems, err = e.amissTo(w.Ctx, v, f.spec)
+		}
 		if err != nil {
 			return err
 		}

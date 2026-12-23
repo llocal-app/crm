@@ -23,6 +23,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -260,10 +261,13 @@ func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery strin
 	resp.Body.Close()
 	answer = to.hushed(answer)
 	t.status = resp.StatusCode
-	t.answer = &answered{Status: t.status, Body: string(answer)}
+	t.answer = &answered{Status: t.status, Body: string(answer), size: len(answer), kind: map[bool]string{true: "text", false: "data"}[utf8.Valid(answer)]}
+	if len(to.Headers) > 0 {
+		t.answer.hushed = t.name
+	}
 	var read any
 	if json.Unmarshal(answer, &read) == nil {
-		t.answer.Body = read
+		t.answer.Body, t.answer.kind = read, "json"
 	}
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode <= 299:

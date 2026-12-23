@@ -144,6 +144,9 @@ func (k *Checking) Step() *Step { return &k.st.Step }
 
 func (k *Checking) Object() *Object { return k.on }
 
+// Catalog is what the flow may name, which is less than there is where whoever writes it sees less.
+func (k *Checking) Catalog() *Catalog { return k.c }
+
 // Viewer is who the flow reads as, nil where nothing is kept from it.
 func (k *Checking) Viewer() *Viewer { return k.facts.who }
 

@@ -1,26 +1,32 @@
 package engine
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 )
 
 // A token given for one address goes there and nowhere else: not to another, not in the list, the audit trail, a run, a
-// call's log or an export, whatever the address says back.
+// call's log or an export, whatever the address says back and however it spells it.
 func TestAHeaderGoesToItsAddressAlone(t *testing.T) {
-	const token, other = "tk-5f0c9a7be1", "Basic dXNlcjpwYXNzd29yZA=="
+	const token, other = "tk/5f0c+9a7be1", "Basic dXNlcjpwYXNzd29yZA=="
+	spelled := []string{token, strings.ReplaceAll(token, "/", `\/`), url.QueryEscape(token), base64.StdEncoding.EncodeToString([]byte(token)), hex.EncodeToString([]byte(token))}
 	y, ctx := newQuay(t), t.Context()
 	y.SetKey(strings.Repeat("k", 32))
 	y.Outside = func(netip.AddrPort) bool { return true }
-	heard := map[string]http.Header{}
+	heard, told := map[string]http.Header{}, map[string]string{}
 	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		heard[r.URL.Path] = r.Header.Clone()
-		json.NewEncoder(w).Encode(r.Header)
+		body, _ := io.ReadAll(r.Body)
+		heard[r.URL.Path], told[r.URL.Path] = r.Header.Clone(), string(body)
+		io.WriteString(w, strings.Join(spelled, " "))
 	}))
 	defer far.Close()
 	ok := func(err error) {
@@ -64,12 +70,37 @@ func TestAHeaderGoesToItsAddressAlone(t *testing.T) {
 		t.Error("a redirect takes a token off the secure line")
 	}
 
-	runs := y.on(FlowSpec{Name: "Build", Object: "boat", Trigger: "changed", Steps: []Step{
-		{Do: "call", Webhook: build, Answer: true}, {Do: "log", Message: "It said {{answer.body}}"}, {Do: "call", Webhook: chat, Message: "{{answer.body}}"}}})
+	// Later steps have the answer while the run lasts, and no line says it: not one that is given it, nor one it stops.
+	builds := func(name string, last Step) int64 {
+		return y.on(FlowSpec{Name: name, Object: "boat", Trigger: "changed", Steps: []Step{
+			{Do: "keep", Name: "ours", Message: "Tuesday"}, {Do: "call", Webhook: build, Answer: true}, {Do: "log", Message: "It said {{answer.body}}"}, {Do: "keep", Name: "theirs", Message: "{{answer.body.toUpperCase()}}"},
+			{Do: "log", Message: "{{theirs}}", Match: []Filter{{"{{answer.body}}", "contains", "5f0c"}}}, {Do: "log", Message: "Not today", Match: []Filter{{"{{theirs}}", "=", "no"}}},
+			{Do: "log", Message: "{{answer.status}} on {{ours}}"}, {Do: "call", Webhook: chat, Message: "{{answer.body}}"}, last}})
+	}
+	const isnt = "Done with what Build server answered, which isn’t shown: that address is sent headers of its own"
+	lines := fmt.Sprintf("Kept Tuesday as ours\nCalled Build server: it answered 200, %d bytes of text. What it says isn’t kept, as that address is sent headers of its own\n%s\n%s\n%s\nSkipped: its condition wasn’t met.\n200 on Tuesday\n%s\n",
+		len(strings.ReplaceAll(strings.Join(spelled, " "), token, "•••")), isnt, isnt, isnt, isnt)
+	runs, fails := builds("Builds", Step{Do: "log", Message: "{{ours}}"}), builds("Fails", Step{Do: "set", Values: map[string]any{"length": "{{theirs}}"}})
 	ok(y.Update(ctx, y.ada, "boat", y.tern, map[string]any{"length": 9}, nil))
 	y.drain()
-	if said := y.said(runs); !strings.HasPrefix(said, "done:") || !strings.Contains(said, "•••") {
-		t.Errorf("the run: %s", said)
+	if got, want := y.said(runs), "done:\n"+lines+"Tuesday"; got != want {
+		t.Errorf("the run said\n%s\nwant\n%s", got, want)
+	}
+	if got, want := y.said(fails), "failed:\n"+lines+"It can’t be done with what Build server answered, which isn’t shown: that address is sent headers of its own."; got != want {
+		t.Errorf("the run that failed said\n%s\nwant\n%s", got, want)
+	}
+	if !strings.Contains(told["/chat"], spelled[2]) {
+		t.Errorf("a later step was given %q of the answer", told["/chat"])
+	}
+	ended, err := y.Runs(ctx, y.ada, fails, 0, 0)
+	ok(err)
+	ok(y.RetryRun(ctx, y.ada, ended[0].ID))
+	y.drain()
+	if got := y.said(fails); !strings.HasSuffix(got, "What Build server answered went as the run ended. Run the flow again from its start.") {
+		t.Errorf("tried again, it said\n%s", got)
+	}
+	if err := y.ResendDelivery(ctx, y.ada, WholeNum(json.Number(y.one(`SELECT max(id) FROM delivery WHERE webhook_id = ?`, chat)))); err == nil || !strings.Contains(err.Error(), "isn’t kept") {
+		t.Errorf("a call that said the answer, sent again: %v", err)
 	}
 	if got := heard["/build"]; got.Get("Authorization") != "Bearer "+token || got.Get("X-Pool") != "large" || got.Get("X-Team") != "" || !strings.HasPrefix(got.Get("X-HARBOR-Signature"), "sha256=") {
 		t.Errorf("the build server heard %v", got)
@@ -95,8 +126,8 @@ func TestAHeaderGoesToItsAddressAlone(t *testing.T) {
 		}
 	}
 	for place, says := range places {
-		for _, secret := range []string{token, other[6:], signed} {
-			if strings.Contains(says, secret) {
+		for _, secret := range append([]string{other[6:], signed}, spelled...) {
+			if strings.Contains(strings.ToLower(says), strings.ToLower(secret)) {
 				t.Errorf("%s says %s", place, secret)
 			}
 		}
