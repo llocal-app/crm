@@ -67,7 +67,16 @@ func (e *Engine) Quiet(c *Catalog, after time.Time) time.Time {
 	return at
 }
 
-func (e *Engine) Work(ctx context.Context) (bool, error) { return e.work(ctx, 0) }
+// Work does one slice of what is due, and says whether there may be more. That there is none it says only once the runner
+// that goes with each write has done too.
+func (e *Engine) Work(ctx context.Context) (bool, error) {
+	if more, err := e.work(ctx, 0); more || err != nil || e.hurried.Load() == 0 {
+		return more, err
+	}
+	e.runner.Lock()
+	defer e.runner.Unlock()
+	return e.work(ctx, 0)
+}
 
 func (e *Engine) WorkOn(ctx context.Context, id int64) error {
 	_, err := e.work(ctx, id)
@@ -159,6 +168,8 @@ func (e *Engine) hurry() {
 		return
 	}
 	go func() {
+		e.runner.Lock()
+		defer e.runner.Unlock()
 		defer func() {
 			if crash := recover(); crash != nil {
 				e.hurried.Store(0)
@@ -169,7 +180,7 @@ func (e *Engine) hurry() {
 			seen := e.hurried.Load()
 			for more := true; more && time.Now().Before(until); {
 				var err error
-				if more, err = e.Work(context.Background()); err != nil {
+				if more, err = e.work(context.Background(), 0); err != nil {
 					log.Printf("due work: %v", err)
 				}
 			}

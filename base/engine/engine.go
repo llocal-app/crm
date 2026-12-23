@@ -40,6 +40,7 @@ type Engine struct {
 	flows     atomic.Pointer[flowSet]
 	hurries   bool
 	hurried   atomic.Int32
+	runner    sync.Mutex
 	Outside   func(netip.AddrPort) bool
 	PullHosts func(vendor, host string) bool
 	PullTLS   *tls.Config

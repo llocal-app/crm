@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -407,6 +408,21 @@ func TestWhatAFlowIsRefused(t *testing.T) {
 }
 
 // A flow that can't run is named before its field is deleted, and told of once after, as one that fails is.
+func TestWhatAWriteLeavesDueIsDoneAtOnce(t *testing.T) {
+	y := newQuay(t)
+	y.on(FlowSpec{Name: "Measure", Object: "boat", Trigger: "changed", Detail: Detail{Fields: []string{"name"}}, Steps: []Step{{Do: "set", Values: map[string]any{"length": 9}}}})
+	y.AtOnce()
+	if err := y.Update(t.Context(), y.ada, "boat", y.tern, map[string]any{"name": "Tern II"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for y.hurried.Load() > 0 {
+		runtime.Gosched()
+	}
+	if got := y.one(`SELECT length || ' ' || (SELECT count(*) FROM job WHERE kind = 'flow_run') FROM boat WHERE id = ?`, y.tern); got != "9.0 0" {
+		t.Errorf("without a page or the tick she is %s", got)
+	}
+}
+
 func TestWhatBecomesOfAFlowIsTold(t *testing.T) {
 	y := newQuay(t)
 	ctx := t.Context()
