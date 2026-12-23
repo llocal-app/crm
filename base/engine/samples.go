@@ -102,6 +102,8 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err err
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
+	sampling.Lock()
+	defer sampling.Unlock()
 	run, state, err := e.SampleState(ctx)
 	if err != nil || state != "done" {
 		return 0, err
