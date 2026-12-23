@@ -109,7 +109,7 @@ func (a *App) setupTools(on shared) {
 		Description: "The company's settings, for an Admin: its name, currency, time zone, the month its year starts in (fiscal_year_month, 1 to 12: every quarter " +
 			"and year in reports and dashboards counts from it), and the hours it works.", Input: Args()})
 	on.Tool("PUT /api/setup/company", kit.Tool{Name: "change_company", Title: "Change the company's settings",
-		Description: "Sets the company's settings, for an Admin: send them whole, as read_company gives them, changed. Changing fiscal_year_month moves every " +
+		Description: "Sets the company's settings, for an Admin: send these all, as read_company gives them, with what changes. Its other settings stay. Changing fiscal_year_month moves every " +
 			"quarter and year reports count. Ask the person first.",
 		Input: Args("name string", "currency string: three letters, like USD", "time_zone string: like America/Denver", "fiscal_year_month integer: 1 to 12",
 			`hours objects: each {"weekday": 1, "from_minute": 540, "to_minute": 1020}, 0 is Sunday`)})
