@@ -14,7 +14,9 @@ import (
 // seenBy is the catalog as though what somebody doesn't see weren't in it. A flow that names such a thing is answered as one
 // that names nothing: else what is said of it would tell its label, its place and its choices.
 func (e *Engine) seenBy(ctx context.Context, q Queryer, v *Viewer) (*Catalog, error) {
-	if v.Admin {
+	if v == nil {
+		return nil, OnlyAdmin(v)
+	} else if v.Admin {
 		return e.Catalog(), nil
 	}
 	c, err := e.read(ctx, q)

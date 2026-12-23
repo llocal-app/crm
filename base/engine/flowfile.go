@@ -95,12 +95,6 @@ func (e *Engine) FlowIn(ctx context.Context, v *Viewer, f FlowFile, within []int
 			return nil
 		}
 		to, err := e.flowNames(ctx, c, v, ref)
-		if err == nil && to != nil {
-			var there bool
-			if there, err = e.sees(ctx, c, v, table, Num(to)); !there {
-				to = nil
-			}
-		}
 		failed = err
 		return to
 	})
