@@ -580,7 +580,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip", "standing.RoundTrip", "standing.CloseIdleConnections",
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
-		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
+		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "sparing.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
 		"Step.MarshalJSON", "Step.UnmarshalJSON", "Standing.ToAll", "Asking.Say", "Asking.Tell", "Asking.Like", "Answer.Row", "Answer.Of", "Behind", "Point", "UsualOf", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
