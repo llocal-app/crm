@@ -68,6 +68,8 @@ export function placement(el: HTMLElement, opener: HTMLElement, align: 'left' | 
 
 @Component({
   selector: 'app-pop',
+  // The name and the role are the box's own.
+  host: { '[attr.role]': 'null' },
   template: `<div #el popover="manual" class="cpop" [class]="look()" [class.under]="under()" [attr.role]="role()" [attr.aria-label]="label()" (keydown)="key($event)" (click)="chose($event)"><ng-content /></div>`,
 })
 export class Pop {
@@ -115,10 +117,12 @@ export class Pop {
     el.classList.remove('side');
     delete el.dataset['title'];
     const at = opener.getBoundingClientRect();
-    if (this.fits()) el.style.removeProperty('max-height');
+    el.style.removeProperty('max-height');
     let p = placement(el, opener, this.align());
-    if (p.sheet && this.fits()) {
-      el.style.maxHeight = `${Math.max(innerHeight - at.bottom, at.top) - 16}px`;
+    // Out of a form it opens under its button where there is any room, never over what is being filled in.
+    const inForm = !!opener.closest('[popover], dialog'), below = innerHeight - at.bottom;
+    if (p.sheet && (this.fits() || inForm)) {
+      el.style.maxHeight = `${(inForm && below > 200 ? below : Math.max(below, at.top)) - 16}px`;
       el.style.overflowY = 'auto';
       p = placement(el, opener, this.align());
     }

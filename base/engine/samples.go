@@ -48,7 +48,7 @@ func (e *Engine) SampleState(ctx context.Context) (id int64, state string, err e
 func (e *Engine) noSample(ctx context.Context) error {
 	in, err := e.SampleIn(ctx)
 	if err == nil && in != 0 {
-		err = Refusing(409, i18n.T("sample.first", "Sample data is in: remove it first, so what you move in is never mixed with it."))
+		err = Refusing(409, i18n.T("sample.first", "Remove the sample data first, so nothing is mixed with it."))
 	}
 	return err
 }

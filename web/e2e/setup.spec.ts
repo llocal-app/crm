@@ -68,7 +68,7 @@ test('an Admin makes Project with six fields, a lookup, a formula and a roll-up,
     await expect(p.locator('.fok')).toContainText('Gives Money');
   });
   // Saved, it is said one way, Money, and its formula comes back as it was typed: labels, never names.
-  await expect(page.locator('.fl li', { hasText: 'Budget left' }).locator('.c-label .meta')).toHaveText(/^Formula · Money/);
+  await expect(page.locator('.fl .fl-r', { hasText: 'Budget left' }).locator('.c-label .meta')).toHaveText(/^Formula · Money/);
   await page.locator('.fl').getByRole('button', { name: 'Budget left', exact: true }).click();
   await expect(panel(page).getByRole('textbox', { name: /Formula/ })).toHaveValue('Budget * 0.8');
   await expect(panel(page).locator('.fok')).toContainText('Gives Money');
@@ -223,7 +223,7 @@ test('at a phone: a field is made in the sheet, and Access is read one role at a
     await shot(page, '08b-new-field-form', false);
     await panel(page).getByRole('button', { name: 'Add field' }).click();
     await expect(page.locator('.fl', { hasText: label })).toBeVisible();
-    await expect(page.locator('.fl li', { hasText: label })).toContainText('leads only');
+    await expect(page.locator('.fl .fl-r', { hasText: label })).toContainText('leads only');
     await page.goto('/setup/access');
     await page.getByRole('tab', { name: 'Sales' }).click();
     await expect(page.locator('.acc-p li').first()).toBeVisible();

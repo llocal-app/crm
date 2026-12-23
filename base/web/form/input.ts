@@ -24,7 +24,7 @@ import { t } from '../i18n';
         <button type="button" class="lk-x" [attr.aria-label]="t('common.clear', 'Clear')" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
       }
     </div>
-    <app-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
+    <app-pop #pop look="pop lk-pop" role="listbox" [label]="target()?.plural_label ?? ''" [hold]="true" [under]="true">
       @for (hit of hits(); track hit.id; let i = $index) {
         <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="pick(hit)">
           <app-tile [object]="hit.object" /><span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>

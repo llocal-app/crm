@@ -124,4 +124,10 @@ input[type="checkbox"]:checked{background-size:16px}
   .chip:not(:has(>button))::after,.chip>button::after,.seg>*::after{content:"";position:absolute;inset:-8px 0}
   .addone::after{content:"";position:absolute;inset:-11px}
   .back::after{content:"";position:absolute;inset:-12px -8px}
+  :where(input:is([type=checkbox],[type=radio]),.chipadd,a.rchip,.fwr-n,.lk-x,.su-om,.su-o.plus,.tl-when,.s-all,.wk-open,.rt-copy,.fw-add,.fw-as,.appsw,.db-name,button.ch-v,.pe-sign a,.days button){
+    position:relative;
+    &::after{content:"";position:absolute;inset:50% auto auto 50%;width:max(100%,var(--tap));height:max(100%,var(--tap));translate:-50% -50%}
+  }
+  .views a{min-width:var(--tap);text-align:center}
+  :is(.heat button,select.chip,.au-part){min-height:var(--tap)}
 }

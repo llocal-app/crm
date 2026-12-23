@@ -142,9 +142,9 @@ export class NewObject {
               @if (find()) {<p class="meta fl-filtered">{{ t('setup.fields.filtered', 'Showing the fields that match “{typed}”', { typed: find() }) }}</p>}
               <div class="sheet fl" role="table" [attr.aria-label]="t('formula.fields', 'Fields')" [class.narrow]="panel() !== undefined" [class.no-u]="!shownFields().some(f => f.is_unique)" [class.no-h]="!shownFields().some(f => hiddenFrom(f) || trouble(f))">
                 <div class="fl-head hide-phone" role="row"><span role="columnheader" class="grow">{{ t('formula.field', 'Field') }}</span><span role="columnheader">{{ t('marks.required', 'Required') }}</span><span role="columnheader" class="c-u">{{ t('setup.fields.unique', 'Unique') }}</span><span role="columnheader" class="c-hi">{{ t('setup.fields.history', 'History') }}</span><span role="columnheader" class="c-hid">{{ t('setup.fields.hidden_from', 'Hidden from') }}</span></div>
-                <ul>
+                <div role="rowgroup">
                   @for (f of listed(); track f.name) {
-                    <li role="row" [class.on]="panel() === f.name" [class.over]="over() === f.name" [draggable]="placed(f.name)" (dragstart)="dragField = f.name" (dragend)="dragField = ''; over.set('')" (dragover)="overField($event, f.name)" (drop)="dropField(f.name)">
+                    <div role="row" class="fl-r" [class.on]="panel() === f.name" [class.over]="over() === f.name" [draggable]="placed(f.name)" (dragstart)="dragField = f.name" (dragend)="dragField = ''; over.set('')" (dragover)="overField($event, f.name)" (drop)="dropField(f.name)">
                       @if (placed(f.name)) {<button type="button" class="vgrip hide-phone" [attr.aria-label]="t('common.move_keys', 'Move {name} with the arrow keys', { name: f.label })" (keydown)="fieldKey($event, f.name)"><app-i m="drag" [s]="14" /></button>} @else {<span class="vgrip hide-phone"></span>}
                       <app-tg [type]="typeOf(f)" />
                       <span class="c-label" role="cell"><button type="button" class="name" (click)="open(f.name)">{{ f.label }}</button><span class="meta" [attr.title]="$any(f).formula ? labelled(o()!.fields, $any(f).formula) : null">{{ kindOf(typeOf(f)).label }}@if (more(f); as m) { · {{ m }}}@if (f.is_custom) { · {{ t('setup.field.custom', 'custom') }}}@if (shared() && !sharedField(f)) { · {{ t('setup.object.only', '{objects, lower} only', { objects: o()!.plural_label }) }}}@if (!placed(f.name) && sections().length) { · {{ t('setup.fields.off_page', 'not on the page') }}}</span><button type="button" class="api hide-phone" [title]="t('setup.fields.copy_api', 'API name: press to copy it')" [attr.aria-label]="t('setup.fields.copy_api_of', 'Copy the API name {name}', { name: f.name })" (click)="copy(f.name)">{{ f.name }}@if (copied() === f.name) {<span class="api-ok" role="status"><app-i m="done" [s]="12" [b]="true" />{{ t('setup.field.copied', 'Copied') }}</span>} @else if (copied() === '!' + f.name) {<span class="api-ok no" role="status"><app-i m="late" [s]="12" [b]="true" />{{ t('setup.field.not_copied', 'Not copied') }}</span>}</button></span>
@@ -152,13 +152,13 @@ export class NewObject {
                       <span class="c-m c-u hide-phone" role="cell">@if (f.is_unique) {<app-i m="yes" [s]="16" [b]="true" role="img" [attr.aria-label]="t('setup.fields.unique', 'Unique')" />}</span>
                       <span class="c-m c-hi hide-phone" role="cell">@if (f.is_tracked) {<app-i m="history" [s]="16" role="img" [attr.aria-label]="t('setup.fields.keeps', 'Keeps history')" />}</span>
                       <span class="c-m c-hid" role="cell">@if (hiddenFrom(f); as h) {<app-hidden><span class="hide-phone">{{ h }}</span></app-hidden>}@if (trouble(f); as t) {<span class="bad" [title]="t"><app-i m="failed" [s]="16" /></span>}</span>
-                    </li>
+                    </div>
                   }
-                  @if (!listed().length) {<li class="fl-none meta">{{ t('setup.fields.none', 'No field matches “{typed}”', { typed: find() }) }}</li>}
+                  @if (!listed().length) {<div role="row" class="fl-r fl-none meta"><span role="cell">{{ t('setup.fields.none', 'No field matches “{typed}”', { typed: find() }) }}</span></div>}
                   @if (draft(); as d) {
-                    <li class="draft"><span class="vgrip hide-phone"></span><app-tg [type]="d.type" /><span class="c-label"><span class="name">{{ d.label || t('setup.field.new', 'New field') }}</span><span class="meta">{{ t('setup.fields.draft', '{type} · not saved', { type: kindOf(d.type).label }) }}</span></span></li>
+                    <div class="fl-r draft"><span class="vgrip hide-phone"></span><app-tg [type]="d.type" /><span class="c-label"><span class="name">{{ d.label || t('setup.field.new', 'New field') }}</span><span class="meta">{{ t('setup.fields.draft', '{type} · not saved', { type: kindOf(d.type).label }) }}</span></span></div>
                   }
-                </ul>
+                </div>
               </div>
               <button type="button" class="btn fab only-phone" [class.primary]="next() === 'field'" (click)="open(null)"><app-i m="add" [s]="18" />{{ t('setup.field.new', 'New field') }}</button>
             }

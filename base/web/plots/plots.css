@@ -67,7 +67,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .days-g>:not(.wk){position:relative;display:grid;place-items:center;min-height:36px;border-radius:8px;background:var(--wash)}
 .days-g>button:not(.wk){background:color-mix(in oklch,var(--accent-fill) calc(6% + var(--heat) * 82%),var(--surface));color:var(--ink);cursor:pointer}
 .days-g>button.deep:not(.wk){color:#fff}
-.days-g small{position:absolute;top:2px;inset-inline-start:5px;font-size:10px;opacity:.72}
+.days-g small{position:absolute;top:2px;inset-inline-start:5px;font-size:10px}
 .days-g b{padding-top:8px;font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
 .days-g .now{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
 
@@ -75,7 +75,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .road .line,.road .gone{position:absolute;top:50%;left:0;height:4px;margin-top:-2px;border-radius:2px;background:var(--rule-strong)}
 .road .line{right:0}
 .road .gone{background:color-mix(in oklch,var(--accent-fill) 38%,var(--surface))}
-.road .mon{position:absolute;bottom:0;color:var(--ink-mute);font-size:var(--m);opacity:.8}
+.road .mon{position:absolute;bottom:0;color:var(--ink-mute);font-size:var(--m)}
 .road .today{position:absolute;top:50%;translate:-50% 12px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong)}
 .road .today::before{content:"";position:absolute;left:50%;top:-20px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:var(--accent-ink)}
 .road .spot{position:absolute;top:50%;width:0}

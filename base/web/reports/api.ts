@@ -173,7 +173,7 @@ export class ReportsApi {
     if (key.value == null) return none();
     const v = String(/^\d{4}-/.test(String(key.value)) ? key.value : key.on ?? key.value);
     if (level?.kind === 'datetime') return key.label ? t('report.what_when', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
-    if (level?.kind === 'date' && key.label) return t('report.what_when', '{what} · {when}', { what: key.label, when: dayIn(v) });
+    if (level?.kind === 'date' && key.label && key.label !== key.value) return t('report.what_when', '{what} · {when}', { what: key.label, when: dayIn(v) });
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {

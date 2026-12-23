@@ -135,17 +135,17 @@ interface Kind { object: string; came: number; short: number; name: string }
 
           @if (r.state === 'done' && r.is_pull && r.has_token) {
             <section class="card" [attr.aria-label]="t('brief.still', 'From now on, work here')">
-              <h2>{{ t('brief.still', 'From now on, work here') }}</h2>
-              <p>{{ t('brief.still.what', 'For what somebody still wrote there, pull again. It brings what is new or changed there, and leaves whatever was changed here too. What was deleted there stays here, and new boards, filters and settings don’t come.') }}</p>
+              <h2>{{ t('brief.still', 'From now on, work here') }}<app-info [text]="t('brief.still.info', 'What was deleted there stays here, and new boards, filters and settings don’t come.')" /></h2>
+              <p>{{ t('brief.still.what', 'Did somebody still write there? Pull again: it brings what is new or changed, and leaves what was changed here.') }}</p>
               <div class="mv-act"><button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="16" />{{ t('move.pull_again', 'Pull again') }}</button><button type="button" class="btn quiet" [disabled]="saving()" (click)="finish()">{{ keyless() ? t('brief.finish', 'Nothing more to pull') : t('brief.remove_token', 'Remove the token') }}</button></div>
             </section>
           }
 
           @if (fresh().length) {
-            <section class="card mb-fresh" [attr.aria-label]="t('brief.fresh', 'New here')">
-              <h2>{{ t('brief.fresh', 'New here') }}<app-info [text]="r.state === 'done' ? t('brief.fresh.made', 'Made for this import. Undo takes them away again, unless something else uses them by then.') : t('brief.fresh.info', 'Not here yet, so the import makes them. Leave one out under Columns.')" /></h2>
+            <section [attr.aria-label]="t('brief.fresh', 'New here')"><details class="card mv-fold mb-fresh" [open]="fresh().length < 7">
+              <summary><h2>{{ t('brief.fresh', 'New here') }}<span class="meta">{{ fresh().length }}</span><app-info [text]="r.state === 'done' ? t('brief.fresh.made', 'Made for this import. Undo takes them away again, unless something else uses them by then.') : t('brief.fresh.info', 'Not here yet, so the import makes them. Leave one out under Columns.')" /></h2><app-i m="opens" [s]="16" /></summary>
               <ul class="mb-chips">@for (f of fresh(); track f[0] + f[1]) {<li class="mv-chip"><span class="meta">{{ f[0] }}</span>{{ f[1] }}</li>}</ul>
-            </section>
+            </details></section>
           }
 
           <app-move-acts [check]="ch" [(keeps)]="keepOn" />
