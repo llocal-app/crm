@@ -56,8 +56,11 @@ export class Shell {
 
   open(name: string) {
     this.app.set(name);
-    localStorage.setItem(`${app.id}.app`, name);
+    if (name !== 'setup') localStorage.setItem(`${app.id}.app`, name);
   }
+  /** The app someone was in before Setup, and the page they were on. */
+  readonly before = signal('/');
+  was() { const name = (this.api.browser && localStorage.getItem(`${app.id}.app`)) || ''; return this.apps().includes(name) ? name : (this.apps().find(a => a === this.api.me()?.home_app) ?? this.apps()[0] ?? ''); }
 
   new(object: string, preset?: Rec, stay = false) {
     this.adding.set({ object, preset, stay });

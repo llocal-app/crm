@@ -87,6 +87,7 @@ function returnTo(y: number) {
         </nav>
       </div>
       <nav class="top-b" #bar [attr.aria-label]="shell.appName()">
+        @if (shell.app() === 'setup') {<a class="otab out" [routerLink]="back()"><app-i m="back" [s]="14" [b]="true" />{{ t('shell.back_to', 'Back to {app}', { app: shell.nameOf(shell.was()) }) }}</a>}
         @for (tab of shell.tabs(); track tab.link.join('/'); let i = $index) {
           <a class="otab" [class.over]="i >= fit()" [attr.tabindex]="i >= fit() ? -1 : null" [routerLink]="tab.link" [class.on]="lit([tab])" [attr.aria-current]="lit([tab]) ? 'page' : null">{{ tab.label }}</a>
         }
@@ -118,7 +119,8 @@ function returnTo(y: number) {
         }
         <hr />
         <a role="menuitem" [routerLink]="shell.bin()"><app-i m="bin" [s]="18" />{{ t('shell.bin', 'Recycle Bin') }}</a>
-        @if (api.me()?.is_admin && shell.app() !== 'setup') {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
+        @if (shell.app() === 'setup') {<a role="menuitem" [routerLink]="back()"><app-i m="back" [s]="18" />{{ t('shell.back_to', 'Back to {app}', { app: shell.nameOf(shell.was()) }) }}</a>}
+        @else if (api.me()?.is_admin) {<a role="menuitem" routerLink="/setup" (click)="shell.open('setup')"><app-i m="setup" [s]="18" />{{ t('shell.setup', 'Setup') }}</a>}
       </app-pop>
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
@@ -151,6 +153,7 @@ export class App {
   private readonly url = signal('');
   private from = '';
   protected readonly beside = signal<Type<unknown> | undefined>(undefined);
+  protected readonly back = computed(() => this.router.parseUrl(this.shell.before()));
 
   protected readonly creatable = computed(() => this.shell.tabs().flatMap(t => (t.object && this.api.object(t.object)?.may.create ? [this.api.object(t.object)!] : [])));
   protected readonly dock = computed(() => {
@@ -170,6 +173,7 @@ export class App {
       else if (this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
       this.from = this.url();
       this.url.set(e.urlAfterRedirects);
+      if (!e.urlAfterRedirects.startsWith('/setup')) this.shell.before.set(e.urlAfterRedirects);
     });
     effect(() => {
       const url = this.url(), tabs = this.api.cat()?.tabs ?? [];
@@ -177,7 +181,7 @@ export class App {
       untracked(() => {
         const app = this.shell.app();
         if (inSetup && app !== 'setup') this.shell.app.set('setup');
-        if (!inSetup && app === 'setup') this.shell.app.set('');
+        if (!inSetup && app === 'setup') this.shell.app.set(this.shell.was());
         const own = tabs.filter(t => t.object === object), home = (own.find(t => t.app === this.api.me()?.home_app) ?? own[0])?.app;
         if (object && home && !tabs.some(t => t.app === this.shell.app() && t.object === object)) {
           const from = this.from;
@@ -193,7 +197,7 @@ export class App {
     afterRenderEffect(onCleanup => {
       this.shell.tabs();
       const bar = this.bar().nativeElement, measure = () => {
-        const tabs = [...bar.querySelectorAll<HTMLElement>('a.otab')], room = bar.clientWidth - 24 - bar.querySelector<HTMLElement>('.more-w')!.offsetWidth;
+        const tabs = [...bar.querySelectorAll<HTMLElement>('a.otab:not(.out)')], room = bar.clientWidth - 24 - [...bar.querySelectorAll<HTMLElement>('.more-w,.out')].reduce((all, one) => all + one.offsetWidth + 2, 0);
         let used = 0, fit = 0;
         for (const t of tabs) {
           used += t.offsetWidth + 2;
