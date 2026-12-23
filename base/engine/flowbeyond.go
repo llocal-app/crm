@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -191,9 +192,17 @@ func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
 	if !v.Admin {
 		return nil
 	}
+	type across struct {
+		n    int
+		kind *StepKind
+		own  any
+	}
+	var steps []across
+	n := -1
 	eachStep(spec.Steps, func(s *Step) error {
-		if own, is := s.Own.(*Beyond); is && own.App != "" {
-			apps = append(apps, own.App)
+		n++
+		if kind := e.stepKinds.of[s.Do]; kind != nil && kind.Across != nil && kind.Across(s.Own) != "" {
+			apps, steps = append(apps, kind.Across(s.Own)), append(steps, across{n, kind, s.Own})
 		}
 		return nil
 	})
@@ -202,5 +211,44 @@ func (e *Engine) follows(ctx context.Context, v *Viewer, spec FlowSpec) error {
 			return err
 		}
 	}
+	var wrong []FieldError
+	for _, s := range steps {
+		if s.kind.Fits == nil {
+			continue
+		}
+		all, err := s.kind.Fits(ctx, v, s.own)
+		if err != nil {
+			return err
+		}
+		for _, one := range all {
+			one.Field = strings.TrimSuffix(fmt.Sprintf("steps.%d.%s", s.n, one.Field), ".")
+			wrong = append(wrong, one)
+		}
+	}
+	if len(wrong) > 0 {
+		return AllWrong(wrong)
+	}
 	return nil
+}
+
+// fitsBeyond asks the other app what the tool needs, so that a step is never saved without it.
+func (e *Engine) fitsBeyond(ctx context.Context, v *Viewer, of any) (wrong []FieldError, err error) {
+	own := of.(*Beyond)
+	if own.Tool == "" {
+		return nil, nil
+	}
+	tools, err := e.ToolsThere(ctx, v, own.App, own.Tool)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(tools, func(t ToolThere) bool { return t.Name == own.Tool })
+	if i < 0 {
+		return []FieldError{WrongAs("tool", Refusing(400, i18n.T("flow.beyond_no_tool", "That app doesn’t let a flow do this any more: choose another.")))}, nil
+	}
+	for _, arg := range tools[i].Args {
+		if arg.Needed && !slices.ContainsFunc(own.Args, func(g Given) bool { return g.Name == arg.Name && strings.TrimSpace(g.Value) != "" }) {
+			wrong = append(wrong, WrongAs("args."+arg.Name, Refusing(400, i18n.T("flow.beyond_needed", "Fill this in: it can’t be done without."))))
+		}
+	}
+	return wrong, nil
 }

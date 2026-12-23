@@ -549,10 +549,10 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"LinkedApps", "LinkedApp", "LinkedTo", "AskLinked", "ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"Checks", "Moved", "Remarks", "UndoneWhole", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike", "Answers", "Approved", "LargestFile", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo",
-		"Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces"}
+		"Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces", "ReadyOn"}
 	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
 	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked), and here for a case (TestWhatACaseTellsOfItsIssues).
-	linked := []string{"BoundTo", "Readable", "Introduce", "FindThere", "ReadThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond",
+	linked := []string{"BoundTo", "Readable", "Introduce", "FindThere", "ReadThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond", "BindMade", "AskBound",
 		"Escalating", "Escalate", "LinkCase"}
 	// What the engine gives the parts built on it, never a request: each takes the viewer its caller has already read
 	// the record for, answers within a write, or says what a statement is.
@@ -590,7 +590,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
-		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad`) {
+		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad ClipTo`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the

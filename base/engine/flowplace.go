@@ -205,7 +205,7 @@ func (e *Engine) letOut(ctx context.Context, q Queryer, v *Viewer, flow int64, s
 	var theirs []Step
 	err := q.QueryRowContext(ctx, `SELECT steps FROM flow_version WHERE flow_id = ? AND by_admin = 1 ORDER BY number DESC LIMIT 1`, flow).Scan(&kept)
 	if err == nil {
-		err = decode(kept, &theirs)
+		err = CmpErr(decode(kept, &theirs), e.owned(&FlowSpec{Steps: theirs}))
 	}
 	if Ignore(err, sql.ErrNoRows) != nil {
 		return err

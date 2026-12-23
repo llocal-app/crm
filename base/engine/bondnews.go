@@ -81,6 +81,14 @@ func (w *Work) Rebind(from, to int64) error {
 	if err := w.becoming(to, `b.record_id = ?`, from); err != nil {
 		return err
 	}
+	for _, b := range w.e.bonds {
+		if b.By == "" {
+			continue
+		}
+		if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %[2]s = coalesce(%[2]s, (SELECT %[2]s FROM %[1]s WHERE id = ?)) WHERE id = ?`, Ident(w.C.ByName[b.Object].Table), Ident(b.By)), from, to); err != nil {
+			return err
+		}
+	}
 	return w.Exec(`UPDATE OR REPLACE bond SET record_id = ? WHERE record_id = ? AND gone_at IS NULL`, to, from)
 }
 
@@ -201,7 +209,7 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 		}
 		ended, whose := n.Did == newsGone || n.Did == newsParted, strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·")
 		if h.Now = h.Was; ended {
-			if err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?), called = ? WHERE id = ?`, w.Now, Nullable(Cut(n.Words, 300)), id); err == nil && !gone {
+			if err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?), called = ? WHERE id = ?`, w.Now, Nullable(ClipTo(n.Words, 300)), id); err == nil && !gone {
 				err = w.mark(b, n.ID, n.From, n.Did, nil, whose)
 			}
 		} else {

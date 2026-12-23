@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -38,6 +39,7 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 		"add_issue":     `{"key": "WEB-7", "issues": [{"id": 70, "key": "WEB-7"}]}`,
 		"bind_record":   `{"record": {"id": 70, "key": "WEB-7", "title": "Oven won't heat", "address": "/browse/WEB-7"}, "stand": {"tone": "todo"}}`,
 		"hear_bound":    `{"is_bound": true}`,
+		"read_bound":    `{"ids": [70], "records": [{"id": 70, "key": "WEB-7", "title": "Oven won't heat", "status": "Won't Do", "address": "/browse/WEB-7", "tone": "dropped"}]}`,
 	}}
 	e.Siblings = there
 	ok(t, e.AskLinked(ctx))
@@ -82,9 +84,13 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	for _, f := range []int64{told, moved} {
 		ok(t, e.SwitchFlow(ctx, ana, f, true, 0))
 	}
+	ok(t, e.Update(ctx, ana, "case", other, map[string]any{"owner_id": 2}, nil))
 	ok(t, e.MergeCase(ctx, cy, kase, other))
 	news := base.News{Object: "case", ID: other, Kind: issue, From: 70}
-	for _, x := range []base.News{{Did: "changed", Stand: base.Stand{Tone: "progress"}}, {Did: "changed", Stand: base.Stand{Tone: "done", Over: true}}, {Did: "released", Stand: base.Stand{Tone: "done", Over: true}}, {Did: "said", Words: "A **new** fuse", By: "Priya Shah"}} {
+	over := func(tone string) base.News {
+		return base.News{Did: "changed", Stand: base.Stand{Tone: tone, Over: true}}
+	}
+	for _, x := range []base.News{{Did: "changed", Stand: base.Stand{Tone: "progress"}}, over("done"), over("out"), {Did: "said", Words: "A **new** fuse", By: "Priya Shah", Stand: base.Stand{Tone: "out", Over: true}}, over("dropped")} {
 		n := news
 		n.Did, n.Stand, n.Words, n.By = x.Did, x.Stand, x.Words, x.By
 		if known := must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, n))(t); !known {
@@ -94,6 +100,27 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	for flow, want := range map[int64]int{told: 1, moved: 1} {
 		if n := e.count(t, `SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = ? AND r.record_id = ?`, flow, other); n != want {
 			t.Errorf("flow %d ran %d times", flow, n)
+		}
+	}
+	e.drain(t)
+	told2 := []string{}
+	ok(t, base.Each(ctx, e.DB(), `SELECT u.name || ' ' || n.kind || ': ' || n.body FROM notification n JOIN _user u ON u.id = n.user_id WHERE n.record_id = ? AND n.kind IN ('flow', 'said') ORDER BY n.kind, u.name, n.body`, []any{other}, func(rows *sql.Rows) error {
+		var one string
+		err := rows.Scan(&one)
+		told2 = append(told2, one)
+		return err
+	}))
+	fix, no, said := "The fix for “Same oven” is out. Let the customer know.", "No fix is coming for “Same oven”: its issue was closed. The case says why, in words for the customer.", "Priya Shah · Projects\nA new fuse"
+	if want := []string{"Ben Hale flow: " + no, "Ben Hale flow: " + fix, "Cy Marsh flow: " + no, "Cy Marsh flow: " + fix, "Ben Hale said: " + said, "Cy Marsh said: " + said}; !slices.Equal(told2, want) {
+		t.Errorf("who has the case and who escalated it were told\n%s\nwant\n%s", strings.Join(told2, "\n"), strings.Join(want, "\n"))
+	}
+	for who, want := range map[*base.Viewer]string{cy: "dropped Cy Marsh", ben: " Cy Marsh"} {
+		if who == cy {
+			_ = must(e.Sight(ctx, who))(t)
+		}
+		row := must(e.Get(ctx, who, "case", other, []string{"fix", "escalated_by_id"}))(t)
+		if got := fmt.Sprint(base.Str(row["fix"]), " ", row["escalated_by_id.name"]); got != want {
+			t.Errorf("%s's case says of its fix: %q; want %q", who.Name, got, want)
 		}
 	}
 	notes := must(e.CaseConversation(ctx, cy, other, 0, 0))(t).Items

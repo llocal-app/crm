@@ -71,6 +71,8 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 		var known bool
 		known, err = l.to.HearBond(ctx, v, l.from, in.News)
 		out = map[string]bool{"is_bound": known}
+	case tool == "list_link_tools":
+		out = []ToolThere{{Name: "add", Title: "Add", Args: []ArgThere{{Name: "object", Needed: true}, {Name: "name", Needed: true}}}}
 	case tool == "add":
 		out, err = l.to.Create(ctx, v, in.Object, map[string]any{"name": in.Name, "owner_id": l.ownedThere})
 	case !in.OnlyIDs:

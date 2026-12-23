@@ -208,12 +208,18 @@ func (s FlowSpec) row() []any {
 }
 
 func (e *Engine) ReadyFlow(key string, spec FlowSpec) {
-	e.flowsReady = append(e.flowsReady, readyFlow{key, spec})
+	e.flowsReady = append(e.flowsReady, readyFlow{key: key, spec: spec})
+}
+
+// ReadyOn is a ready-made flow that is on from the first, until an Admin switches it off.
+func (e *Engine) ReadyOn(key string, spec FlowSpec) {
+	e.flowsReady = append(e.flowsReady, readyFlow{key, spec, true})
 }
 
 type readyFlow struct {
 	key  string
 	spec FlowSpec
+	on   bool
 }
 
 func (e *Engine) layFlows(ctx context.Context) error {
@@ -243,7 +249,13 @@ func (e *Engine) layFlows(ctx context.Context) error {
 				WHERE created_by IS NULL`, append([]any{r.key}, r.spec.row()...)...); err != nil {
 				return err
 			}
+			if r.on {
+				if err := w.Exec(`UPDATE flow SET is_active = 1, version_id = (SELECT id FROM flow_version WHERE flow_id = flow.id AND number = 1) WHERE template = ? AND version_id IS NULL`, r.key); err != nil {
+					return err
+				}
+			}
 		}
+		w.e.flows.Store(nil)
 		return nil
 	})
 }

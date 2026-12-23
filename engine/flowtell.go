@@ -27,7 +27,7 @@ func (e *Engine) tellFlows() {
 }
 
 func toPeople(s base.Step) bool {
-	return s.User != 0 || s.Owner || s.Manager || s.Team != 0 || s.Role != ""
+	return s.User != 0 || s.Owner || s.Manager || s.Field != "" || s.Team != 0 || s.Role != ""
 }
 
 func checkPost(k *base.Checking) {

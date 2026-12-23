@@ -180,6 +180,9 @@ func (a *App) toolsForLinked(v *engine.Viewer, r *http.Request) (any, error) {
 		if !is || strings.HasPrefix(route, http.MethodGet) || named != "" && t.Name != named {
 			continue
 		}
+		if told, less := a.across[route]; less {
+			t.Title, t.Input = told.Title, told.Input
+		}
 		one := engine.ToolThere{Name: t.Name, Title: t.Title}
 		if raw, some := t.Input.(json.RawMessage); some && named != "" {
 			one.About = t.Description
@@ -193,12 +196,14 @@ func (a *App) toolsForLinked(v *engine.Viewer, r *http.Request) (any, error) {
 				about, _ := p["description"].(string)
 				one.Args = append(one.Args, engine.ArgThere{Name: name, Type: kind, About: about, Needed: slices.Contains(s.Required, name)})
 			}
-			slices.SortFunc(one.Args, func(a, b engine.ArgThere) int {
-				if a.Needed != b.Needed {
-					return map[bool]int{true: -1, false: 1}[a.Needed]
+			// What is needed comes first, as it was given.
+			at := func(x engine.ArgThere) int {
+				if x.Needed {
+					return slices.Index(s.Required, x.Name)
 				}
-				return cmp.Compare(a.Name, b.Name)
-			})
+				return len(s.Required)
+			}
+			slices.SortFunc(one.Args, func(a, b engine.ArgThere) int { return cmp.Or(cmp.Compare(at(a), at(b)), cmp.Compare(a.Name, b.Name)) })
 		}
 		out = append(out, one)
 	}

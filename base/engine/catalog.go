@@ -142,6 +142,7 @@ type Field struct {
 	roles            map[string]string
 	reads            []*Field
 	bond             *Bond
+	linked           string // the app it is there for, while that is linked
 	readers, editors map[string]bool
 }
 
@@ -374,7 +375,10 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 		}
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		for _, b := range e.bonds {
-			if f.Object.Name == b.Object && (f.Name == b.Count || f.Name == b.Stands) {
+			if f.Object.Name != b.Object || !slices.Contains([]string{b.Count, b.Stands, b.By}, f.Name) {
+				continue
+			}
+			if f.linked = b.App; f.Name != b.By {
 				f.bond, f.Bound, f.Formula = b, true, ""
 			}
 		}
@@ -425,7 +429,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 			f := c.FieldByID[Num(r["id"])]
 			own := f.Object == o || f.Object == o.base && (f.onlyFor == 0 || f.onlyFor == o.ID)
 			shared := f.Object == record && o.Stored() && (o.Kind == "record" || !strings.HasPrefix(f.Name, "owner_"))
-			if f.RemovedAt != "" || !own && !shared || f.bond != nil && e.sibling(f.bond.App) == nil {
+			if f.RemovedAt != "" || !own && !shared || f.linked != "" && e.sibling(f.linked) == nil {
 				continue
 			}
 			o.Fields, o.byName[f.Name] = append(o.Fields, f), f

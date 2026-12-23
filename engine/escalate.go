@@ -31,7 +31,7 @@ func (e *Engine) escalations() {
 		Says: func(row map[string]any, _ string) base.LinkedRecord {
 			category := base.Str(row["stage_id.category"])
 			tone := map[string]string{"new": "progress", "open": "progress", "solved": "done", "closed": "done"}[category]
-			return base.LinkedRecord{Key: "#" + strings.TrimLeft(base.Str(row["number"]), "0"), Title: base.Str(row["subject"]), Status: base.Str(row["stage_id.name"]),
+			return base.LinkedRecord{Key: "#" + strings.TrimLeft(base.Str(row["number"]), "0"), Title: base.Str(row["subject"]), Status: base.Str(row["stage_id.name"]), Look: category,
 				Whose: cmp.Or(base.Str(row["account_id.name"]), base.Str(row["contact_id.name"])), Since: base.Str(row["created_at"]), Stand: base.Stand{Tone: cmp.Or(tone, "todo"), Over: tone == "done"}}
 		},
 	})
@@ -45,16 +45,21 @@ func (e *Engine) escalations() {
 			return base.LinkedRecord{Title: base.Str(row["name"]), Status: base.Str(row["stage_id.name"]), Whose: base.Str(row["account_id.name"]), Worth: base.Num(row["amount"]), Stand: base.Stand{Tone: tone, Over: tone == "done"}}
 		},
 	})
-	e.Bonds(base.Bond{Object: "case", App: tracker, Kind: issue, Heard: heardOfIssue, Said: e.fromTracker})
+	e.Bonds(base.Bond{Object: "case", App: tracker, Kind: issue, Stands: "fix", By: "escalated_by_id", Heard: heardOfIssue, Said: e.fromTracker})
 	e.Trigger("issue_moved", base.Trigger{App: tracker, Own: func() any { return new(IssueMoved) }, Check: func(k *base.Checking) {
 		onCases(k)
-		if to := k.Start().(*IssueMoved).To; to != "" && !slices.Contains([]string{"todo", "progress", "done"}, to) {
-			k.Bad("trigger_detail.to", base.Refusing(400, i18n.T("flow.issue_to", "An issue moves to do, in progress or done.")))
+		if to := k.Start().(*IssueMoved).To; to != "" && !slices.Contains([]string{"todo", "progress", "done", "dropped"}, to) {
+			k.Bad("trigger_detail.to", base.Refusing(400, i18n.T("flow.issue_to", "An issue moves to do, in progress or done, or is closed without a fix.")))
 		}
 	}})
 	e.Trigger("issue_released", base.Trigger{App: tracker, Check: onCases})
-	e.ReadyFlow("fix_released", base.FlowSpec{Name: "Tell the owner when a fix is out", Object: "case", Trigger: "issue_released", Terms: base.Terms{Alone: true},
-		Steps: []base.Step{{Do: "tell", Owner: true, Message: "The fix for “{{Subject}}” is out. Let the customer know."}}})
+	tells := func(words string) []base.Step {
+		return []base.Step{{Do: "tell", Owner: true, Message: words}, {Do: "tell", Field: "escalated_by_id", If: "EscalatedById <> OwnerId", Message: words}}
+	}
+	e.ReadyOn("fix_released", base.FlowSpec{Name: "Tell support when a fix is out", Object: "case", Trigger: "issue_released", Terms: base.Terms{Alone: true},
+		Steps: tells("The fix for “{{Subject}}” is out. Let the customer know.")})
+	e.ReadyOn("fix_dropped", base.FlowSpec{Name: "Tell support when no fix is coming", Object: "case", Trigger: "issue_moved", Detail: base.Detail{Own: &IssueMoved{To: "dropped"}}, Terms: base.Terms{Alone: true},
+		Steps: tells("No fix is coming for “{{Subject}}”: its issue was closed. The case says why, in words for the customer.")})
 }
 
 func onCases(k *base.Checking) {
@@ -64,30 +69,53 @@ func onCases(k *base.Checking) {
 }
 
 func heardOfIssue(w *base.Work, h base.Heard) error {
+	was, now := reached(h.Was.Tone), reached(h.Now.Tone)
 	kase := w.C.ByName["case"]
-	switch {
-	case h.Did == "released":
-		return w.StartFlows("issue_released", kase, h.Record, "", nil, nil, nil)
-	case h.Did == "changed" && h.Was.Tone != h.Now.Tone:
-		return w.StartFlows("issue_moved", kase, h.Record, "", map[string]any{"to": h.Now.Tone}, nil, func(own any) bool {
-			to := own.(*IssueMoved).To
-			return to == "" || to == h.Now.Tone
-		})
+	if h.Did == "bound" || h.Was.Tone == h.Now.Tone {
+		return nil
 	}
-	return nil
+	if h.Now.Tone == "out" {
+		if err := w.StartFlows("issue_released", kase, h.Record, "", nil, nil, nil); err != nil {
+			return err
+		}
+	}
+	if was == now {
+		return nil
+	}
+	return w.StartFlows("issue_moved", kase, h.Record, "", map[string]any{"to": now}, nil, func(own any) bool {
+		to := own.(*IssueMoved).To
+		return to == "" || to == now
+	})
 }
 
-func (e *Engine) fromTracker(b *base.Work, record int64, words base.Prose) error {
+// reached is where an issue is on its way: one that is out was done before.
+func reached(tone string) string {
+	if tone == "out" {
+		return "done"
+	}
+	return tone
+}
+
+// fromTracker puts what was said on an issue on its case, as a note, and tells who has the case, who escalated it and who follows it.
+func (e *Engine) fromTracker(b *base.Work, record int64, words base.Prose) (int64, error) {
 	w := e.with(b)
 	k, err := e.kase(w.Ctx, w.Tx, record)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	item, err := w.noted(k, words, nil)
-	if err != nil || !k.owner.Valid {
-		return err
+	item, err := w.note(k, words, nil)
+	if err != nil {
+		return 0, err
 	}
-	return w.Notify(k.owner.Int64, "followed", record, fmt.Sprint("item:", item))
+	people, err := w.IDs(`SELECT u.id FROM _user u WHERE u.gone_at IS NULL AND u.id IN (SELECT owner_id FROM record WHERE id = ?1 UNION SELECT escalated_by_id FROM support_case WHERE id = ?1 UNION SELECT user_id FROM follower WHERE record_id = ?1)`, record)
+	if err != nil {
+		return 0, err
+	}
+	said, err := w.Reads(words)
+	for _, who := range people {
+		err = base.CmpErr(err, w.NotifyWith(who, "said", record, fmt.Sprint("item:", item), fmt.Sprint(w.Through(), "\n", base.ClipTo(said.Text, 200))))
+	}
+	return item, err
 }
 
 type Escalation struct {

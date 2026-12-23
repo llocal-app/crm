@@ -58,11 +58,11 @@ func (e *Engine) Introduces(object string, how Introduction) { e.introductions[o
 
 type Bond struct {
 	Object, App, Kind string
-	// Count is a field of define.Bound's, and Stands one of define.Stands.
-	Count, Stands string
-	May           func(ctx context.Context, v *Viewer, record int64) error
-	Heard         func(w *Work, h Heard) error
-	Said          func(w *Work, record int64, words Prose) (item int64, err error)
+	// Count is a field of define.Bound's, Stands one of define.Stands, and By a column for a person: who bound one last, while any is bound.
+	Count, Stands, By string
+	May               func(ctx context.Context, v *Viewer, record int64) error
+	Heard             func(w *Work, h Heard) error
+	Said              func(w *Work, record int64, words Prose) (item int64, err error)
 }
 
 type Heard struct {
@@ -465,11 +465,19 @@ func (w *Work) bind(b *Bond, record, there int64, stand Stand, did string) error
 	if len(already) > 0 {
 		return nil
 	}
-	if err := w.mark(b, record, there, did, w.Me(), w.Through()); err != nil {
+	if err := CmpErr(w.mark(b, record, there, did, w.Me(), w.Through()), w.boundBy(b, record, w.Me())); err != nil {
 		return err
 	}
 	w.Events = append(w.Events, Event{b.Object, record}, Event{Object: "bond"})
 	return w.heard(b, Heard{Record: record, Did: "bound", Now: stand})
+}
+
+func (w *Work) boundBy(b *Bond, record int64, by any) error {
+	if b.By == "" {
+		return nil
+	}
+	return w.Exec(fmt.Sprintf(`UPDATE %s SET %[2]s = CASE WHEN ?1 IS NOT NULL THEN ?1 WHEN EXISTS (SELECT 1 FROM bond WHERE record_id = ?2 AND app = ?3 AND kind = ?4 AND gone_at IS NULL) THEN %[2]s END WHERE id = ?2`,
+		Ident(w.C.ByName[b.Object].Table), Ident(b.By)), by, record, b.App, b.Kind)
 }
 
 // mark puts what became of a bond in the history of the record here, by ids alone: BoundTo names it to who reads it there.
@@ -538,7 +546,7 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 				return err
 			}
 		}
-		return w.Exec(`DELETE FROM bond WHERE id = ?`, id)
+		return CmpErr(w.Exec(`DELETE FROM bond WHERE id = ?`, id), w.boundBy(b, record, nil))
 	})
 }
 

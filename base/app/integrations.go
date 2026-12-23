@@ -307,6 +307,14 @@ func (a *App) Keyed(w http.ResponseWriter, r *http.Request, key string, writes b
 
 func (a *App) Machines(routes ...string) { a.machines = append(a.machines, routes...) }
 
+// Across is how a linked app's flows are told of a tool, where that is less than an agent is: its title, and what it takes.
+func (a *App) Across(route, title string, takes json.RawMessage) {
+	if a.across == nil {
+		a.across = map[string]kit.Tool{}
+	}
+	a.across[route] = kit.Tool{Title: title, Input: takes}
+}
+
 func (a *App) forMachines(method, path string) bool {
 	for _, route := range append(slices.Clone(machineAt), a.machines...) {
 		m, pattern, _ := strings.Cut(route, " ")

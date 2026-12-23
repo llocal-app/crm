@@ -40,7 +40,11 @@ type StepKind struct {
 	Makes   string
 	Vouch   func(ctx context.Context, q Queryer, own any) error
 	Outside func(Step) func(*Doing) (string, error)
-	Do      func(*Doing) error
+	// Across is the linked app a step acts in, which whoever saves it must be able to open, and Fits asks there, as them, whether
+	// it can do what it says: what is wrong, by the step's own names.
+	Across func(own any) string
+	Fits   func(ctx context.Context, v *Viewer, own any) ([]FieldError, error)
+	Do     func(*Doing) error
 }
 
 type stepKinds struct {

@@ -1132,6 +1132,14 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 
 // noted puts a colleague's note on a case, and tells those who follow it.
 func (w *work) noted(k *kase, words base.Prose, mentions []int64) (int64, error) {
+	item, err := w.note(k, words, mentions)
+	if err != nil {
+		return 0, err
+	}
+	return item, w.TellFollowers([]int64{k.id}, "followed", fmt.Sprint("item:", item))
+}
+
+func (w *work) note(k *kase, words base.Prose, mentions []int64) (int64, error) {
 	body, err := w.Reads(words)
 	if err != nil {
 		return 0, err
@@ -1143,10 +1151,7 @@ func (w *work) noted(k *kase, words base.Prose, mentions []int64) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	if err := w.Takes(item, body, mentions, []int64{k.id}); err != nil {
-		return 0, err
-	}
-	return item, w.TellFollowers([]int64{k.id}, "followed", fmt.Sprint("item:", item))
+	return item, w.Takes(item, body, mentions, []int64{k.id})
 }
 
 // reply writes our reply into a case's conversation and, where a mailbox is connected and the

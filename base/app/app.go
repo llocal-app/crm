@@ -60,6 +60,7 @@ type registry struct {
 	adds      map[string]more
 	makes     map[string]Draft
 	machines  []string
+	across    map[string]kit.Tool
 }
 
 func Run(s Spec) {
