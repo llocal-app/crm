@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"slices"
@@ -1008,7 +1007,7 @@ func (e *Engine) CheckImport(ctx context.Context, v *Viewer, id int64) (*Check, 
 	return ch, err
 }
 
-func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Writer) error {
+func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, out *csv.Writer) error {
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
@@ -1022,7 +1021,6 @@ func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Wr
 	}
 	defer db.Close()
 	l, names := &loader{e: e, r: r, stage: db}, e.vendor(r.Kind) != nil && e.vendor(r.Kind).Named != nil
-	out := csv.NewWriter(w)
 	out.Write(map[bool][]string{true: {"object", "name", "link", "why"}, false: {"object", "id", "why"}}[names])
 	rows, err := Table(ctx, db, `SELECT source_object, source_id, note, content, lacks FROM import_row WHERE state = 'refused' OR ? AND lacks <> '[]' ORDER BY id`, names)
 	for _, row := range rows {

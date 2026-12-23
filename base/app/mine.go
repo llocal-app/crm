@@ -95,6 +95,16 @@ func (a *App) mySettings() []Setting {
 			}
 			return *language, nil
 		}},
+		{Name: "csv_separator", Keep: func(raw json.RawMessage) (any, *i18n.Msg) {
+			mark, ok := Read[*string](raw)
+			if ok && mark == nil {
+				return nil, nil
+			}
+			if !ok || *mark != "," && *mark != ";" {
+				return bad(i18n.T("me.csv_separator", "CSV files are split by , or ; or null for what your language's spreadsheets expect."))
+			}
+			return *mark, nil
+		}},
 	}, a.settings...)
 }
 
@@ -147,7 +157,7 @@ func (a *App) myRoutes(on shared) {
 	on.Tool("PATCH /api/me/settings", kit.Tool{Name: "change_my_settings", Title: "Change your own settings",
 		Description: "Changes the person's own settings given, and nobody else's. Ask the person first.",
 		Input: Args("is_away? boolean", "time_zone? string: like America/Denver; null for the company's", "signature? string",
-			`notify? object: for each kind of notice, bell, mail, both or off, like {"mention": "both"}`, "home_app? string: {homes}")})
+			`notify? object: for each kind of notice, bell, mail, both or off, like {"mention": "both"}`, "home_app? string: {homes}", "csv_separator? string: , or ; between the cells of the CSV files they take out; null for their language's own")})
 }
 
 func (a *App) changeMine(v *engine.Viewer, r *http.Request) (any, error) {

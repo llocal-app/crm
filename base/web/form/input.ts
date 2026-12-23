@@ -200,7 +200,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
         <app-several [object]="f.lookup!" [for]="for()" [ids]="v ?? []" [names]="rec()[f.name + '.name'] ?? []" [invalid]="invalid()" [makes]="true" [among]="among()" (changed)="several($event)" />
       }
       @case ('duration') {
-        <input #l [id]="for()" autocomplete="off" placeholder="2h 30m" [value]="v == null ? '' : typeof v === 'number' ? api.spelled(v) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
+        <input #l [id]="for()" autocomplete="off" placeholder="2h 30m" [value]="v == null ? '' : typeof v === 'number' ? api.spelled(v, true) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
           (input)="emit(l.value.trim() ? (api.seconds(l.value) ?? l.value) : null)" (keydown.enter)="done.emit()" />
       }
       @case ('select') {
