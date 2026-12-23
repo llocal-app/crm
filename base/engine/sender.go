@@ -313,6 +313,9 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 
 // letterID is the same at each try, so that a letter that may have gone can be looked for.
 func (e *Engine) letterID(o *Outgoing) string {
+	if o.ID == 0 {
+		return MessageID(o.Mail.From)
+	}
 	mac := hmac.New(sha256.New, e.key)
 	fmt.Fprint(mac, "letter ", o.ID, " ", o.at)
 	_, domain, _ := strings.Cut(o.Mail.From, "@")
