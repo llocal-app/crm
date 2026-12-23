@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/llocal-app/crm/base v0.0.0
-	llocal.app/kit v0.6.0
+	llocal.app/kit v0.6.1
 	modernc.org/libc v1.62.1
 	modernc.org/sqlite v1.37.0
 )
