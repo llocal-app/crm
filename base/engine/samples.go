@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -89,7 +90,8 @@ const asNew = "template"
 
 // BeginFrom makes what a bundle holds as though v had made it now, and nothing v couldn't make: what the company would have
 // more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. given is what its records lack, by
-// object and field; it says what came of each object. One row refused is all of it refused. Its flows are switched on where it says so.
+// object and field; it says what came of each object. One row refused is all of it refused. Its flows land switched off: those that
+// were on where they come from are said as "flow", for whoever began it to switch on once it is theirs.
 func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (map[string][]int64, error) {
 	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
 	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) error {
@@ -128,6 +130,9 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 			err = onlyAnAdminBegins([]string{o.Label})
 		}
 	}
+	if err == nil {
+		came["flow"], err = e.wereOn(ctx, id, raw)
+	}
 	if err != nil {
 		if _, failed := e.UndoImport(ctx, admin, id); failed != nil {
 			return nil, errors.Join(err, failed)
@@ -148,6 +153,26 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 	}
 	e.Changed(Event{Object: "catalog"})
 	return came, CmpErr(err, e.ForgetImport(ctx, admin, id))
+}
+
+func (e *Engine) wereOn(ctx context.Context, run int64, raw []byte) (on []int64, err error) {
+	b, err := bundle.Read(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, err
+	}
+	stage, err := e.Staging(run, false)
+	if err != nil {
+		return nil, err
+	}
+	defer stage.Close()
+	return on, b.SetupRows("flow", 1, func(_ int64, row map[string]any) error {
+		if WholeNum(row["is_active"]) == 0 {
+			return nil
+		}
+		here, err := idsIn(ctx, stage, `SELECT new FROM setup_id WHERE tbl = 'flow' AND old = ?`, WholeNum(row["id"]))
+		on = append(on, here...)
+		return err
+	})
 }
 
 func onlyAnAdminBegins(what []string) error {

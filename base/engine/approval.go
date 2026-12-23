@@ -121,17 +121,16 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 		out, changes = append(out, a), append(changes, changed)
 		return nil
 	})
-	for i := range out {
-		if err == nil && !e.Sees(ctx, v, Event{out[i].Object, out[i].Record}) {
-			out[i].Name = ""
-		} else if err == nil {
-			out[i].Name = e.Called(v, c.ByName[out[i].Object], out[i].Name)
+	yours := []Approval{}
+	for i, a := range out {
+		if err != nil || !e.Sees(ctx, v, Event{a.Object, a.Record}) {
+			continue
 		}
-		if err == nil {
-			err = e.shown(ctx, v, &out[i], changes[i])
-		}
+		a.Name = e.Called(v, c.ByName[a.Object], a.Name)
+		err = e.shown(ctx, v, &a, changes[i])
+		yours = append(yours, a)
 	}
-	return out, err
+	return yours, err
 }
 
 type Asked struct {
@@ -178,7 +177,13 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id, coalesce(r.cause->>'by', ''), a.kind, a.round
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
 			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID, &machine, &kind, &round)
-		if err == sql.ErrNoRows || err == nil && (!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
+		if err == nil && ((!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64))) {
+			err = sql.ErrNoRows
+		} else if err == nil {
+			// Who can't see it any more has no say in it.
+			_, err = w.Readable(record)
+		}
+		if err == sql.ErrNoRows || TurnedDown(err) {
 			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 		} else if err != nil {
 			return err
