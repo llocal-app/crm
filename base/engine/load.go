@@ -2091,7 +2091,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		s.state, s.record = "unchanged", seen
 		return nil
 	}
-	got, part, err := l.e.StageFile(name, body)
+	got, part, err := l.e.StageFile(ctx, name, body)
 	if part != "" {
 		defer l.e.Data.Remove(part)
 	}

@@ -37,21 +37,34 @@ func (e *Engine) mostFile() int64 { return e.Catalog().Company.LargestFile << 20
 
 var errEmpty = Refusing(400, i18n.T("file.empty", "That file is empty."))
 
-// room is what one more file may take beside those on their way, which leaves some to write in.
-func (e *Engine) room(coming int64) (int64, error) {
-	free, err := e.free()
-	return max(free-coming-spared, 0), err
-}
-
 // fits says why a file this large isn't taken: the company lets none be so large, or there is no room for it.
 func (e *Engine) fits(size, room int64) error {
 	switch most := e.mostFile(); {
 	case size > most:
 		return Refusing(413, i18n.T("file.over", "That file is over {n} MB, the most {app} keeps. Pick a smaller one.", "n", most>>20))
 	case size > room:
-		return Refusing(413, i18n.T("file.room", "That file doesn’t fit: there’s room for {room} more here. Ask an Admin to make some, or to move {app} to a larger plan at llocal.", "room", Bytes(room)))
+		return cramped(room)
 	}
 	return nil
+}
+
+func cramped(room int64) error {
+	return Refusing(413, i18n.T("file.room", "That file doesn’t fit: there’s room for {room} more here. Ask an Admin to make some, or to move {app} to a larger plan at llocal.", "room", Bytes(room)))
+}
+
+// sparing writes until only what is spared is left of the disk, however many files come at once.
+type sparing struct {
+	e  *Engine
+	to io.Writer
+}
+
+func (s sparing) Write(some []byte) (int, error) {
+	if free, err := s.e.Free(); err != nil {
+		return 0, err
+	} else if room := free - spared; int64(len(some)) > room {
+		return 0, cramped(max(room, 0))
+	}
+	return s.to.Write(some)
 }
 
 var Filing sync.Mutex
@@ -99,7 +112,10 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	got, part, err := e.StageFile(name, body)
+	if err := e.Write(ctx, v, func(w *Work) error { return w.attaches(id, draft) }); err != nil {
+		return nil, err
+	}
+	got, part, err := e.StageFile(ctx, name, body)
 	if part != "" {
 		defer e.Data.Remove(part)
 	}
@@ -118,6 +134,9 @@ func (e *Engine) putOn(ctx context.Context, v *Viewer, object string, got *FileI
 		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
+		if err := w.attaches(got.Record, draft); err != nil {
+			return err
+		}
 		if err := w.File(got, 0); err != nil {
 			return err
 		}
@@ -138,16 +157,38 @@ func (e *Engine) putOn(ctx context.Context, v *Viewer, object string, got *FileI
 	})
 }
 
-// addsFiles says whether they may put a file on the record, before there is one to ask about.
-func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
+// addsFiles says whether an app lets them put a file on the record, before there is one to ask about.
+func (e *Engine) addsFiles(ctx context.Context, q Queryer, v *Viewer, record int64) (yes bool, err error) {
 	scope := e.scoped["file"]
 	if scope == nil {
 		return true, nil
 	}
 	c := e.Catalog()
 	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
-	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
+	err = q.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
 	return yes, err
+}
+
+// attaches refuses whoever may put no file on a record. Where an app doesn't say who may, that is whoever may change it; what
+// is drafted for something said there takes no more than saying it does.
+func (w *Work) attaches(record int64, draft bool) error {
+	o, err := w.Readable(record)
+	if err == nil {
+		err = w.guarded(record)
+	}
+	if err != nil {
+		return err
+	}
+	may, err := w.e.addsFiles(w.Ctx, w.Tx, w.V, record)
+	if err == nil && w.e.scoped["file"] == nil && !draft {
+		var row map[string]any
+		row, err = w.Row(o, record, string(ToChange), "id")
+		may = row != nil
+	}
+	if err == nil && !may {
+		err = Refusing(403, i18n.T("file.cant_add", "You can't add files here."))
+	}
+	return err
 }
 
 func fileName(name string) string {
@@ -163,8 +204,8 @@ func fileName(name string) string {
 	return strings.ToValidUTF8(Cut(name, 255), "")
 }
 
-func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
-	room, err := e.room(0)
+func (e *Engine) StageFile(ctx context.Context, name string, body io.Reader) (*FileInfo, string, error) {
+	room, err := e.room(ctx, "")
 	if err != nil {
 		return nil, "", err
 	}
@@ -180,7 +221,7 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	head, _ := in.Peek(512)
 	kind := mediaOf(head)
 	sum := sha256.New()
-	size, err := io.Copy(io.MultiWriter(f, sum), in)
+	size, err := io.Copy(io.MultiWriter(sparing{e, f}, sum), in)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -399,7 +440,7 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 	var refusal *Error
 	if errors.As(err, &refusal) && refusal.Status == 404 {
 		return "", Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
-	} else if err != nil {
+	} else if err = CmpErr(err, w.guarded(f.Record)); err != nil {
 		return "", err
 	}
 	w.Events = append(w.Events, Event{object, f.Record})
@@ -431,7 +472,7 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
-	if _, err := e.db.ExecContext(ctx, `DELETE FROM upload WHERE created_at < ?`, e.Now().AddDate(0, 0, -1).UTC().Format(Stamp)); err != nil {
+	if err := e.dropStale(ctx); err != nil {
 		return err
 	}
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {

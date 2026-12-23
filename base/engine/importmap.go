@@ -549,7 +549,7 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	}
 	if r.Held {
 		if p.Mapping.Users, err = e.peopleThere(ctx, r, kept); err == nil {
-			p.Free, err = e.free()
+			p.Free, err = e.Free()
 		}
 		return p, err
 	}
@@ -837,7 +837,7 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 			done()
 		}
 	}
-	p.Free, err = e.free()
+	p.Free, err = e.Free()
 	return err
 }
 
@@ -906,7 +906,9 @@ func (c *Catalog) values(object string, f *Field, fm *FieldMap, seen []string) (
 				}
 				continue
 			}
-			if _, ok := f.PickValue(to, false); !ok && len(f.Values) > 0 && !slices.Contains(added, one) {
+			// One that is offered no more is here all the same.
+			here := slices.ContainsFunc(f.Values, func(v Value) bool { return strings.EqualFold(v.Value, to) || strings.EqualFold(v.Label, to) })
+			if !here && len(f.Values) > 0 && !slices.Contains(added, one) {
 				added = append(added, one)
 			}
 		}
@@ -1240,19 +1242,31 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 			if f == nil || fm.Problem != "" || f.Type != "picklist" && f.Type != "multi_picklist" || f.valuesOf != 0 || om.To == "activity" {
 				continue
 			}
-			values := slices.Clone(f.Values)
-			for _, s := range splitAll(fm.Seen) {
-				to := cmp.Or(fm.Values[s], s)
-				if _, ok := f.PickValue(to, false); !ok && !slices.ContainsFunc(values, func(x Value) bool { return x.Value == to }) {
-					values = append(values, Value{Value: to, Label: to, Active: true})
+			var sf bundle.Field
+			for _, x := range SourceObject(&r.Manifest, om.Source).Fields {
+				if x.Name == fm.Source {
+					sf = x
 				}
 			}
-			if len(values) > len(f.Values) && len(f.Values) > 0 {
-				list := make([]any, len(values))
-				for k, x := range values {
-					list[k] = map[string]any{"value": x.Value, "label": x.Label, "color": x.Color, "is_default": x.Default, "is_active": x.Active, "when": x.When}
+			values := slices.Clone(f.Values)
+			is := func(there string) func(Value) bool {
+				return func(x Value) bool { return x.Value == cmp.Or(fm.Values[there], there) }
+			}
+			for _, s := range splitAll(fm.Seen) {
+				to := cmp.Or(fm.Values[s], s)
+				if _, ok := f.PickValue(to, false); ok || slices.ContainsFunc(values, is(s)) {
+					continue
 				}
-				if err := e.ChangeField(ctx, v, om.To, f.Name, map[string]any{"values": list}); err != nil {
+				at, look := len(values), sf.Looks[s]
+				for i := len(sf.Values) - 1; i >= 0 && sf.Values[i] != s; i-- {
+					if here := slices.IndexFunc(values, is(sf.Values[i])); here >= 0 {
+						at = here
+					}
+				}
+				values = slices.Insert(values, at, Value{Value: to, Label: cmp.Or(look.Label, strings.TrimPrefix(to, sf.Under[s]+"/")), Color: look.Color, Meaning: look.Meaning, Parent: sf.Under[s], Active: true})
+			}
+			if len(values) > len(f.Values) && len(f.Values) > 0 {
+				if err := e.ChangeField(ctx, v, om.To, f.Name, map[string]any{"values": values}); err != nil {
 					return err
 				}
 			}

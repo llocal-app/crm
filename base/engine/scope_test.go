@@ -126,7 +126,7 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		t.Errorf("Bo's notes in the bin: %v, %v", binned, err)
 	}
 	for name, want := range map[string]bool{"Sand": true, "Hull": false} {
-		if may, err := y.addsFiles(y.ctx, bo, y.ids[name]); may != want || err != nil {
+		if may, err := y.addsFiles(y.ctx, y.db, bo, y.ids[name]); may != want || err != nil {
 			t.Errorf("Bo mails a file to %s: %v, %v", name, may, err)
 		}
 	}

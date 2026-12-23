@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -49,11 +50,6 @@ func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, reco
 	if _, err := e.Get(ctx, v, object, record, []string{"id"}); err != nil {
 		return nil, err
 	}
-	if may, err := e.addsFiles(ctx, v, record); err != nil {
-		return nil, err
-	} else if !may {
-		return nil, Refusing(http.StatusForbidden, i18n.T("file.cant_add", "You can't add files here."))
-	}
 	if size < 1 {
 		return nil, errEmpty
 	}
@@ -72,29 +68,16 @@ func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, reco
 			return e.Upload(ctx, v, id)
 		}
 	}
-	var mine int
-	var coming int64
-	err := Each(ctx, e.db, `SELECT id, size, created_by IS ? AND machine = ? FROM upload WHERE file_id IS NULL`, []any{NullID(v.ID), v.Machine}, func(rows *sql.Rows) error {
-		var id string
-		var of int64
-		var hers bool
-		if err := rows.Scan(&id, &of, &hers); err != nil {
-			return err
-		}
-		if hers {
-			mine++
-		}
-		here, err := e.arrived(id)
-		coming += of - here
-		return err
-	})
-	if err != nil {
+	if err := e.dropStale(ctx); err != nil {
 		return nil, err
 	}
-	if mine >= uploadsMost {
+	var mine int
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM upload WHERE file_id IS NULL AND created_by IS ? AND machine = ?`, NullID(v.ID), v.Machine).Scan(&mine); err != nil {
+		return nil, err
+	} else if mine >= uploadsMost {
 		return nil, Refusing(http.StatusTooManyRequests, i18n.T("upload.most", "{n} uploads of yours aren’t finished. Finish one, or take it back.", "n", mine))
 	}
-	room, err := e.room(coming)
+	room, err := e.room(ctx, sender(v))
 	if err == nil {
 		err = e.fits(size, room)
 	}
@@ -102,9 +85,75 @@ func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, reco
 		return nil, err
 	}
 	u := &Upload{ID: strings.ToLower(rand.Text()), Size: size}
-	_, err = e.db.ExecContext(ctx, `INSERT INTO upload (id, record_id, name, size, mark, is_draft, machine, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.ID, record, name, size, mark, draft, v.Machine, e.Stamp(), NullID(v.ID))
-	return u, err
+	return u, e.Write(ctx, v, func(w *Work) error {
+		if err := w.attaches(record, draft); err != nil {
+			return err
+		}
+		return w.Exec(`INSERT INTO upload (id, record_id, name, size, mark, is_draft, machine, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			u.ID, record, name, size, mark, draft, v.Machine, w.Now, w.Me())
+	})
+}
+
+func sender(v *Viewer) string { return fmt.Sprint(v.ID, v.Machine) }
+
+// arriving is how long an upload that has stopped goes on holding room for the rest of it.
+const arriving = 5 * time.Minute
+
+// room is what one more file may take: what is left of the disk but for what is spared, and for what uploads still arriving are
+// to bring. Of somebody else's that is their largest alone, so that nobody holds it all by beginning many.
+func (e *Engine) room(ctx context.Context, by string) (int64, error) {
+	free, err := e.Free()
+	if err != nil {
+		return 0, err
+	}
+	held := map[string]int64{}
+	err = Each(ctx, e.db, `SELECT id, size, created_at, coalesce(created_by, 0) || machine FROM upload WHERE file_id IS NULL`, nil, func(rows *sql.Rows) error {
+		var id, began, whose string
+		var size int64
+		if err := rows.Scan(&id, &size, &began, &whose); err != nil {
+			return err
+		}
+		here, last, err := e.arrived(id)
+		if last.IsZero() {
+			last, _ = time.Parse(Stamp, began)
+		}
+		if e.Now().Sub(last) > arriving {
+			return err
+		} else if rest := size - here; whose == by {
+			held[whose] += rest
+		} else {
+			held[whose] = max(held[whose], rest)
+		}
+		return err
+	})
+	for _, rest := range held {
+		free -= rest
+	}
+	return max(free-spared, 0), err
+}
+
+// dropStale lets go of what nobody finished within a day.
+func (e *Engine) dropStale(ctx context.Context) error {
+	pieces.Lock()
+	defer pieces.Unlock()
+	var old []string
+	err := Each(ctx, e.db, `DELETE FROM upload WHERE created_at < ? RETURNING id`, []any{e.Now().AddDate(0, 0, -1).UTC().Format(Stamp)}, func(rows *sql.Rows) error {
+		var id string
+		err := rows.Scan(&id)
+		old = append(old, id)
+		return err
+	})
+	for _, id := range old {
+		err = CmpErr(err, e.dropPart(id))
+	}
+	return err
+}
+
+func (e *Engine) dropPart(id string) error {
+	if err := e.Data.Remove(e.partOf(id)); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // Upload is one of whoever asks: a key's are its own, and not its maker's.
@@ -125,18 +174,19 @@ func (e *Engine) Upload(ctx context.Context, v *Viewer, id string) (*Upload, err
 		return u, err
 	}
 	u.object = e.Catalog().ByID[kind].Name
-	u.Received, err = e.arrived(id)
+	u.Received, _, err = e.arrived(id)
 	return u, err
 }
 
-func (e *Engine) arrived(id string) (int64, error) {
+// arrived is how much of an upload is here, and when the last of it came.
+func (e *Engine) arrived(id string) (int64, time.Time, error) {
 	info, err := e.Data.Stat(e.partOf(id))
 	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
+		return 0, time.Time{}, nil
 	} else if err != nil {
-		return 0, err
+		return 0, time.Time{}, err
 	}
-	return info.Size(), nil
+	return info.Size(), info.ModTime(), nil
 }
 
 // AddPiece writes what comes as it comes. What a lost connection brought is kept, and the answer says where to go on from.
@@ -152,7 +202,7 @@ func (e *Engine) AddPiece(ctx context.Context, v *Viewer, id string, at int64, b
 		if n == 0 {
 			break
 		}
-		if err := e.write(u, at, some[:n]); err != nil {
+		if err := e.write(ctx, u, at, some[:n]); err != nil {
 			return nil, err
 		}
 		at += int64(n)
@@ -163,9 +213,12 @@ func (e *Engine) AddPiece(ctx context.Context, v *Viewer, id string, at int64, b
 	return e.whole(ctx, v, u)
 }
 
-func (e *Engine) write(u *Upload, at int64, some []byte) error {
+func (e *Engine) write(ctx context.Context, u *Upload, at int64, some []byte) error {
 	pieces.Lock()
 	defer pieces.Unlock()
+	if err := e.Exists(ctx, e.db, `SELECT 1 FROM upload WHERE id = ? AND file_id IS NULL`, u.ID); err != nil {
+		return CmpErr(Ignore(err, sql.ErrNoRows), noUpload)
+	}
 	f, err := e.Data.OpenFile(e.partOf(u.ID), os.O_WRONLY|os.O_CREATE, 0o644)
 	if errors.Is(err, fs.ErrNotExist) {
 		if err = e.Data.Mkdir(e.App, 0o755); err == nil {
@@ -185,7 +238,7 @@ func (e *Engine) write(u *Upload, at int64, some []byte) error {
 	case at+int64(len(some)) > u.Size:
 		return Refusing(http.StatusBadRequest, i18n.T("import.longer", "That is more than the file was said to be. Start again with its size."))
 	}
-	if _, err := f.Write(some); err != nil {
+	if _, err := (sparing{e, f}).Write(some); err != nil {
 		f.Truncate(here)
 		return full(err)
 	}
@@ -244,11 +297,10 @@ func (e *Engine) DropUpload(ctx context.Context, v *Viewer, id string) error {
 	}
 	wholes.Lock()
 	defer wholes.Unlock()
+	pieces.Lock()
+	defer pieces.Unlock()
 	if _, err := e.db.ExecContext(ctx, `DELETE FROM upload WHERE id = ? AND file_id IS NULL`, id); err != nil {
 		return err
 	}
-	if err := e.Data.Remove(e.partOf(id)); !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil
+	return e.dropPart(id)
 }

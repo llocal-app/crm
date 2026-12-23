@@ -232,7 +232,7 @@ func (e *Engine) free() (int64, error) {
 }
 
 func (e *Engine) roomFor(need int64, what string) error {
-	free, err := e.free()
+	free, err := e.Free()
 	if err != nil {
 		return err
 	}

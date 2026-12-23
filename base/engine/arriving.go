@@ -36,7 +36,7 @@ func (e *Engine) Arriving(ctx context.Context, list []Attachment) ([]Arrived, []
 		if err != nil {
 			return files, nil, err
 		}
-		info, part, err := e.StageFile(a.Name, body)
+		info, part, err := e.StageFile(ctx, a.Name, body)
 		body.Close()
 		var refusal *Error
 		if errors.As(err, &refusal) {

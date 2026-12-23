@@ -274,6 +274,9 @@ func (x *exporter) setup(w *bundle.Writer) error {
 			return id
 		}
 		n := WholeNum(id)
+		if table == "webhook" && n != 0 && x.part != nil && x.part.Here {
+			return map[string]any{"webhook": n}
+		}
 		if n == 0 || table == "webhook" {
 			return nil
 		}
@@ -601,7 +604,28 @@ func (l *loader) setup(ctx context.Context, j *Job, b setups, until func() bool)
 		return false, err
 	}
 	e.flows.Store(nil)
-	return true, e.Load(ctx)
+	if err := e.Load(ctx); err != nil {
+		return false, err
+	}
+	return true, l.wound(ctx)
+}
+
+// wound sets the clocks going of the flows that stay on.
+func (l *loader) wound(ctx context.Context) error {
+	on, err := Table(ctx, l.e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 AND f.id IN (SELECT made FROM import_set WHERE import_run_id = ? AND tbl = 'flow')`, l.r.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range on {
+		if f, problems, err := l.e.version(ctx, l.e.db, l.e.Catalog(), Num(r["id"]), int(Num(r["number"]))); err != nil {
+			return err
+		} else if len(problems) > 0 {
+			continue
+		} else if err := l.e.wind(ctx, l.e.db, f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (l *loader) holds(ctx context.Context) error {
@@ -693,7 +717,7 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 	if part.IDs != nil {
 		part.IDs(e, row, name)
 	}
-	if table == "flow" && l.r.Kind != asNew && !slices.Contains(l.r.Summary.KeepOn, old) {
+	if table == "flow" && !slices.Contains(l.r.Summary.KeepOn, old) {
 		row["is_active"] = int64(0)
 	}
 	if part.Of != "" && row[part.Of] != nil {
@@ -971,6 +995,8 @@ func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (a
 		if o := c.ByName[to]; o != nil && o.byName[field] != nil {
 			return o.byName[field].ID, true
 		}
+	case ref["webhook"] != nil:
+		return WholeNum(ref["webhook"]), l.r.Kind == asNew
 	case ref["user"] != nil:
 		id := l.users[Str(ref["user"])]
 		if id != 0 {
