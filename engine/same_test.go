@@ -204,7 +204,13 @@ func TestWhatARuleDoes(t *testing.T) {
 		t.Errorf("Ben's check: %+v", found)
 	}
 	// Ask and warn never refuse; warn only shows.
+	// Saved while a sweep is under way, it is swept now, not when that one says it is done.
+	must(e.DB().Exec(`UPDATE job SET run_at = ?1, lease_ends_at = ?2 WHERE kind = 'same_sweep'`, e.Stamp(), e.Now().Add(time.Minute).UTC().Format(base.Stamp)))(t)
 	must(e.SaveSameRule(ctx, ana, rule(t, e, "account", "Same website").ID, base.SameRuleSpec{Name: "Same website", Parts: site.Parts, Action: "warn"}))(t)
+	var held bool
+	if err := e.DB().QueryRow(`SELECT lease_ends_at IS NOT NULL FROM job WHERE kind = 'same_sweep'`).Scan(&held); err != nil || held {
+		t.Errorf("a rule saved while a sweep is under way waits for the night: %v %v", held, err)
+	}
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme East", "website": "acme.example"}))(t)
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "x", Action: "merge", Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}}})), 400, "sure enough")
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "y", Action: "ask", Parts: []base.SamePart{{Fields: []string{"annual_revenue"}, How: "phone"}}})), 400, "can't be compared")
