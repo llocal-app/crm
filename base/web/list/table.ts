@@ -77,7 +77,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             @for (f of columns(); track f.name) {
               @if ($index === 1 && own(); as c) {<th class="r c-open">{{ c.word }}</th>}
               <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [class.lift]="dragging() === f.name" (pointerdown)="lift($event, f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
-                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="!arranging() && asks(sortBy, f.name)" (keydown)="arranging() && nudge($event, f)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
+                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="!arranging() && asks(sortBy, f.name)" (keydown)="arranging() ? nudge($event, f) : undefined">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
                 @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
               </th>
             }
@@ -105,7 +105,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             } @else {
             @let r = x.row!;
             <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [class.at]="at() === r['id']" [attr.data-row]="r['id']">
-              @if (picks()) {<td class="c-check" (mousedown)="$event.shiftKey && $event.preventDefault()"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (click)="tick(r['id'], $event.shiftKey)" /></td>}
+              @if (picks()) {<td class="c-check" (mousedown)="$event.shiftKey ? $event.preventDefault() : undefined"><input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (click)="tick(r['id'], $event.shiftKey)" /></td>}
               @for (f of columns(); track f.name) {
                 @if ($index === 1 && own(); as c) {<td class="r c-open">@if (c.of.get(r['id']); as value) {<ng-container *ngComponentOutlet="c.cell; inputs: { value }" />}</td>}
                 <td [class.r]="isRight(f)" [class.c-name]="f.is_name" [class.soft]="soft(f)" tabindex="-1" [attr.data-f]="f.name" [attr.data-id]="r['id']" (dblclick)="!f.is_name && canEdit(f, r) && edit(r, f)">

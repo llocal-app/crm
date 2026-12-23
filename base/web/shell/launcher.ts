@@ -70,6 +70,7 @@ export class Launcher {
   /** What other apps answer to what is typed, once they have. */
   readonly elsewhere = signal<Row[] | undefined>([]);
   readonly rows = computed(() => [...this.doRows(), ...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
+  private from?: HTMLElement | null;
   private asked = 0;
   private supplied?: Promise<void>;
 
@@ -91,6 +92,10 @@ export class Launcher {
       this.focus();
     }
   }
+  @HostListener('focusout', ['$event'])
+  protected gone(e: FocusEvent) {
+    if (this.open() && e.relatedTarget && !this.host.nativeElement.contains(e.relatedTarget as Node)) this.close();
+  }
   @HostListener('document:pointerdown', ['$event'])
   protected away(e: Event) {
     if (this.open() && !this.host.nativeElement.contains(e.target as Node)) this.close();
@@ -98,6 +103,7 @@ export class Launcher {
 
   focus() {
     const field = this.input().nativeElement, shut = !this.open();
+    if (shut) this.from = document.activeElement as HTMLElement | null;
     this.open.set(true);
     if (shut) this.opened.emit(true);
     field.focus();
@@ -146,7 +152,10 @@ export class Launcher {
 
   protected key(e: KeyboardEvent) {
     const n = this.rows().length;
-    if (e.key === 'Escape') return this.close();
+    if (e.key === 'Escape') {
+      this.close();
+      return this.from?.focus();
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (n) this.at.update(i => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);

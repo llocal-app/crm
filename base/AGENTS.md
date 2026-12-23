@@ -410,6 +410,9 @@ What a page of an app's own is made of:
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.
 
+A handler in a template that gives back `false` stops the key or the press it heard, so none is written `when() && act()`:
+Tab on such a button goes nowhere. It is `when() ? act() : undefined`.
+
 A page that would lose something unsaved says so with `Leaving.hold` (`web/leaving.ts`) and has `canDeactivate: [leaves]` on its
 route; the frame asks.
 

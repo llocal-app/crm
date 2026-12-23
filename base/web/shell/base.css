@@ -129,5 +129,4 @@ input[type="checkbox"]:checked{background-size:16px}
     &::after{content:"";position:absolute;inset:50% auto auto 50%;width:max(100%,var(--tap));height:max(100%,var(--tap));translate:-50% -50%}
   }
   .views a{min-width:var(--tap);text-align:center}
-  :is(.heat button,select.chip,.au-part){min-height:var(--tap)}
 }
