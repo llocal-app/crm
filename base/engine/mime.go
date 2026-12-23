@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"html"
@@ -18,6 +19,9 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 )
 
+// Addresses reads addresses whose names are in older sets of characters too.
+var Addresses = &mail.AddressParser{WordDecoder: decoder}
+
 var decoder = &mime.WordDecoder{CharsetReader: func(charset string, r io.Reader) (io.Reader, error) { return readable(charset, r), nil }}
 
 // readable is text in UTF-8, whatever set of characters it says it is in.
@@ -30,7 +34,7 @@ func readable(charset string, r io.Reader) io.Reader {
 }
 
 func addresses(header string) []string {
-	list, err := (&mail.AddressParser{WordDecoder: decoder}).ParseList(header)
+	list, err := Addresses.ParseList(header)
 	if err != nil {
 		return nil
 	}
@@ -43,9 +47,9 @@ func addresses(header string) []string {
 
 func decodeHeader(v string) string {
 	if d, err := decoder.DecodeHeader(v); err == nil {
-		return d
+		v = d
 	}
-	return v
+	return strings.ToValidUTF8(v, "")
 }
 
 var blank = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
@@ -53,7 +57,13 @@ var blank = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
 // HTMLText is a page's words. It goes through the page once, however many tags it opens and never ends.
 func HTMLText(body string) string {
 	var out strings.Builder
-	small := strings.ToLower(body)
+	// Letter by letter of ASCII alone: any other may change its length, and the two must keep step.
+	small := []byte(body)
+	for i, b := range small {
+		if 'A' <= b && b <= 'Z' {
+			small[i] += 'a' - 'A'
+		}
+	}
 	for at := 0; at < len(body); {
 		open := strings.IndexByte(body[at:], '<')
 		if open < 0 {
@@ -66,14 +76,17 @@ func HTMLText(body string) string {
 		if end < 0 {
 			break
 		}
-		tag := strings.TrimRight(small[at+1:at+end], " /")
-		name, _, _ := strings.Cut(tag, " ")
+		name := string(small[at+1 : at+end])
+		if stop := strings.IndexAny(name, " \t\r\n"); stop >= 0 {
+			name = name[:stop]
+		}
+		name = strings.TrimSuffix(name, "/")
 		at += end + 1
 		switch name {
 		case "br", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3":
 			out.WriteByte('\n')
 		case "script", "style", "head":
-			if shut := strings.Index(small[at:], "</"+name); shut >= 0 {
+			if shut := bytes.Index(small[at:], []byte("</"+name)); shut >= 0 {
 				at += shut
 			} else {
 				at = len(body)

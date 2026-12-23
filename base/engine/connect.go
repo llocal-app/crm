@@ -325,6 +325,9 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 			if err := w.Exec(`INSERT INTO integration (kind, state, created_at, created_by, updated_at) VALUES ('imap', 'ready', ?1, ?2, ?1) ON CONFLICT (kind) DO NOTHING`, w.Now, w.Me()); err != nil {
 				return err
 			}
+			if w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM integration WHERE kind = 'imap' AND state = 'draft'`) == nil {
+				return errPasswordsOff
+			}
 		}
 		var owner sql.NullInt64
 		var had int64
@@ -340,6 +343,9 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 			// It starts as a new address does, so mail that came to who had it is never read as this one's.
 			if err := w.Exec(`UPDATE mailbox SET kind = ?, user_id = ?, team_id = NULL, mail_position = '', calendar_position = '', synced_at = NULL, filled_back_to_at = NULL, fill_back_to_at = NULL
 				WHERE address = ?`, j.mailbox, user, j.account); err != nil {
+				return err
+			}
+			if err := w.Exec(`DELETE FROM mailbox_address WHERE address <> ?1 AND mailbox_id = (SELECT id FROM mailbox WHERE address = ?1)`, j.account); err != nil {
 				return err
 			}
 		case err == nil && roadHad != j.kind:
@@ -374,6 +380,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 		if err := w.boxJoined(b); err != nil {
 			return err
 		}
+		e.rests.take(box, time.Time{}, "")
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "made", j.account, map[string]any{"system": j.kind, "mailbox": j.mailbox, "team_id": j.team})
 	})

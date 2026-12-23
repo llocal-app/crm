@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/quotedprintable"
@@ -54,16 +55,36 @@ const (
 )
 
 func (b *imapBox) open(ctx context.Context) (*imap, error) {
-	if b.on != nil {
+	if b.on != nil && time.Until(b.on.until) > answerIn {
 		return b.on, nil
+	}
+	if b.on != nil {
+		b.on.conn.Close()
+		b.on, b.list = nil, nil
+	}
+	if err := b.e.rests.left(b.id, b.e.Now()); err != nil {
+		return nil, err
 	}
 	l := b.c.tok.Login
 	on, err := b.e.openIMAP(ctx, l.IMAP, l.User, l.Password)
 	if err != nil {
-		return nil, b.e.ended(ctx, b.c, err)
+		return nil, b.ended(ctx, err)
 	}
 	b.on = on
 	return on, nil
+}
+
+// ended is what came of a sign-in: a password refused is not tried again until there is another, and a server that is
+// busy is left alone by whatever wants it next.
+func (b *imapBox) ended(ctx context.Context, err error) error {
+	var no *shut
+	var wait *RateLimited
+	if errors.As(err, &no) {
+		return CmpErr(b.e.lost(ctx, b.c, no.Error()), ErrReconnect)
+	} else if errors.As(err, &wait) {
+		b.e.rests.take(b.id, b.e.Now().Add(wait.After), wait.Why)
+	}
+	return err
 }
 
 func (b *imapBox) gmail() bool { return b.on.can["X-GM-EXT-1"] }
@@ -99,12 +120,12 @@ func holds(flags []any, name, delimiter string) string {
 
 // folders are the ones mail is read from: all mail where there is such a folder, else each but junk, trash and drafts.
 func (b *imapBox) folders(ctx context.Context) ([]folder, error) {
-	if b.list != nil {
-		return b.list, nil
-	}
 	c, err := b.open(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if b.list != nil {
+		return b.list, nil
 	}
 	command := `LIST "" "*"`
 	if c.can["LIST-STATUS"] {
@@ -230,7 +251,8 @@ func (b *imapBox) Fetch(ctx context.Context, position string) ([]Message, string
 			}
 			out = append(out, got...)
 			if whole = read == len(uids); whole {
-				from = f.next
+				// What came since the folder was counted is read too.
+				from = max(f.next, append(uids, 0)[max(0, len(uids)-1)]+1)
 			} else if read > 0 {
 				from = some[read-1] + 1
 			}
@@ -366,7 +388,7 @@ func (b *imapBox) messages(ctx context.Context, f folder, uids []uint32) ([]Mess
 	}
 	filed := map[uint32]bool{}
 	if b.gmail() {
-		some, err := b.search(f.name, "UID "+set(uids)+` X-GM-RAW "category:{updates promotions social forums}"`)
+		some, err := b.search(f.name, "UID "+set(uids)+` X-GM-RAW "category:updates OR category:promotions OR category:social OR category:forums"`)
 		if _, no := err.(*refusal); err != nil && !no {
 			return nil, 0, err
 		}

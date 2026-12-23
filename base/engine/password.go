@@ -42,6 +42,11 @@ type ByPassword struct {
 
 const refusedMost = 5
 
+var errPasswordsOff = Refusing(403, i18n.T("mail.passwords_off", "An Admin has switched mailboxes by password off."))
+
+// One password is tried at a time, so that how many were refused is known before the next.
+var errTrying = Refusing(409, i18n.T("mail.trying", "Another mailbox is being connected: try again in a moment."))
+
 // spaced is a password for an app as Google and Apple show one, in groups that are no part of it.
 var spaced = regexp.MustCompile(`^[a-z]{4}([ -][a-z]{4}){3}$`)
 
@@ -81,6 +86,10 @@ func (e *Engine) ConnectByPassword(ctx context.Context, v *Viewer, in ByPassword
 			return 0, RefusingOn("team_id", i18n.T("connect.no_team", "There's no such team."))
 		}
 	}
+	if !e.trying.TryLock() {
+		return 0, errTrying
+	}
+	defer e.trying.Unlock()
 	if err := e.mayTry(ctx, l); err != nil {
 		return 0, err
 	}
@@ -109,7 +118,7 @@ func (e *Engine) mayTry(ctx context.Context, l *Login) error {
 		return RefusingOn("password", i18n.T("mail.need_password", "Paste the password."))
 	}
 	if on, err := e.Passwords(ctx); err != nil || !on {
-		return CmpErr(err, Refusing(403, i18n.T("mail.passwords_off", "An Admin has switched mailboxes by password off.")))
+		return CmpErr(err, errPasswordsOff)
 	}
 	var refused int
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM connect_state WHERE kind = 'imap' AND created_at > ?`, e.Now().Add(-time.Hour).UTC().Format(Stamp)).Scan(&refused); err != nil {
@@ -136,8 +145,10 @@ func (e *Engine) untaken(ctx context.Context, v *Viewer, server string, err erro
 		return RefusingOn(server, i18n.T("mail.try_later", "{why} Nothing was kept: try again later.", "why", wait.Error()))
 	case errors.As(err, &refused) && refused.Msg != nil:
 		return RefusingOn(server, *refused.Msg)
+	case err == errTooMuch || err == errUnread:
+		return RefusingOn(server, i18n.T("mail.try_later", "{why} Nothing was kept: try again later.", "why", err.Error()))
 	}
-	return Refusing(502, i18n.T("mail.try_later", "{why} Nothing was kept: try again later.", "why", err.Error()))
+	return err
 }
 
 // Owns has the app say no to an address that can't be someone's own, as a customer's.
@@ -149,7 +160,8 @@ func (e *Engine) mayOwn(ctx context.Context, v *Viewer, address string) error {
 	if !EmailForm.MatchString(address) || len(address) > 254 {
 		return RefusingOn("address", i18n.T("mailbox.address", "A mailbox's address is an email address, like support@example.com."))
 	}
-	if e.Exists(ctx, e.db, `SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2 UNION ALL SELECT 1 FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id WHERE a.address = ?1 AND m.is_active = 1 AND m.user_id <> ?2`, address, v.ID) == nil {
+	if e.Exists(ctx, e.db, `SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2 AND gone_at IS NULL UNION ALL SELECT 1 FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id
+		WHERE a.address = ?1 AND m.is_active = 1 AND (m.user_id <> ?2 OR m.user_id IS NULL AND NOT ?3)`, address, v.ID, v.Admin) == nil {
 		return RefusingOn("address", i18n.T("mail.colleagues", "{address} is a colleague's.", "address", address))
 	}
 	for _, check := range e.owns {
@@ -188,8 +200,9 @@ func (e *Engine) AllowPasswords(ctx context.Context, v *Viewer, on bool) error {
 
 // unjoin ends the connections a condition names: what signed them in is forgotten, what they brought stays.
 func (w *Work) unjoin(which string, args ...any) error {
-	for _, q := range []string{`UPDATE mailbox SET is_active = 0 WHERE connection_id IN (SELECT id FROM connection WHERE ` + which + `)`,
-		`UPDATE mailbox_address SET server = NULL WHERE mailbox_id IN (SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE n.` + which + `)`} {
+	boxes := ` IN (SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE n.` + which + `)`
+	for _, q := range []string{`UPDATE mailbox SET is_active = 0 WHERE id` + boxes, `DELETE FROM mailbox_address WHERE server IS NOT NULL AND mailbox_id` + boxes,
+		`UPDATE mailbox_address SET is_default = 1 WHERE address = (SELECT address FROM mailbox WHERE id = mailbox_id) AND mailbox_id NOT IN (SELECT mailbox_id FROM mailbox_address WHERE is_default = 1) AND mailbox_id` + boxes} {
 		if err := w.Exec(q, args...); err != nil {
 			return err
 		}
@@ -233,6 +246,10 @@ func (e *Engine) WriteAs(ctx context.Context, v *Viewer, mailbox int64, a AnAddr
 	var sealed any
 	if strings.TrimSpace(a.SMTP) != "" {
 		l := &Login{User: cmp.Or(strings.TrimSpace(a.User), a.Address), Password: pasted(a.Password), SMTP: withPort(a.SMTP)}
+		if !e.trying.TryLock() {
+			return errTrying
+		}
+		defer e.trying.Unlock()
 		if err := e.mayTry(ctx, l); err != nil {
 			return err
 		}
@@ -309,13 +326,4 @@ func (e *Engine) ownRefused(ctx context.Context, b *imapBox, from string, err er
 	}
 	e.Changed(Event{Object: "connection", ID: 0})
 	return Refusing(400, i18n.T("mail.own_refused", "Not sent: the server of {address} refused its password. Give it a new one in Connections.", "address", from))
-}
-
-// ended is what came of a mailbox by password: one whose password is refused is not tried again until it has another.
-func (e *Engine) ended(ctx context.Context, c *Conn, err error) error {
-	var no *shut
-	if !errors.As(err, &no) {
-		return err
-	}
-	return CmpErr(e.lost(ctx, c, no.Error()), ErrReconnect)
 }

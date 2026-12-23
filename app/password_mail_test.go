@@ -48,7 +48,9 @@ func TestAMailboxByItsPassword(t *testing.T) {
 			}
 			c.sync()
 			kept := func(text string) int { return c.count(`SELECT count(*) FROM item WHERE body = ?`, text) }
-			thread := func(text string) int { return c.count(`SELECT coalesce(max(conversation_id), 0) FROM item WHERE body = ?`, text) }
+			thread := func(text string) int {
+				return c.count(`SELECT coalesce(max(conversation_id), 0) FROM item WHERE body = ?`, text)
+			}
 			if kept("From before") != 1 || c.count(`SELECT count(*) FROM job WHERE kind = 'sync_calendar'`) != 0 {
 				t.Errorf("read back %d times, or a calendar was looked for", kept("From before"))
 			}

@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 	"strconv"
@@ -437,7 +436,7 @@ func (e *Engine) answers(ctx context.Context, m Message) (id int64, err error) {
 func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded bool, lost ...string) error {
 	// A sender is an address, or with a name around it the address in it; anything else is
 	// no one, whose mail makes a case of no one's.
-	if a, err := mail.ParseAddress(m.From); err == nil {
+	if a, err := base.Addresses.Parse(m.From); err == nil {
 		m.From, m.Name = a.Address, cmp.Or(m.Name, a.Name)
 	}
 	m.Name = base.Cut(strings.TrimSpace(m.Name), 255)

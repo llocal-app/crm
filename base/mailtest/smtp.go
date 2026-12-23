@@ -15,6 +15,9 @@ func (h *Host) smtp(c net.Conn) {
 	_, secure := c.(*tls.Conn)
 	in := false
 	var letter Letter
+	if h.how() != "plain" && h.nasty(w) {
+		return
+	}
 	w.say("220 mail host for tests")
 	for {
 		line, ok := w.line()

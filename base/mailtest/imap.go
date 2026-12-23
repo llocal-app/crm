@@ -122,11 +122,20 @@ func (h *Host) nasty(w *wire) bool {
 		}
 	case "deep":
 		io.WriteString(w, "* 1 FETCH "+strings.Repeat("(", 1<<20))
-	case "line":
+	case "line", "spaces":
 		for range 1 << 14 {
-			if _, err := io.WriteString(w, strings.Repeat("a", 1024)); err != nil {
+			if _, err := io.WriteString(w, strings.Repeat(map[string]string{"line": "a", "spaces": " "}[h.how()], 1024)); err != nil {
 				return true
 			}
+		}
+	case "silent":
+		w.line()
+	case "slow":
+		for {
+			if _, err := io.WriteString(w, "a"); err != nil {
+				return true
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 	default:
 		return false

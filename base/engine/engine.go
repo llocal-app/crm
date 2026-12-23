@@ -38,6 +38,7 @@ type Engine struct {
 	DNS       *net.Resolver
 	owns      []func(context.Context, *Viewer, string) error
 	rests     rests
+	trying    sync.Mutex
 	key       []byte
 
 	registry

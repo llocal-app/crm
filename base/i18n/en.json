@@ -1915,6 +1915,7 @@
   "mail.test_failed": "It could not be sent: {why}",
   "mail.too_much": "The mail server sent more than one ever should.",
   "mail.try_later": "{why} Nothing was kept: try again later.",
+  "mail.trying": "Another mailbox is being connected: try again in a moment.",
   "mail.unproven": "{server} couldn't show that it is who it says.",
   "mail.unreached": "{server} couldn't be reached.",
   "mail.unread": "The mail server's answer couldn't be read.",

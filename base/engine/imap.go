@@ -28,12 +28,15 @@ const (
 	wordsMost  = 200_000
 	deepMost   = 40
 	lineMost   = 8 << 10
-	answerIn   = 30 * time.Second
+	openFor    = 90 * time.Second // what is kept open longer holds up everyone else's jobs
 	restFor    = 5 * time.Minute
 
 	// Every app on a host may share one address to go out by, so a sign-in is never pressed.
 	signInAgain = 15 * time.Minute
 )
+
+// answerIn is how long one answer may take, however it trickles in.
+var answerIn = 30 * time.Second
 
 var (
 	errTooMuch = said(i18n.T("mail.too_much", "The mail server sent more than one ever should."))
@@ -97,6 +100,7 @@ type imap struct {
 	conn        net.Conn
 	r           *bufio.Reader
 	tag         int
+	until       time.Time
 	left, words int
 	can         map[string]bool
 	folder      string
@@ -127,7 +131,7 @@ func (e *Engine) openIMAP(ctx context.Context, host, user, password string) (*im
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { conn.Close() })
-	c := &imap{conn: conn, r: bufio.NewReader(conn), can: map[string]bool{}}
+	c := &imap{conn: conn, r: bufio.NewReader(conn), can: map[string]bool{}, until: time.Now().Add(openFor)}
 	if err := c.signIn(user, password); err != nil {
 		conn.Close()
 		return nil, err
@@ -175,7 +179,7 @@ func inQuotes(s string) string {
 
 func (c *imap) begin() {
 	c.left, c.words = answerMost, wordsMost
-	c.conn.SetDeadline(time.Now().Add(answerIn))
+	c.conn.SetDeadline(sooner(time.Now().Add(answerIn), c.until))
 }
 
 // do gives a command and has every line the server says before it is done, each as its words: a string, a
@@ -236,7 +240,9 @@ func (c *imap) answer() (line []any, s *status, err error) {
 		}
 		switch b {
 		case ' ':
-			c.next()
+			if _, err := c.next(); err != nil {
+				return nil, nil, err
+			}
 			continue
 		case '\r', '\n':
 			_, err := c.rest()
@@ -310,7 +316,9 @@ func (c *imap) value(depth int) (any, error) {
 	}
 	switch b {
 	case '(':
-		c.next()
+		if _, err := c.next(); err != nil {
+			return nil, err
+		}
 		list := []any{}
 		for {
 			b, err := c.peek()
@@ -336,7 +344,9 @@ func (c *imap) value(depth int) (any, error) {
 			list = append(list, v)
 		}
 	case '"':
-		c.next()
+		if _, err := c.next(); err != nil {
+			return nil, err
+		}
 		return c.quote()
 	case '{':
 		return c.literal()

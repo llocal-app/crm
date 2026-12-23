@@ -66,8 +66,9 @@ func (e *Engine) mail() {
 // staleAfter is how long a letter nobody wrote by hand waits for a mailbox. Later it is no news.
 const staleAfter = 24 * time.Hour
 
-// sendingFor and the longest a letter takes are less than a job's lease: no other runner may take the same letters up.
-const sendingFor = 2 * time.Minute
+// sendingFor is when no further letter is begun, and sendingMost when the last is given up: before a job's lease ends,
+// so that no other runner takes the same letters up.
+const sendingFor, sendingMost = time.Minute, 4 * time.Minute
 
 func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	j.Next = e.Now().Add(time.Minute)
@@ -79,6 +80,8 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		return err
 	}
 	boxes, began := map[int64]Sender{}, time.Now()
+	out, over := context.WithTimeout(ctx, sendingMost)
+	defer over()
 	for _, o := range waiting {
 		if time.Since(began) > sendingFor {
 			j.Next = e.Now()
@@ -92,7 +95,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		road, box, err := e.sender(ctx, o)
 		if err != nil {
 			return err
-		} else if road == nil || box != nil && e.rests.on(box.ID, e.Now()) {
+		} else if road == nil || box != nil && e.rests.left(box.ID, e.Now()) != nil {
 			continue
 		}
 		if box != nil {
@@ -113,7 +116,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		if err := e.dress(ctx, o, box); err != nil {
 			return err
 		}
-		went, err := road.Send(ctx, o.Mail)
+		went, err := road.Send(out, o.Mail)
 		var wait *RateLimited
 		if errors.As(err, &wait) {
 			if err := e.held(ctx, o, box, wait); err != nil {
@@ -130,21 +133,39 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 
 // rests are the mailboxes to be left a while, each until when: their letters wait, and hold up nobody else's.
 type rests struct {
-	mu    sync.Mutex
-	until map[int64]time.Time
+	mu sync.Mutex
+	of map[int64]rest
 }
 
-func (r *rests) on(box int64, now time.Time) bool {
+type rest struct {
+	until time.Time
+	why   string
+}
+
+func (r *rests) take(box int64, until time.Time, why string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return now.Before(r.until[box])
+	if r.of == nil {
+		r.of = map[int64]rest{}
+	}
+	r.of[box] = rest{until, why}
+}
+
+// left is how much longer a mailbox is to be left, and why; nil when it isn't.
+func (r *rests) left(box int64, now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if at := r.of[box]; now.Before(at.until) {
+		return &RateLimited{at.until.Sub(now), at.why}
+	}
+	return nil
 }
 
 func (r *rests) all(now time.Time) (boxes []int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for box, until := range r.until {
-		if now.Before(until) {
+	for box, at := range r.of {
+		if now.Before(at.until) {
 			boxes = append(boxes, box)
 		}
 	}
@@ -153,12 +174,7 @@ func (r *rests) all(now time.Time) (boxes []int64) {
 
 func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimited) error {
 	if b != nil {
-		e.rests.mu.Lock()
-		if e.rests.until == nil {
-			e.rests.until = map[int64]time.Time{}
-		}
-		e.rests.until[b.ID] = e.Now().Add(wait.After)
-		e.rests.mu.Unlock()
+		e.rests.take(b.ID, e.Now().Add(wait.After), wait.Why)
 	}
 	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET error = ? WHERE id = ?`, Cut(wait.Why, 500), o.ID)
 	return err

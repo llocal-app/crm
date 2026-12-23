@@ -205,7 +205,7 @@ func (h *Host) Renumber(name string) {
 func (h *Host) Busy(n int) { h.set(func() { h.busy = n }) }
 func (h *Host) Drop(n int) { h.set(func() { h.drop = n }) }
 
-// Hostile has it answer as no server should: literal, words, deep, line, forever or plain. "" is itself again.
+// Hostile has it answer as no server should: literal, words, deep, line, spaces, silent, slow or plain. "" is itself again.
 func (h *Host) Hostile(how string) { h.set(func() { h.hostile = how }) }
 
 // Change is a new password.

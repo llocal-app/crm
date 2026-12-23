@@ -217,7 +217,7 @@ func TestReadingAMailboxByPassword(t *testing.T) {
 	_, box = p.box()
 	got, next, err = box.Fetch(p.ctx, at)
 	p.must(err)
-	if at = next; len(got) != 1 || got[0].Subject != "Półki" || strings.TrimSpace(got[0].Text) != "Zażółć" || got[0].ReplyTo != "v@shop.example" || len(got[0].Files) != 1 || got[0].Files[0].Name != "quote.pdf" {
+	if at = next; len(got) != 1 || got[0].Subject != "Półki" || strings.TrimSpace(got[0].Text) != "Zażółć" || got[0].ReplyTo != "v@shop.example" || got[0].sender() != "l@shop.example" || len(got[0].Files) != 1 || got[0].Files[0].Name != "quote.pdf" {
 		t.Fatalf("a message in an older set of characters: %+v", got)
 	}
 	file, err := got[0].Files[0].Open()
@@ -354,6 +354,12 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 	if len(relay.Letters()) != 1 || len(p.host.Letters()) != 0 {
 		t.Errorf("it went %d times by its own server and %d by the mailbox's", len(relay.Letters()), len(p.host.Letters()))
 	}
+	p.must(p.e.Disconnect(p.ctx, p.ada, 1))
+	if left := p.one(`SELECT group_concat(address || is_default) FROM mailbox_address`); left != "ada.pine@gmail.com1" {
+		t.Errorf("disconnected, it still writes as %s", left)
+	}
+	p.must(p.connect("support", pasteThis))
+	p.must(p.e.WriteAs(p.ctx, p.ada, 1, own))
 	relay.Change("another")
 	for range 3 {
 		_, box = p.box()
@@ -361,7 +367,7 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 			t.Errorf("a key its server refuses: %v", err)
 		}
 	}
-	if n := len(relay.Tried()); n != 3 {
+	if n := len(relay.Tried()); n != 4 {
 		t.Errorf("a refused key was tried again: %v", relay.Tried())
 	}
 	if b, _ := p.e.BoxOf(p.ctx, 1, ""); b == nil {
@@ -373,16 +379,21 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 func TestAMailServerIsHostile(t *testing.T) {
 	p := mailed(t, "ada@pine.example", false)
 	p.must(p.connect("personal", pasteThis))
-	for _, how := range []string{"literal", "words", "deep", "line"} {
+	patient := answerIn
+	defer func() { answerIn = patient }()
+	answerIn = 300 * time.Millisecond
+	for _, how := range []string{"literal", "words", "deep", "line", "spaces", "silent", "slow"} {
 		p.host.Hostile(how)
+		p.now = p.now.Add(time.Hour)
 		_, box := p.box()
 		began := time.Now()
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
 		_, err := box.Start(p.ctx)
+		_, sent := box.Send(p.ctx, Message{ID: "<x@pine.example>", From: "ada@pine.example", To: []string{"bo@harbor.example"}, Subject: "x", Date: p.now})
 		runtime.ReadMemStats(&after)
-		if err == nil || err == ErrReconnect {
-			t.Errorf("%s: %v", how, err)
+		if err == nil || err == ErrReconnect || sent == nil {
+			t.Errorf("%s: %v and %v", how, err, sent)
 		}
 		if took := after.TotalAlloc - before.TotalAlloc; took > 96<<20 || time.Since(began) > 10*time.Second {
 			t.Errorf("%s took %d MB and %s", how, took>>20, time.Since(began))
@@ -392,7 +403,7 @@ func TestAMailServerIsHostile(t *testing.T) {
 	if got := HTMLText(strings.Repeat("<script>", 1<<17)); got != "" || time.Since(began) > time.Second {
 		t.Errorf("a page of open tags: %d letters in %s", len(got), time.Since(began))
 	}
-	if got := HTMLText("<style>a{}</style><p>Hi &amp; bye<br>Ada</p><SCRIPT>x</SCRIPT >!"); got != "Hi & bye\nAda\n!" {
+	if got := HTMLText("<style>a{}</style><p>Hi &amp; bye<br\n/>\u0130\u212a \xffAda</p><SCRIPT>x</SCRIPT >!"); got != "Hi & bye\n\u0130\u212a \xffAda\n!" {
 		t.Errorf("a page's words: %q", got)
 	}
 }

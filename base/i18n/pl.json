@@ -1915,6 +1915,7 @@
   "mail.test_failed": "Nie udało się wysłać: {why}",
   "mail.too_much": "Serwer poczty przysłał więcej, niż kiedykolwiek powinien.",
   "mail.try_later": "{why} Nic nie zapisano: spróbuj później.",
+  "mail.trying": "Trwa łączenie innej skrzynki: spróbuj za chwilę.",
   "mail.unproven": "{server} nie potwierdził, że jest tym, za kogo się podaje.",
   "mail.unreached": "Nie udało się połączyć z {server}.",
   "mail.unread": "Nie udało się odczytać odpowiedzi serwera poczty.",

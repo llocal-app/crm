@@ -150,7 +150,7 @@ func (k *capturer) form(m Message) *mail.Address {
 	}
 	// A colleague who has answers go to an address outside is no form.
 	own := home(m.From) && (k.yours[m.From] || !k.ours[m.From]) && !slices.ContainsFunc(slices.Concat(m.To, m.Cc), func(a string) bool { return !home(strings.ToLower(a)) })
-	to, err := mail.ParseAddressList(m.ReplyTo)
+	to, err := base.Addresses.ParseList(m.ReplyTo)
 	if err != nil || len(to) != 1 || bulk(m) || !own && !k.noisy(m.From) {
 		return nil
 	}

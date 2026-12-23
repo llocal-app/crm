@@ -29,11 +29,13 @@ type submission struct {
 // limited is a connection a letter at a time: so many bytes to hear, and so long for each thing said.
 type limited struct {
 	net.Conn
-	left int
+	left  int
+	until time.Time
 }
 
 const (
 	heardMost = 256 << 10
+	handedIn  = 3 * time.Minute // a connection, with every letter that goes by it
 	takenIn   = 2 * time.Minute // a server may look through a letter before it says it has it
 )
 
@@ -46,7 +48,7 @@ func (l *limited) Read(p []byte) (int, error) {
 }
 
 func (l *limited) Write(p []byte) (int, error) {
-	l.SetWriteDeadline(time.Now().Add(answerIn))
+	l.SetWriteDeadline(sooner(time.Now().Add(answerIn), l.until))
 	return l.Conn.Write(p)
 }
 
@@ -56,7 +58,7 @@ func (e *Engine) openSMTP(ctx context.Context, at, user, password string) (*subm
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { conn.Close() })
-	s := &submission{conn: &limited{conn, heardMost}}
+	s := &submission{conn: &limited{conn, heardMost, time.Now().Add(handedIn)}}
 	if err := s.signIn(at, e.hello(), user, password, config); err != nil {
 		conn.Close()
 		return nil, err
@@ -172,7 +174,7 @@ func (s *submission) send(from string, to []string, letter io.Reader) error {
 	if _, err := io.Copy(w, letter); err != nil {
 		return dropped(err)
 	}
-	s.conn.Conn.SetDeadline(time.Now().Add(takenIn))
+	s.conn.SetDeadline(sooner(time.Now().Add(takenIn), s.conn.until))
 	err = w.Close()
 	var no *textproto.Error
 	if err != nil && !errors.As(err, &no) {
@@ -191,7 +193,7 @@ func (b *imapBox) Send(ctx context.Context, m Message) (string, error) {
 	if m.Again {
 		// The last try may have gone, whatever came back of it.
 		if _, uid, err := b.findSent(ctx, m.ID); err != nil {
-			return "", b.e.ended(ctx, b.c, err)
+			return "", err
 		} else if uid != 0 {
 			return m.ID, nil
 		}
@@ -222,7 +224,7 @@ func (b *imapBox) Send(ctx context.Context, m Message) (string, error) {
 			if own {
 				return "", b.e.ownRefused(ctx, b, m.From, err)
 			}
-			return "", b.e.ended(ctx, b.c, err)
+			return "", b.ended(ctx, err)
 		}
 		b.outside[server.SMTP+" "+server.User] = s
 	}
@@ -289,7 +291,7 @@ func (b *imapBox) keepSent(ctx context.Context, m Message, letter *os.File) erro
 	} else if s == nil || s.tag != "+" {
 		return errUnread
 	}
-	c.conn.SetDeadline(time.Now().Add(takenIn))
+	c.conn.SetDeadline(c.until)
 	if _, err := io.Copy(c.conn, letter); err != nil {
 		return dropped(err)
 	}

@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"io"
-	"net/mail"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,7 +55,7 @@ func (m Message) Automatic() bool {
 }
 
 func (m Message) sender() string {
-	if a, err := mail.ParseAddress(m.From); err == nil {
+	if a, err := Addresses.Parse(m.From); err == nil {
 		return strings.ToLower(a.Address)
 	}
 	return strings.ToLower(strings.TrimSpace(m.From))

@@ -212,7 +212,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 	if err != nil {
 		return false, nil
 	}
-	from, err := mail.ParseAddress(head.Header.Get("From"))
+	from, err := base.Addresses.Parse(head.Header.Get("From"))
 	if err != nil {
 		return false, nil
 	}
@@ -226,7 +226,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 // when the stranger wrote first. A sender nobody knows at a known account's domain is offered
 // as a contact. The bell rings for a new one someone the CRM knows wrote.
 func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, m Message, fresh bool) error {
-	if a, err := mail.ParseAddress(m.From); err == nil {
+	if a, err := base.Addresses.Parse(m.From); err == nil {
 		m.From, m.Name = strings.ToLower(a.Address), cmp.Or(m.Name, a.Name)
 	}
 	m.From = strings.ToLower(strings.TrimSpace(m.From))
