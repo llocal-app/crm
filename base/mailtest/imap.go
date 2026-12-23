@@ -81,6 +81,8 @@ func (h *Host) imap(c net.Conn) {
 			w.line()
 			h.set(func() { h.folder(arguments(rest)[0]).add(&message{at: time.Now(), raw: string(raw)}) })
 			w.say("%s OK done", tag)
+		case "NOOP":
+			w.say("%s OK done", tag)
 		case "LOGOUT":
 			w.say("* BYE bye")
 			w.say("%s OK done", tag)
