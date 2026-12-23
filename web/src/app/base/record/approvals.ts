@@ -26,7 +26,7 @@ export class ApprovalsApi {
       @if (small()) {
         <section class="apv small" [attr.aria-label]="t('approval.asked', 'Asked of you')">
           <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
-          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''">@if (who(a); as by) {<app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(a['requested_by.name'] ? first(by) : by) })" />} @else {{{ t('approval.for_you', 'For you to approve:') }}}{{ ' ' }}<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
+          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''">@if (who(a); as by) {<app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(a['requested_by.name'] ? first(by) : by) })" />} @else {{{ t('approval.for_you', 'For you to approve:') }}}{{ ' ' }}<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to">{{ a.request ? '' : ' · ' + c.label + ' ' + c.was }} → {{ c.is }}</span>}</a>
           @if (why() === a.id) {
             <input #note class="apv-why" autofocus [placeholder]="t('approval.why', 'Why? Whoever asked reads it')" [attr.aria-label]="t('approval.why', 'Why? Whoever asked reads it')" (keydown.enter)="answer(a, false, note.value)" />
             <button type="button" class="btn sm" (click)="why.set(0)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn sm primary" (click)="answer(a, false, note.value)">{{ t('approval.decline', 'Decline') }}</button>
