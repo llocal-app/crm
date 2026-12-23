@@ -1869,7 +1869,7 @@
   "mail.cancel": "Anuluj",
   "mail.change": "Zmień",
   "mail.colleagues": "{address} to adres kogoś z zespołu.",
-  "mail.connect": "Połącz",
+  "mail.connect_now": "Połącz",
   "mail.connect_that": "Połącz tamtą skrzynkę",
   "mail.disowned": "Nie wysłano: skrzynka nie może już pisać jako {address}.",
   "mail.dropped": "Serwer poczty przestał odpowiadać.",

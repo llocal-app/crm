@@ -53,7 +53,7 @@ import { PasswordApi, Servers } from './api';
             <input id="bp-p" type="password" autocomplete="off" maxlength="500" [value]="password()" (input)="password.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['password'] || null" />
             @if (errors()['password']; as why) {<app-late role="alert">{{ why }}</app-late>}</div>
           @if (said()) {<app-late role="alert">{{ said() }}</app-late>}
-          <div class="bp-go"><button class="btn primary" [disabled]="busy() || !password() || !imap().trim() || !smtp().trim()">{{ busy() ? t('mail.asking', 'Asking the mail server') : t('mail.connect', 'Connect') }}</button>
+          <div class="bp-go"><button class="btn primary" [disabled]="busy() || !password() || !imap().trim() || !smtp().trim()">{{ busy() ? t('mail.asking', 'Asking the mail server') : t('mail.connect_now', 'Connect') }}</button>
             @if (s.by === 'password' && !servers()) {<button type="button" class="btn quiet" (click)="servers.set(true)">{{ t('mail.servers', 'Servers') }}</button>}</div>
         </form>
       }

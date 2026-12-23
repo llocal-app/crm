@@ -1869,7 +1869,7 @@
   "mail.cancel": "Cancel",
   "mail.change": "Change",
   "mail.colleagues": "{address} is a colleague's.",
-  "mail.connect": "Connect",
+  "mail.connect_now": "Connect",
   "mail.connect_that": "Connect that mailbox",
   "mail.disowned": "Not sent: its mailbox may no longer write as {address}.",
   "mail.dropped": "The mail server stopped answering.",
