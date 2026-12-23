@@ -7,7 +7,7 @@ import { parts, slot, t } from '../i18n';
 import { Glyph, Late, Tile } from '../marks/marks';
 import { RunDot, RunMark } from '../marks/marks-setup';
 import { Done, FlowChange, Logged, Run, RunLine, SetupApi, runDots, runEnded, skipped } from '../setup/api';
-import { ownTrigger } from './kinds';
+import { ownTrigger, settles } from './kinds';
 import { FlowPlace } from './place';
 import { didSay } from './rail';
 import { Words, condition } from './words';
@@ -187,6 +187,7 @@ export class FlowLog {
       case 'date_near': case 'time_of_day': return t('flow.why_clock', 'Its day and hour came.');
       case 'by_hand': return t('flow.why_hand', 'Run by hand by {who}', { who: who || t('flow.someone', 'someone') });
       case 'called': return t('flow.why_called', 'Its address was called.');
+      case 'set_up': return t('flow.why_set', '{name} was {did, select, made {made} removed {removed} other {changed}}{by, select, yes {, by {who}} other {}}.', { name: c.setup?.what === 'company' ? settles()[0][1] : `“${c.setup?.name}”`, did: c.setup?.did ?? '', by: who ? 'yes' : 'no', who });
       case 'linked': case 'unlinked': return t('flow.why_tied', 'It was {how, select, linked {linked} other {unlinked}}{by, select, yes {, by {who}} other {}}.', { how: r.trigger, by: who ? 'yes' : 'no', who });
     }
     const its = ownTrigger(r.trigger);

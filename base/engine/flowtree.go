@@ -19,11 +19,16 @@ type memory struct {
 	FoundAll int            `json:"found_all,omitempty"` // how many there are, where more than were kept
 	Made     []made         `json:"made,omitempty"`
 	Answer   *answered      `json:"answer,omitempty"`
-	Did      int            `json:"did,omitempty"`
-	Wrong    int            `json:"wrong,omitempty"`
-	Held     bool           `json:"held,omitempty"`
-	Looped   bool           `json:"looped,omitempty"`
-	Gone     bool           `json:"gone,omitempty"`
+	// Hushed is the address with headers of its own that answered: later steps read what it said, no line of the log has it, and
+	// it goes as the run ends, which Unsaid then says. Aside are the values kept that came of it.
+	Hushed string   `json:"hushed,omitempty"`
+	Aside  []string `json:"aside,omitempty"`
+	Unsaid bool     `json:"unsaid,omitempty"`
+	Did    int      `json:"did,omitempty"`
+	Wrong  int      `json:"wrong,omitempty"`
+	Held   bool     `json:"held,omitempty"`
+	Looped bool     `json:"looped,omitempty"`
+	Gone   bool     `json:"gone,omitempty"`
 }
 
 type loop struct {
@@ -41,6 +46,9 @@ type made struct {
 type answered struct {
 	Status int `json:"status"`
 	Body   any `json:"body"`
+	// hushed is the name of an address with headers of its own.
+	hushed, kind string
+	size         int
 }
 
 func (r *flowRun) startedBy() int64 {
@@ -84,11 +92,24 @@ func (r *flowRun) makes(object string, id int64) {
 	}
 }
 
-func (r *flowRun) value(name string) any {
-	if r == nil {
+func (s *facts) value(name string) any {
+	if s.run == nil {
 		return values.Any{}
 	}
-	return r.kept.Values[name]
+	value, there := s.run.kept.Values[name]
+	if slices.Contains(s.run.kept.Aside, name) {
+		return s.hushed(value, there)
+	}
+	return value
+}
+
+// hushed is what came of an address with headers of its own, which whoever reads it says nothing of. A run tried again has
+// it no more.
+func (s *facts) hushed(value any, there bool) any {
+	if s.run.told = true; !there {
+		s.fail(Refusing(409, i18n.T("flow.hushed_gone", "What {name} answered went as the run ended. Run the flow again from its start.", "name", s.run.kept.Hushed)))
+	}
+	return value
 }
 
 func (r *flowRun) follow(i int) int {

@@ -35,6 +35,9 @@ type Sheet struct {
 	// Reads is what a column of this header fills: "" when its name must say, "-" for one to leave out.
 	Reads  func(header string) string
 	Spread func(ctx context.Context, r *Row) error
+	// Places are the records here a sheet's rows are in that may have fields and stages of their own, 0 being none: every row's,
+	// or those of the rows whose column says one value.
+	Places func(ctx context.Context, q Queryer, staged *sql.DB, source string, fills map[string]string, column, value string) ([]int64, error)
 }
 
 const leftOut = "-"
@@ -108,8 +111,8 @@ func (r *Row) One(to string) string {
 // Fills are what the row's columns fill, in their order.
 func (r *Row) Fills() []string { return r.order }
 
-// ByID is the header its id is under, if it has one.
-func (r *Row) ByID() string { return r.fills["@id"] }
+// By is the header of the column that fills this, "@id" being the row's own id.
+func (r *Row) By(to string) string { return r.fills[to] }
 
 // Is writes the row out as a record of an object, its fields and refs under their names here. One whose id was written
 // before is that one.
@@ -137,6 +140,59 @@ func (om *ObjectMap) fills(so *bundle.Object) map[string]string {
 		out["@id"] = so.Fields[i].Name
 	}
 	return out
+}
+
+// ownFields has the columns at these places fill a field that is a place's own, where rows are in it and it goes by their name.
+func (e *Engine) ownFields(ctx context.Context, c *Catalog, r *ImportRun, om *ObjectMap, at []int) error {
+	if r.Kind != "spreadsheet" || !c.spreads(om.To) || c.sheet.Places == nil {
+		return nil
+	}
+	var in []int64
+	for _, i := range at {
+		fm := &om.Fields[i]
+		for _, f := range c.targets(om.To) {
+			if !fm.Make || f.Place == nil || !strings.EqualFold(f.Short, fm.Label) {
+				continue
+			}
+			if in == nil {
+				db, err := e.Staging(r.ID, false)
+				if err != nil {
+					return err
+				}
+				in, err = c.sheet.Places(ctx, e.db, db, om.Source, om.fills(SourceObject(&r.Manifest, om.Source)), "", "")
+				if db.Close(); err != nil {
+					return err
+				}
+			}
+			if slices.Contains(in, f.Place.ID) {
+				fm.To, fm.Make = f.Name, false
+			}
+		}
+	}
+	return nil
+}
+
+// ownStages leaves out the stages that every row at one has of its place's own: nothing is chosen or made for those.
+func (e *Engine) ownStages(ctx context.Context, c *Catalog, staged *sql.DB, om *ObjectMap, fm *FieldMap, so *bundle.Object, seen []string) (out []string, err error) {
+	for _, v := range seen {
+		own, in := map[int64]bool{}, []int64{0}
+		for _, p := range c.Pipelines {
+			for _, st := range p.Stages {
+				if p.Object == om.To && st.Place != nil && strings.EqualFold(st.Name, v) {
+					own[st.Place.ID] = true
+				}
+			}
+		}
+		if len(own) > 0 && fm.Values[v] == "" && c.spreads(om.To) && c.sheet.Places != nil {
+			if in, err = c.sheet.Places(ctx, e.db, staged, om.Source, om.fills(so), fm.Source, v); err != nil {
+				return nil, err
+			}
+		}
+		if slices.ContainsFunc(in, func(id int64) bool { return !own[id] }) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
 }
 
 const spreadAt = "/"

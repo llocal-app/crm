@@ -19,7 +19,7 @@ export const hubspot: Vendor = {
     [() => t('pull.hs.tickets.theirs', 'Tickets'), () => t('pull.hs.tickets', 'Cases; each status is matched to a status here')],
     [() => t('pull.hs.products.theirs', 'Products, Line items, Quotes'), () => t('pull.hs.products', 'Products, an opportunity’s lines, and quotes')],
     [() => t('pull.hs.tasks.theirs', 'Tasks'), () => t('pull.hs.tasks', 'Tasks, on the records they are about')],
-    [() => t('pull.hs.timeline.theirs', 'Notes, Calls, Emails, Meetings'), () => t('pull.hs.timeline', 'On each record’s timeline, with the files attached to them, up to 25 MB each')],
+    [() => t('pull.hs.timeline.theirs', 'Notes, Calls, Emails, Meetings'), () => t('pull.hs.timeline', 'On each record’s timeline, with the files attached to them, each up to what Company lets a file be')],
     [() => t('pull.hs.owners.theirs', 'Owners'), () => t('pull.hs.owners', 'Owners, matched to people here by email')],
     [() => t('pull.hs.custom.theirs', 'Custom objects, custom properties'), () => t('pull.hs.custom', 'Your own objects and properties, made here as yours')],
   ],

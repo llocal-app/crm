@@ -82,6 +82,8 @@ func (e *Engine) automation() {
 	e.baseSteps()
 	e.Start(e.layFlows)
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
+	e.Handle(setUp, e.setsUp)
+	e.StartsOn("company")
 	e.Repeat("flow_check", e.checkFlows, e.Tonight)
 }
 
@@ -384,6 +386,7 @@ type flowRun struct {
 	came                came
 	state               string
 	step, depth         int
+	told                bool // the step at hand read what an address with headers of its own said
 	wake                sql.NullString
 	turn                int
 	worked              time.Duration
@@ -509,6 +512,10 @@ const (
 	workMost  = 10 * time.Minute
 )
 
+// unsaid leaves out of an ended run what an address with headers of its own said in it, and the values that came of that.
+const unsaid = `kept = CASE WHEN json_extract(kept, '$.hushed') IS NULL THEN kept ELSE json_set(json_remove(kept, '$.answer.body'), '$.unsaid', json('true'),
+	'$.values', json((SELECT json_group_object(v.key, json(kept -> ('$.values.' || v.key))) FROM json_each(kept, '$.values') v WHERE v.key NOT IN (SELECT value FROM json_each(kept, '$.aside'))))) END`
+
 func (e *Engine) finish(ctx context.Context, r *flowRun) error {
 	outcome := "done"
 	switch k := r.kept; {
@@ -522,7 +529,7 @@ func (e *Engine) finish(ctx context.Context, r *flowRun) error {
 		outcome = "nothing"
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
-		return CmpErr(w.Exec(`UPDATE flow_run SET state = 'done', outcome = ?, ended_at = ?, wake_at = NULL WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, r.id),
+		return CmpErr(w.Exec(`UPDATE flow_run SET state = 'done', outcome = ?, ended_at = ?, wake_at = NULL, `+unsaid+` WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, r.id),
 			w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
 	})
 }
@@ -534,7 +541,7 @@ func (e *Engine) halt(ctx context.Context, r *flowRun, outcome string, said i18n
 // halt ends a run, saying why in its log, and where it is to tell to whoever looks after the flow.
 func (w *Work) halt(r *flowRun, outcome string, said i18n.Msg, tell bool) error {
 	line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Did: said.String(), Said: &said})
-	err := CmpErr(w.Exec(`UPDATE flow_run SET state = 'stopped', outcome = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, string(line), r.id),
+	err := CmpErr(w.Exec(`UPDATE flow_run SET state = 'stopped', outcome = ?, ended_at = ?, wake_at = NULL, `+unsaid+`, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, string(line), r.id),
 		w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
 	if err != nil || !tell {
 		return err
@@ -647,6 +654,7 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		return outcome{}, err
 	}
 	i := r.step
+	r.told = false
 	if out := e.stepKinds.of[r.f.steps[i].Do].Outside; out != nil {
 		if do := out(r.f.steps[i].Step); do != nil {
 			if err := x.reach(ctx, do); err != nil {
@@ -674,6 +682,10 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		_, record := r.hand()
 		if out, err = x.act(w.Ctx, w, i); err != nil {
 			return err
+		}
+		if do := r.f.steps[i].Do; r.told && do != "if" && do != "branch" {
+			said := i18n.T("flow.did.hushed", "Done with what {name} answered, which isn’t shown: that address is sent headers of its own", "name", r.kept.Hushed)
+			out.d.Did, out.d.Said = said.String(), &said
 		}
 		if len(in.stopped) > 0 {
 			out.d.Did += fmt.Sprintf(". Did not start %s: flows start flows five deep at most", strings.Join(in.stopped, ", "))
@@ -709,6 +721,9 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		return w.moved(r, line, record, state, wake, took)
 	})
 	if err != nil {
+		if refusal := (*Error)(nil); r.told && !r.kept.Unsaid && errors.As(err, &refusal) {
+			err = Refusing(400, i18n.T("flow.did.hushed_not", "It can’t be done with what {name} answered, which isn’t shown: that address is sent headers of its own.", "name", r.kept.Hushed))
+		}
 		*r = was
 	}
 	return out, err
@@ -731,6 +746,7 @@ func (x *exec) reach(ctx context.Context, do func(*Doing) (string, error)) error
 	if x.ahead.skipped, err = d.skip(); err != nil || x.ahead.skipped != "" {
 		return err
 	}
+	x.r.told = false
 	x.ahead.did, x.ahead.err = do(d)
 	var refusal *Error
 	if !errors.As(x.ahead.err, &refusal) {
@@ -752,7 +768,10 @@ func (x *exec) act(ctx context.Context, w *Work, i int) (outcome, error) {
 	if x.ahead != nil {
 		d.Row, d.out.d.Did, err = x.ahead.row, x.ahead.skipped, nil
 	} else {
-		d.out.d.Did, err = d.skip()
+		// Whether a step's condition held is all that is said of it.
+		if d.out.d.Did, err = d.skip(); err == nil {
+			x.r.told = false
+		}
 	}
 	if err == nil && d.out.d.Did == "" {
 		err = x.e.stepKinds.of[d.st.Do].Do(d)
@@ -772,7 +791,7 @@ func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*Work) error) er
 func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 	return e.Write(ctx, nil, func(w *Work) error {
 		line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Error: why, Fix: fix})
-		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'failed', outcome = 'failed', error = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?))
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'failed', outcome = 'failed', error = ?, ended_at = ?, wake_at = NULL, `+unsaid+`, steps_done = json_insert(steps_done, '$[#]', json(?))
 			WHERE id = ? AND state IN ('running', 'waiting')`, why, w.Now, string(line), r.id)
 		if err != nil {
 			return err
@@ -952,10 +971,12 @@ func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record i
 	} else if err := e.letOut(ctx, e.db, v, spec.ID, &spec); err != nil {
 		return nil, err
 	}
-	f, problems := e.Compile(ctx, e.db, c, spec)
-	if len(problems) > 0 {
+	if problems, err := e.amissTo(ctx, v, spec); err != nil {
+		return nil, err
+	} else if len(problems) > 0 {
 		return nil, AllWrong(problems)
 	}
+	f, _ := e.Compile(ctx, e.db, c, spec)
 	r := newRun(f, record)
 	r.starter = v.ID
 	x, err := e.acting(ctx, r)

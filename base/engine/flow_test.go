@@ -192,7 +192,7 @@ func TestWhatAFieldBecomes(t *testing.T) {
 		name    string
 		holds   *strings.Replacer
 		several bool
-	}{{"crew", two("1", "2"), true}, {"gear", two("Rope", "Paint"), true}, {"wear", two("4", "5"), false}, {"state", two("Waiting", "Doing"), false}}
+	}{{"crew", two("1", "2"), true}, {"lead", two("1", "2"), false}, {"gear", two("Rope", "Paint"), true}, {"wear", two("4", "5"), false}, {"state", two("Waiting", "Doing"), false}}
 	starts := []struct{ from, to, by string }{
 		{"", "a", "b→a b→a;b made →a"},
 		{"a", "", "a;b→b a→ a→b"},

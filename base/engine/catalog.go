@@ -35,6 +35,7 @@ type Catalog struct {
 	setupTables []SetupTable
 	roles       []string
 	tx          *sql.Tx
+	by          *Viewer // whose view of it this is, where that is less than all of it
 }
 
 type pointer struct{ table, column, parent string }

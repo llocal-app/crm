@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Toasts } from '../../ui';
 import { Api, refusal } from '../api';
 import { brief, when } from '../format';
@@ -20,6 +20,7 @@ import { Word, Words, line, sentence } from './words';
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
   template: `
     <header class="su-head"><h1>{{ own().kept ? t('flows.automation', 'Automation') : t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
+      <button type="button" class="btn quiet hide-phone" [title]="t('flows.bring', 'Bring in a flow from its file')" [disabled]="!!busy()" (click)="pick.click()">{{ t('setup.page.import', 'Import') }}</button><input #pick type="file" hidden accept=".json,application/json" (change)="bring(pick)" />
       <a class="btn primary" [routerLink]="place.to('new')"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
@@ -27,10 +28,15 @@ import { Word, Words, line, sentence } from './words';
     } @else if (!flows()) {
       <div class="sheet" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2]; track r) {<div class="skel-r"><span class="skel sq24"></span><span class="skel" [style.width.%]="22 + r * 6"></span><span class="grow"></span><span class="skel" style="width:60px"></span><span class="skel" style="width:36px;height:20px;border-radius:10px"></span></div>}</div>
     } @else {
+      @if (labels().length) {
+        <div class="fwl-only" role="group" [attr.aria-label]="t('flow.its_labels', 'Labels')">
+          @for (l of labels(); track l) {<a class="chip" routerLink="." [queryParams]="{ label: label() === l ? null : l }" queryParamsHandling="merge" [class.on]="label() === l" [attr.aria-current]="label() === l ? 'page' : null">{{ l }}<span class="meta">{{ labelled(l).length }}</span></a>}
+        </div>
+      }
       @if (asking().length || only() === 'approvals') {
         <div class="fwl-only" role="group" [attr.aria-label]="t('flows.which', 'Which flows')">
-          <a class="chip" routerLink="." [queryParams]="{ only: null }" [class.on]="only() !== 'approvals'" [attr.aria-current]="only() !== 'approvals' ? 'page' : null">{{ t('flows.all', 'All') }}<span class="meta">{{ mine().length }}</span></a>
-          <a class="chip" routerLink="." [queryParams]="{ only: 'approvals' }" [class.on]="only() === 'approvals'" [attr.aria-current]="only() === 'approvals' ? 'page' : null"><app-i m="ask" [s]="14" />{{ t('flows.approvals', 'Approvals') }}<span class="meta">{{ asking().length }}</span></a>
+          <a class="chip" routerLink="." [queryParams]="{ only: null }" queryParamsHandling="merge" [class.on]="only() !== 'approvals'" [attr.aria-current]="only() !== 'approvals' ? 'page' : null">{{ t('flows.all', 'All') }}<span class="meta">{{ mine().length }}</span></a>
+          <a class="chip" routerLink="." [queryParams]="{ only: 'approvals' }" queryParamsHandling="merge" [class.on]="only() === 'approvals'" [attr.aria-current]="only() === 'approvals' ? 'page' : null"><app-i m="ask" [s]="14" />{{ t('flows.approvals', 'Approvals') }}<span class="meta">{{ asking().length }}</span></a>
           @if (only() === 'approvals') {<span class="meta">{{ t('flows.approvals_are', 'Each flow with an Ask step: what Salesforce calls an approval process.') }}</span>}
         </div>
       }
@@ -42,7 +48,7 @@ import { Word, Words, line, sentence } from './words';
           @for (f of shown(); track f.id) {
             <li [class.off]="!f.is_active">
               @if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}
-              <a class="fwl-n" [routerLink]="f.may_stop ? place.to(f.id) : null"><b>{{ f.name }}</b><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (f.broken; as all) {<span class="fwl-clash">{{ all[0].text }}</span>} @else if (newer(f)) {<span class="fwl-clash">{{ t('flows.newer', 'Version {n} runs until you switch to this one', { n: f.live_version! }) }}</span>}@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
+              <a class="fwl-n" [routerLink]="f.may_stop ? place.to(f.id) : null"><span class="fwl-b"><b>{{ f.name }}</b>@for (l of f.labels; track l) {<span class="chip">{{ l }}</span>}</span><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (f.broken; as all) {<span class="fwl-clash">{{ all[0].text }}</span>} @else if (newer(f)) {<span class="fwl-clash">{{ t('flows.newer', 'Version {n} runs until you switch to this one', { n: f.live_version! }) }}</span>}@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
               <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="12" /></i>}</span>
               @if (f.may_change) {<a class="fwl-r" [routerLink]="place.to(f.id)" [queryParams]="f.broken ? {} : { tab: 'runs' }" [attr.aria-label]="t('flows.runs_of', 'The runs of {name}', { name: f.name })">
                 @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="ended(r.outcome || r.state)[0]" />}
@@ -53,7 +59,7 @@ import { Word, Words, line, sentence } from './words';
           }
         </ul>
       }
-      @if (ready().length && only() !== 'approvals') {
+      @if (ready().length && only() !== 'approvals' && !label()) {
         <h2 class="fwl-h">{{ t('flows.ready', 'Ready-made') }}</h2>
         <ul class="fwr" [class.brief]="own().brief">
           @for (f of ready(); track f.template) {
@@ -93,6 +99,7 @@ export class SetupFlows {
   protected readonly known = this.picking.picks;
   protected readonly picks = computed(() => (this.known().slackChannels ?? []).map((c, i) => ({ id: i + 1, name: c.is_private ? t('flow.private_channel', '{name} (private)', { name: '#' + c.name }) : '#' + c.name })));
   private readonly toasts = inject(Toasts);
+  private readonly router = inject(Router);
   protected readonly place = inject(FlowPlace);
   protected readonly own = own;
   protected readonly when = when;
@@ -108,8 +115,13 @@ export class SetupFlows {
   protected readonly ready = computed(() => (this.flows() ?? []).filter(f => f.template && f.may_change && (!f.id || !own().kept && f.live_version === null)));
   protected readonly mine = computed(() => (this.flows() ?? []).filter(f => !this.ready().includes(f)).sort((a, b) => +b.is_active - +a.is_active));
   readonly only = input('');
+  readonly label = input('');
+  protected readonly labels = computed(() => [...new Set(this.mine().flatMap(f => f.labels ?? []))].sort((a, b) => a.localeCompare(b)));
   protected readonly asking = computed(() => this.mine().filter(f => every(this.spec(f)?.steps ?? []).some(st => st.do === 'ask')));
-  protected readonly shown = computed(() => (this.only() === 'approvals' ? this.asking() : this.mine()));
+  protected readonly shown = computed(() => {
+    const some = this.only() === 'approvals' ? this.asking() : this.mine();
+    return this.label() ? some.filter(f => f.labels?.includes(this.label())) : some;
+  });
   protected readonly t = t;
   protected readonly Object = Object;
   constructor() {
@@ -135,6 +147,19 @@ export class SetupFlows {
     }
   }
 
+  protected labelled(l: string) { return this.mine().filter(f => f.labels?.includes(l)); }
+  protected async bring(box: HTMLInputElement) {
+    const file = box.files![0];
+    box.value = '';
+    this.busy.set(-1);
+    try {
+      this.router.navigate(this.place.to((await this.setup.bringFlow(file, this.place.within())).id));
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
+    } finally {
+      this.busy.set(0);
+    }
+  }
   protected spec(f: Flow): FlowSpec | undefined { return f.id ? this.details()[f.id]?.versions?.[0] : f.versions?.[0]; }
   protected kept(f: Flow) {
     const at = own().kept, within = f.within ?? [];

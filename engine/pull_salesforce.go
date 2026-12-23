@@ -638,16 +638,11 @@ func (salesforce) keyed(ctx context.Context, p *base.Pulling, id string) (string
 
 // file fetches a file's body, one a call, when it is within what the CRM keeps.
 func (salesforce) file(ctx context.Context, p *base.Pulling, l *bundle.Line) error {
-	if base.WholeNum(l.Fields["ContentSize"]) > base.PulledFileMost || l.ID == "" || strings.ContainsAny(l.ID, "/?#") {
+	if l.ID == "" || strings.ContainsAny(l.ID, "/?#") {
 		return nil
 	}
-	_, body, err := p.Call(ctx, http.MethodGet, sfAPI+"/sobjects/ContentVersion/"+l.ID+"/VersionData", nil, "", base.PulledFileMost)
-	if err != nil {
-		return err
-	}
-	l.File, err = p.KeepFile(l.ID, body)
 	if name := base.TextOf(l.Fields["PathOnClient"]); name != "" && l.Fields["Title"] == nil {
 		l.Fields["Title"] = name
 	}
-	return err
+	return p.Attach(ctx, l, sfAPI+"/sobjects/ContentVersion/"+l.ID+"/VersionData", base.WholeNum(l.Fields["ContentSize"]))
 }

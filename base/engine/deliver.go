@@ -46,6 +46,8 @@ type asking struct {
 	Method string `json:"method,omitempty"`
 	Path   string `json:"path,omitempty"`
 	Answer bool   `json:"-"`
+	// Hushed is one that says what an address with headers of its own answered: it isn't kept once it has gone.
+	Hushed bool `json:"hushed,omitempty"`
 	body   []byte
 }
 
@@ -75,11 +77,15 @@ func (e *Engine) deliver(ctx context.Context, hook, run, record int64, about str
 		case !t.ok:
 			state = "failed"
 		}
+		body := string(ask.body)
+		if ask.Hushed && (state == "sent" || state == "failed") {
+			body = ""
+		}
 		err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO delivery (webhook_id, ref, flow_run_id, record_id, about, body, state, tries, status, error, created_at, tried_at, next_at, how)
 			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
 			ON CONFLICT (ref) DO UPDATE SET body = excluded.body, state = excluded.state, tries = tries + excluded.tries, status = excluded.status, error = excluded.error,
 				tried_at = excluded.tried_at, next_at = excluded.next_at RETURNING id`,
-			hook, ref, NullID(run), NullID(record), about, string(ask.body), state, map[bool]int{true: 0, false: 1}[paused], nullInt(t.status), errorOf(t), w.Now,
+			hook, ref, NullID(run), NullID(record), about, body, state, map[bool]int{true: 0, false: 1}[paused], nullInt(t.status), errorOf(t), w.Now,
 			map[bool]any{true: nil, false: w.Now}[paused], next, string(how)).Scan(&id)
 		if err != nil || paused {
 			return err
@@ -203,7 +209,8 @@ func (e *Engine) redeliver(ctx context.Context, j *Job) error {
 		default:
 			state = "failed"
 		}
-		if err := w.Exec(`UPDATE delivery SET state = ?, tries = tries + 1, status = ?, error = ?, tried_at = ?, next_at = ? WHERE id = ?`, state, nullInt(t.status), errorOf(t), w.Now, at, id); err != nil {
+		if err := w.Exec(`UPDATE delivery SET state = ?, tries = tries + 1, status = ?, error = ?, tried_at = ?, next_at = ?, body = iif(?, '', body) WHERE id = ?`,
+			state, nullInt(t.status), errorOf(t), w.Now, at, ask.Hushed && state != "waiting", id); err != nil {
 			return err
 		}
 		if state == "waiting" {
@@ -262,13 +269,15 @@ func (e *Engine) ResendDelivery(ctx context.Context, v *Viewer, id int64) error 
 		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
-		var paused bool
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT h.paused_at IS NOT NULL FROM delivery d JOIN webhook h ON h.id = d.webhook_id WHERE d.id = ? AND h.is_active = 1`, id).Scan(&paused); err == sql.ErrNoRows {
+		var paused, gone bool
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT h.paused_at IS NOT NULL, d.body = '' AND json_extract(d.how, '$.hushed') IS NOT NULL FROM delivery d JOIN webhook h ON h.id = d.webhook_id WHERE d.id = ? AND h.is_active = 1`, id).Scan(&paused, &gone); err == sql.ErrNoRows {
 			return Refusing(404, i18n.T("call.no_delivery", "There’s no such call, or its address was removed."))
 		} else if err != nil {
 			return err
 		} else if paused {
 			return Refusing(409, i18n.T("call.paused_first", "Its address is paused: start it again first, and what was held is sent."))
+		} else if gone {
+			return Refusing(409, i18n.T("call.unkept", "What it sent isn’t kept, as it came of an address that is sent headers of its own. Run its flow again."))
 		}
 		if err := w.Exec(`UPDATE delivery SET state = 'waiting', next_at = ? WHERE id = ?`, w.Now, id); err != nil {
 			return err
@@ -321,7 +330,7 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 		err = e.db.QueryRowContext(ctx, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id, json_tree(v.steps) s
 			WHERE f.object_id = ? AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = ?`, o.ID, hook).Scan(&flow)
 		if err == sql.ErrNoRows {
-			flow, err = e.SaveFlow(ctx, v, FlowSpec{Name: e.freeName(ctx, i18n.T("call.changes_flow", "Send {plural} to {name}", "plural", o.Plural, "name", name).String()),
+			flow, err = e.SaveFlow(ctx, v, FlowSpec{Name: e.freeName(ctx, i18n.T("call.changes_flow", "Send {plural} to {name}", "plural", o.Plural, "name", name).String(), nil),
 				Object: o.Name, Trigger: "any_change", Steps: []Step{{Do: "call", Webhook: hook}}})
 		}
 		if err != nil {
@@ -335,8 +344,8 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 	return out, nil
 }
 
-func (e *Engine) freeName(ctx context.Context, name string) string {
-	for n := 2; e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE name = ?`, name) == nil; n++ {
+func (e *Engine) freeName(ctx context.Context, name string, within []int64) string {
+	for n := 2; e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE name = ? AND within = ?`, name, placed(within)) == nil; n++ {
 		name = fmt.Sprintf("%s %d", strings.TrimSuffix(name, fmt.Sprintf(" %d", n-1)), n)
 	}
 	return name

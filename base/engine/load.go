@@ -2137,9 +2137,11 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		said := i18n.T("import.file_kept", "{name}: {system} didn’t give it. It is a link to {system} here.", "name", name, "system", there)
 		switch why {
 		case "large":
-			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most a move brings. It is a link to {system} here.", "name", name, "system", there)
+			said = i18n.T("import.file_linked", "{name} is over {n, number} MB, the most a move brings. It is a link to {system} here.", "name", name, "n", l.e.mostFile()>>20, "system", there)
 		case "gone":
 			said = i18n.T("import.file_gone", "{name}: {system} no longer has it, as it was removed there.", "name", name, "system", there)
+		case "refused":
+			said = i18n.T("import.file_barred", "{name}: {system} doesn’t let the key this came by read it. It is a link to {system} here.", "name", name, "system", there)
 		}
 		s.state, s.note, s.lacks = "skipped", said.String(), []string{said.String()}
 		if l.dry || why == "gone" {
@@ -2152,11 +2154,13 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	} else if b == nil || s.line.File == "" {
 		switch why {
 		case "large":
-			s.note = i18n.T("import.file_large", "It is over 25 MB, the most a move brings, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
+			s.note = i18n.T("import.file_large", "It is over {n, number} MB, the most a move brings, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "n", l.e.mostFile()>>20, "dry", fmt.Sprint(l.dry), "system", there).String()
 		case "gone":
 			s.note = fmt.Sprintf("%s no longer has it: it was removed there.", there)
 		case "kept":
 			s.note = i18n.T("import.file_ungiven", "{system} didn’t give it.", "system", there).String()
+		case "refused":
+			s.note = i18n.T("import.file_unread", "{system} doesn’t let the key this came by read it.", "system", there).String()
 		default:
 			s.note = map[bool]string{true: "Its file won’t come: nothing was sent for it.", false: "Its file didn’t come: nothing was sent for it."}[l.dry]
 		}

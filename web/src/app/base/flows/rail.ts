@@ -7,7 +7,7 @@ import { Hold } from '../marks/hold';
 import { Pop } from '../marks/pop';
 import { Done, skipped } from '../setup/api';
 import { FlowDraft, isElse } from './draft';
-import { asItIs, groups, kind, kinds } from './kinds';
+import { asItIs, groups, kind, kinds, verbOf } from './kinds';
 import { FlowIf } from './if';
 import { linesIn, linesOf, valuesSaid } from './lines';
 import { FlowMatch } from './match';
@@ -93,7 +93,7 @@ import { Word, Words, asks, need, vowel, when } from './words';
             <div class="fw-line">
               <button type="button" class="vgrip" [attr.aria-label]="t('flow.page.move_step', 'Move step {n} with the arrow keys', { n: i + 1 })" (keydown)="moveKey($event, r, $any(rows).length)"><app-i m="drag" [s]="14" /></button>
               <button type="button" class="fw-open" [attr.aria-expanded]="open === i" [attr.aria-label]="t('flow.node_step', 'Step {n}: {kind}', { n: i + 1, kind: k.verb })" (click)="draft.toggle(i)"><span class="fw-k">{{ t('flow.page.then', 'Then') }}<small class="fw-kn">@for (p of stepN; track $index) {@if (p.slot) {<span class="fw-numk">{{ i + 1 }}</span>} @else {{{ p.text }}}}</small></span>
-                <span class="fw-s"><b>{{ k.verb }}</b>@if (st.off) {<span class="chip fw-off">{{ t('pipelines.off', 'Off') }}</span>}@if (st.do === 'if') {<app-words [words]="draft.wayWords(r, r.ways[0].way)" />} @else {<app-words [words]="draft.words()[i]" />}@if ((st.if || st.match?.length) && st.do !== 'branch') {<span class="fw-if"><span>{{ t('flow.page.if', 'if') }}</span><app-words [words]="onlyIf(r)" /></span>}</span>
+                <span class="fw-s"><b>{{ verbOf(st) }}</b>@if (st.off) {<span class="chip fw-off">{{ t('pipelines.off', 'Off') }}</span>}@if (st.do === 'if') {<app-words [words]="draft.wayWords(r, r.ways[0].way)" />} @else {<app-words [words]="draft.words()[i]" />}@if ((st.if || st.match?.length) && st.do !== 'branch') {<span class="fw-if"><span>{{ t('flow.page.if', 'if') }}</span><app-words [words]="onlyIf(r)" /></span>}</span>
                 <app-i [m]="open === i ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
             </div>
             @if (st.do === 'ask' && i === 0 && ['changed', 'made_or_changed', 'field_becomes'].includes(s.trigger)) {<p class="meta fw-holds"><app-i m="blocks" [s]="14" />{{ t('flow.page.holds', 'Holds the change until answered') }}</p>}
@@ -145,6 +145,7 @@ export class FlowRail {
   protected readonly api = inject(Api);
   protected readonly t = t;
   protected readonly kind = kind;
+  protected readonly verbOf = verbOf;
   protected readonly vowel = vowel;
   protected readonly asItIs = asItIs;
   protected readonly skipped = skipped;

@@ -68,7 +68,7 @@ var setupTables = []SetupTable{
 		row["settings"], _ = e.gadgetInputs(Str(row["kind"]), Str(row["settings"]), e.inputs(name))
 	}},
 	{Table: "report_schedule"},
-	{Table: "share", IDs: func(e *Engine, row map[string]any, name Naming) {
+	{Table: "share", Only: "audience <> 'key'", IDs: func(e *Engine, row map[string]any, name Naming) {
 		ofThing(e, row, name)
 		switch to := map[string]string{"user": "_user", "team": "_group"}[Str(row["audience"])]; {
 		case to != "":

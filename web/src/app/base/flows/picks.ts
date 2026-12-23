@@ -30,6 +30,7 @@ export class FlowPicks {
 
   /** What is set up in another tab is here once this one is looked at again. */
   loadOnReturn() { addEventListener('focus', () => this.load(), { once: true }); }
+  headed(hook: number, headers: string[]) { this.picks.update(p => ({ ...p, webhooks: p.webhooks.map(h => (h.id === hook ? { ...h, headers } : h)) })); }
   load() {
     const got = (more: Partial<Picks>) => this.picks.update(p => ({ ...p, ...more })), none = () => {};
     this.place.access().then(access => got({ access }), none);

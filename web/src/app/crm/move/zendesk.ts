@@ -37,7 +37,7 @@ export const zendesk: Vendor = {
     [() => t('pull.zd.users.theirs', 'End users'), () => t('pull.zd.users', 'Contacts, on their organization’s account')],
     [() => t('pull.zd.tickets.theirs', 'Tickets'), () => t('pull.zd.tickets', 'Cases, with their priority, type and tags; each status is matched to a status here, and a good or bad rating comes with its comment')],
     [() => t('pull.zd.comments.theirs', 'Comments'), () => t('pull.zd.comments', 'The case’s conversation: public replies as replies the customer saw, internal ones as notes')],
-    [() => t('pull.zd.files.theirs', 'Attachments'), () => t('pull.zd.files', 'Files on the case, up to 25 MB each; a larger one is listed for you')],
+    [() => t('pull.zd.files.theirs', 'Attachments'), () => t('pull.zd.files', 'Files on the case; one larger than Company lets a file be is listed for you')],
     [() => t('pull.zd.articles.theirs', 'Help center articles'), () => t('pull.zd.articles', 'Knowledge articles')],
     [() => t('pull.zd.agents.theirs', 'Agents, admins'), () => t('pull.zd.agents', 'Owners, matched to people here by email')],
     [() => t('pull.zd.custom.theirs', 'Ticket, organization and user fields'), () => t('pull.zd.custom', 'Your own fields, made here as yours')],

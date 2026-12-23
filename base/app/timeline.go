@@ -50,7 +50,7 @@ func (a *App) timelineRoutes(on shared) {
 	on.Delete("/api/uploads/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.DropUpload(r.Context(), v, r.PathValue("id"))
 	}))
-	on.Get("/api/files/{id}", a.Stream(a.download))
+	on.Get("/api/files/{id}", a.Stream(a.Download))
 	on.Delete("/api/files/{id}", a.As(a.removeFile))
 	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
 	on.Post("/api/records/{object}/{id}/tags", a.As(a.tag))
@@ -220,7 +220,7 @@ func (a *App) addPiece(v *engine.Viewer, r *http.Request) (any, error) {
 }
 
 // Only an image shows in the page: nothing else is ever rendered, whatever it is called.
-func (a *App) download(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+func (a *App) Download(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	f, file, err := a.E.File(r.Context(), v, ID(r))
 	if err != nil {
 		return err

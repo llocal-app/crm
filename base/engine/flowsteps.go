@@ -76,7 +76,7 @@ func checkValues(k *Checking, o *Object) {
 			}
 		} else if strings.Contains(text, "{{") {
 			k.st.values[name] = k.Message("values."+name, text)
-		} else if k.e.valuesNamed != nil && f.Lookup != "" && text != "" && strings.Trim(text, "0123456789;") != "" {
+		} else if k.e.valuesNamed != nil && text != "" && (f.Lookup != "" && strings.Trim(text, "0123456789;") != "" || f.Type == "stage" && k.stands(o, text)) {
 			k.st.values[name] = []MergePart{{Text: text}, {}}
 		} else if _, err := k.c.Value(f, v, false); err != nil {
 			k.Bad("values."+name, err)
@@ -84,6 +84,15 @@ func checkValues(k *Checking, o *Object) {
 			k.st.values[name] = v
 		}
 	}
+}
+
+// stands says whether a stage goes by a name where the flow is: everybody's, or the own of a place it is kept to.
+func (k *Checking) stands(o *Object, name string) bool {
+	return slices.ContainsFunc(k.c.Pipelines, func(p *Pipeline) bool {
+		return p.Object == o.Name && slices.ContainsFunc(p.Stages, func(s *Stage) bool {
+			return strings.EqualFold(s.Name, name) && (s.Place == nil || len(k.Within()) == 0 || slices.Contains(k.Within(), s.Place.ID))
+		})
+	})
 }
 
 func doSet(d *Doing) error {
@@ -596,7 +605,7 @@ func call(d *Doing) (did string, err error) {
 	if d.st.Method == "GET" {
 		body = nil
 	}
-	ask := asking{Method: d.st.Method, Path: path, Answer: d.st.Answer, body: body}
+	ask := asking{Method: d.st.Method, Path: path, Answer: d.st.Answer, Hushed: d.r.told, body: body}
 	d.ahead.delivery, d.ahead.answer, did, err = d.e.deliver(d.Ctx, d.st.Webhook, d.r.id, d.id, d.r.f.name, ask, strings.ReplaceAll(d.once(), ":", "."))
 	return did, err
 }
@@ -608,6 +617,11 @@ func doCall(d *Doing) error {
 	}
 	if d.out.d.Did, d.out.d.Delivery = d.ahead.did, d.ahead.delivery; d.st.Answer {
 		d.r.kept.Answer = d.ahead.answer
+		if a := d.ahead.answer; a != nil && a.hushed != "" {
+			d.r.kept.Hushed, d.r.kept.Unsaid = a.hushed, false
+			d.Tells(i18n.T("flow.did.call_hushed", "Called {name}: it answered {status}, {n, plural, one {# byte} other {# bytes}} of {kind, select, json {JSON} text {text} other {data}}. What it says isn’t kept, as that address is sent headers of its own",
+				"name", a.hushed, "status", a.Status, "n", a.size, "kind", a.kind))
+		}
 	}
 	return CmpErr(d.W.counts(), d.ahead.err)
 }
@@ -624,11 +638,16 @@ func (d *Doing) payload(row map[string]any) ([]byte, error) {
 	}
 	sent := map[string]any{"flow": d.r.f.name, "run": d.r.id, "step": d.i + 1, "record": record, "sent_at": d.e.Stamp()}
 	var cause struct {
-		Event string `json:"event"`
+		Event string    `json:"event"`
+		Setup *settling `json:"setup"`
 	}
 	json.Unmarshal(d.r.cause, &cause)
 	if cause.Event != "" {
 		sent["event"] = cause.Event
+	}
+	if cause.Setup != nil {
+		delete(sent, "record")
+		sent["setup"] = cause.Setup
 	}
 	if s := d.facts(); len(d.r.changed) > 2 {
 		if sent["changed"] = s.changed(); s.err != nil {

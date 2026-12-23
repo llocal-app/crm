@@ -333,7 +333,8 @@ export class MoveMap {
   protected madeObject(to: string) { return !!to && !!this.plan().made?.some(x => x.object === to && !x.field); }
   protected madeField(l: Line) { return !!this.plan().made?.some(x => x.object === l.om.to && x.field === l.fm.to && !x.value); }
   protected fieldLabel(l: Line) { return this.targets(l.om).find(f => f.name === l.fm.to)?.label ?? this.api.field(l.om.to, l.fm.to)?.label ?? l.fm.to; }
-  protected stages(object: string) { return (this.api.cat()?.pipelines ?? []).filter(p => p.object === object).flatMap(p => p.stages.filter(s => s.is_active)); }
+  // A place's own is no choice here: a row in that place has it by its name.
+  protected stages(object: string) { return (this.api.cat()?.pipelines ?? []).filter(p => p.object === object).flatMap(p => p.stages.filter(s => s.is_active && !s.place)); }
   protected stageOf(object: string, name: string) { return this.stages(object).find(s => s.name.toLowerCase() === name.toLowerCase()); }
   protected stagesOf(l: Line) { return l.fm.to && this.api.field(l.om.to, l.fm.to)?.type === 'stage' && l.fm.seen?.length ? l.fm.seen : undefined; }
   protected targets(om: ObjectMap): Pick<Field, 'name' | 'label'>[] {

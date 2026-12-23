@@ -31,7 +31,7 @@ export class FlowValues {
     const before = this.draft.tree().all.filter(r => r.i < (row?.i ?? 0)).map(r => r.step), changed = ['changed', 'made_or_changed', 'field_becomes', 'assigned', 'any_change'].includes(s.trigger);
     const known = flowValues(), flowOnes = (...names: string[]) => names.map(n => [n, known[n]] as [string, string]);
     const more: [string, string][] = [
-      ...flowOnes('person.name', 'now', 'today', ...(o ? ['record.url'] : []), ...(changed ? ['change.field', 'change.from', 'change.to'] : []), ...(s.trigger === 'activity' ? ['comment.body', 'comment.author.name'] : []), ...(s.trigger === 'called' ? ['sent.name'] : [])),
+      ...flowOnes('person.name', 'now', 'today', ...(o ? ['record.url'] : []), ...(changed ? ['change.field', 'change.from', 'change.to'] : []), ...(s.trigger === 'activity' ? ['comment.body', 'comment.author.name'] : []), ...(s.trigger === 'called' ? ['sent.name'] : []), ...(s.trigger === 'set_up' ? ['setup.name', 'setup.did'] : [])),
       ...(s.trigger_detail.inputs ?? []).map(i => [`input.${i.name}`, i.label] as [string, string]),
       ...before.filter(x => x.do === 'keep' && x.name).map(x => [x.name!, x.name!] as [string, string]),
       ...flowOnes(...(before.some(x => x.do === 'call' && x.answer) ? ['answer.body', 'answer.status'] : []), ...(row?.found ? ['found.size'] : []), ...(row?.made ? ['made.last.url'] : [])),

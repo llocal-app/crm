@@ -104,11 +104,15 @@ def shape(data):
     return {name: re.sub(r', "?\w+__c"? [^,)]*', "", sql) for name, sql in made.items() if "__c" not in name}
 
 
+# What a version may bring more of: fields of its own with their choices, and its work.
+GROWS = "_field", "_picklist_value", "job"
+
+
 def same(before, after, retold=()):
     """What differs in the tables and columns there were, but for the values a change says anew."""
     for name, (columns, rows) in before.items():
         now, found = after[name]
-        if len(found) != len(rows):
+        if len(found) < len(rows) or len(found) > len(rows) and name not in GROWS:
             yield f"{name}: {len(rows)} rows, then {len(found)}"
         elif name not in retold:
             at = [now.index(c) for c in columns]

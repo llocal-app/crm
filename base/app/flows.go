@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 
@@ -28,6 +30,42 @@ func (a *App) flowRoutes(on shared) {
 		return a.E.Flow(r.Context(), v, id)
 	}))
 	on.Get("/api/setup/flows/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Flow(r.Context(), v, ID(r)) }))
+	on.Get("/api/setup/flows/{id}/file", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+		f, err := a.E.FlowOut(r.Context(), v, ID(r))
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name + ".flow.json"}))
+		out := json.NewEncoder(w)
+		out.SetIndent("", "  ")
+		return out.Encode(f)
+	}))
+	on.Post("/api/setup/flows/file", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.FlowFile
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		var within []int64
+		if place := asked(r, "within"); place != 0 {
+			within = []int64{place}
+		}
+		id, err := a.E.FlowIn(r.Context(), v, in, within)
+		if err != nil {
+			return nil, err
+		}
+		return a.E.Flow(r.Context(), v, id)
+	}))
+	on.Put("/api/setup/flows/{id}/labels", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Labels []string `json:"labels"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.LabelFlow(r.Context(), v, ID(r), in.Labels)
+	}))
 	on.Post("/api/setup/flows/{id}/switch", a.As(a.switchFlow))
 	on.Post("/api/setup/flows/{id}/run", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
@@ -121,6 +159,16 @@ func (a *App) tryFlow(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
+	if in.ID != 0 && in.Steps == nil {
+		f, err := a.E.Flow(r.Context(), v, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		within := in.Within
+		if in.FlowSpec = f.Versions[0].FlowSpec; within != nil {
+			in.Within = within
+		}
+	}
 	return a.E.TryFlow(r.Context(), v, in.FlowSpec, in.Record)
 }
 
@@ -186,7 +234,15 @@ const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, m
 	`A value that starts with = is a formula. A message or a value may hold {{Name}} (a field), {{person.name}}, {{now}}, {{change.field}}, {{change.from}}, {{change.to}}, {{comment.body}}, {{sent.anything}}, {{input.name}}, {{record.url}}, {{trigger.record.Name}} inside each, ` +
 	`{{#found}}{{Name}}: {{url}} {{/}} for a line each, with .size, .first, .join(", "), and on any value .toUpperCase(), .replace("a", "b"), .plusDays(3), .format("yyyy-MM-dd") and the like. What can't be read is refused by name.`
 
+var whatAFlowIs = []string{"object? string: the object its records are", "trigger_detail? object: what the trigger needs",
+	"criteria? string: a formula that must be true", "match? objects: filters that must hold too", "as_person? boolean: it acts as whoever set it off", "roles? strings: the roles it acts with, for less than an Admin's",
+	"alone? boolean: what it changes starts no other flow", "run_by_teams? integers: teams whose people may run it by hand", "runs? string: each, once, day or week", "stop_when? string: a formula that stops a run under way", "stop_match? objects: filters that stop it",
+	"run_by? strings: roles besides Admins who may run it by hand", "holds? integers: what a flow kept to a place holds there", "about? string: what it is for"}
+
 func (a *App) flowTools(on shared) {
+	on.Tool("PUT /api/setup/flows/{id}/labels", kit.Tool{Name: "label_flow", Title: "Label a flow",
+		Description: "Gives a flow the labels it is found by in the list, in place of those it had. They change nothing of what it does.",
+		Input:       Args("id integer: the flow's id, from list_flows", "labels strings: the whole list, 10 at most; empty for none")})
 	on.Tool("GET /api/setup/flows", kit.Tool{Name: "list_flows", Title: "List the flows",
 		Description: "For an Admin: every flow (an automation: when this happens, if that holds, do these steps), each with its id, name, object, trigger, whether it is switched on, " +
 			"the version that runs and the newest version, when it last ran, how its last run ended and its error, and how many runs failed in the last day. " +
@@ -196,10 +252,10 @@ func (a *App) flowTools(on shared) {
 		Description: "For an Admin: a flow whole, every version newest first, in the shape save_flow takes, with what is wrong with each in problems and why one that is on can't run any more in broken. Read it before changing one. It changes nothing.",
 		Input:       Args("id integer: the flow's id, from list_flows")})
 	on.Tool("POST /api/setup/flows/try", kit.Tool{Name: "try_flow", Title: "Try a flow on a record",
-		Description: "For an Admin: what each step of a flow would do to a record as it is now, for one not saved yet or save_flow's own answer. Nothing is written, sent or asked. " +
-			"A step of -1 says its conditions aren't met.",
-		Input: Args("record_id integer: the record to try it on", "name string: what the flow is called", "object string: the object its records are", "trigger string: when it starts", "trigger_detail? object: what the trigger needs",
-			"criteria? string: a formula that must be true", "match? objects: filters that must hold", "steps objects: what it does, in order")})
+		Description: "For an Admin, or whoever looks after the places it is kept to: what each step of a flow would do to a record as it is now. Nothing is written, sent or asked. " +
+			"With id, it is the newest version of a flow that is saved, and nothing else of it need be said; what save_flow answered may be passed as it is. Without, it is one that isn't saved yet, as save_flow takes it. A step of -1 says its conditions aren't met.",
+		Input: whole(Args(whatAFlowIs...), Args("record_id integer: the record to try it on", "id? integer: a saved flow's id, from list_flows",
+			"within? integers: the ids of the places to hold it to as it is tried; with id, its own unless said", "name? string: what the flow is called", "trigger? string: when it starts", "steps? objects: what it does, in order"))})
 	on.Tool("GET /api/setup/flows/log", kit.Tool{Name: "flow_log", Title: "Read the flows' log",
 		Description: "For an Admin: what flows did and each change someone made to one, newest first, kept 90 days: a run's outcome (done, unmet: what it asks first didn't hold, nothing: nothing to do, errors: some records refused, failed, loop: it would have set itself off, held: more than one run may do), " +
 			"its record, what each step did, how long it worked. next is the before of the page after. It changes nothing.",
@@ -212,12 +268,8 @@ func (a *App) flowTools(on shared) {
 		Description: "For an Admin: saves a flow as a new version, switched off: it runs nothing until the Admin switches it on in Setup. With id, it is a new version of that flow and the " +
 			"version that runs goes on running. A refusal is a sentence for each part that is wrong, said against where it is (steps.2.values.status, criteria:14 for a formula's 14th character). " +
 			flowShape + " Ask the person first.",
-		Input: Args("id? integer: the flow to make a new version of", "name string: what the flow is called", "object? string: the object its records are",
-			"trigger string: when it starts", "trigger_detail? object: what the trigger needs",
-			"criteria? string: a formula that must be true", "match? objects: filters that must hold too", "as_person? boolean: it acts as whoever set it off", "roles? strings: the roles it acts with, for less than an Admin's",
-			"alone? boolean: what it changes starts no other flow", "run_by_teams? integers: teams whose people may run it by hand", "runs? string: each, once, day or week", "stop_when? string: a formula that stops a run under way", "stop_match? objects: filters that stop it",
-			"run_by? strings: roles besides Admins who may run it by hand", "within? integers: the ids of the places it is kept to; the whole company's without it",
-			"holds? integers: what a flow kept to a place holds there", "about? string: what it is for", "steps objects: what it does, in order")})
+		Input: joined(Args(whatAFlowIs...), Args("id? integer: the flow to make a new version of", "within? integers: the ids of the places it is kept to; the whole company's without it",
+			"name string: what the flow is called", "trigger string: when it starts", "steps objects: what it does, in order"))})
 	on.Tool("POST /api/setup/flows/{id}/run", kit.Tool{Name: "run_flow", Title: "Run a flow on records",
 		Description: "Starts a flow switched on, by hand, on up to 250 records of its object at once. For whoever may change the records and is an Admin " +
 			"or holds a role the flow lets run it. Its criteria are still asked, and how often it runs for a record still kept. It answers how many runs started, each record it started none for " +

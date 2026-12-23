@@ -140,7 +140,7 @@ differ.
   that path was read from a search of HubSpot's pages, not the page itself).
 - **Files.** A note's, mail's, call's or meeting's `hs_attachment_ids` are each read at
   `GET /files/v3/files/<id>`, then fetched at the address `GET /files/v3/files/<id>/signed-url`
-  gives, up to 25 MB each; a larger one is listed on the check. The signed address is on
+  gives, up to what Company lets a file be (250 MB unless changed); a larger one is listed on the check. The signed address is on
   HubSpot's file host, not `api.hubapi.com`: the CRM fetches only from a host ending
   `.hubspotusercontent-na1.net`, `.hubspotusercontent-eu1.net`, `.hubspotusercontent.com` or
   `.hubspotusercontent00.net`, without the key. Those names are what HubSpot's file
@@ -211,7 +211,7 @@ differ.
   - A group's members can't be placed in teams by the CRM (llocal sets people and teams): each
     group is listed to rebuild with its people, and a ticket's group becomes the team of the
     same name here where there is one.
-  - A comment's attachments come up to 25 MB each, the rest listed on the check. Their
+  - A comment's attachments come up to what Company lets a file be, the rest listed on the check. Their
     `content_url` is on the account's own host, and redirects once to `*.zdusercontent.com`,
     which the CRM follows without the key.
   - The help center's `articles`, `sections` and `categories`.
@@ -316,7 +316,7 @@ person's browser. Read on **2026-12-14**:
 - **Progress shows on Import:** how many of each object have come of how many the vendor
   says it has, each under the CRM's own noun with the vendor's behind it; why it waits, when
   it does; and whether the page may be left (it may wherever a schedule runs the CRM's work).
-- **A file that didn't come says why.** One over 25 MB, or one the vendor no longer has, is
+- **A file that didn't come says why.** One larger than Company lets a file be, or one the vendor no longer has, is
   listed on the check by its own name, with which it was and that it is still there.
 - **What changed.** "Pull what changed" asks only for records changed since the last pull
   began: `SystemModstamp` in Salesforce, `lastmodifieddate` search in HubSpot, and

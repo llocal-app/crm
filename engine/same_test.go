@@ -204,7 +204,21 @@ func TestWhatARuleDoes(t *testing.T) {
 		t.Errorf("Ben's check: %+v", found)
 	}
 	// Ask and warn never refuse; warn only shows.
+	// Saved while a sweep is under way, it is swept now, not when that one says it is done.
+	must(e.DB().Exec(`INSERT OR REPLACE INTO job (kind, about, run_at, lease_ends_at) VALUES ('same_sweep', '', ?1, ?2)`, e.Stamp(), e.Now().Add(time.Minute).UTC().Format(base.Stamp)))(t)
 	must(e.SaveSameRule(ctx, ana, rule(t, e, "account", "Same website").ID, base.SameRuleSpec{Name: "Same website", Parts: site.Parts, Action: "warn"}))(t)
+	var held bool
+	if err := e.DB().QueryRow(`SELECT lease_ends_at IS NOT NULL FROM job WHERE kind = 'same_sweep'`).Scan(&held); err != nil || held {
+		t.Errorf("a rule saved while a sweep is under way waits for the night: %v %v", held, err)
+	}
+	// A sweep can begin before the rule it is for is in memory.
+	e.drain(t)
+	must(e.DB().Exec(`UPDATE _same_rule SET swept_at = NULL WHERE is_active = 1; UPDATE job SET run_at = '2000-01-01T00:00:00Z' WHERE kind = 'same_sweep'`))(t)
+	e.drain(t)
+	var unswept int
+	if err := e.DB().QueryRow(`SELECT count(*) FROM _same_rule WHERE is_active = 1 AND swept_at IS NULL`).Scan(&unswept); err != nil || unswept != 0 {
+		t.Errorf("rules not in memory yet are left until the night: %d %v", unswept, err)
+	}
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme East", "website": "acme.example"}))(t)
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "x", Action: "merge", Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}}})), 400, "sure enough")
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "y", Action: "ask", Parts: []base.SamePart{{Fields: []string{"annual_revenue"}, How: "phone"}}})), 400, "can't be compared")

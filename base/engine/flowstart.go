@@ -259,7 +259,7 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 
 func (w *Work) stopRun(run int64, step int, f *flow, record int64) error {
 	line, _ := json.Marshal(Done{Step: step, At: w.Now, Did: "Stopped: its Stop when held", Held: f.spec.Stop})
-	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', outcome = 'stopped', step = ?, wake_at = NULL, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?))
+	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow_run SET state = 'stopped', outcome = 'stopped', step = ?, wake_at = NULL, ended_at = ?, `+unsaid+`, steps_done = json_insert(steps_done, '$[#]', json(?))
 		WHERE id = ? AND state IN ('running', 'waiting')`, step, w.Now, string(line), run)
 	if err != nil {
 		return err

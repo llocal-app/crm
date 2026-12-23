@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ type flowRegistry struct {
 	flowPlaces     *FlowPlaces
 	spelled        map[string]map[string]string
 	payloads       []func(*Doing, map[string]any) error
+	settles        []string
 	valuesNamed    func(d *Doing, o *Object, values map[string]any) (map[string]any, error)
 	flowLists      func(d *Doing, l *Letter) error
 }
@@ -76,7 +78,7 @@ func (e *Engine) Trigger(name string, t Trigger) {
 }
 
 var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "activity", "by_hand", "deleted", "restored", "any_change",
-	"assigned", "linked", "unlinked", "called"}
+	"assigned", "linked", "unlinked", "called", setUp}
 
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
 
@@ -142,6 +144,12 @@ type Checking struct {
 func (k *Checking) Step() *Step { return &k.st.Step }
 
 func (k *Checking) Object() *Object { return k.on }
+
+// Catalog is what the flow may name, which is less than there is where whoever writes it sees less.
+func (k *Checking) Catalog() *Catalog { return k.c }
+
+// Asker is whom what the flow asks is checked as: whoever writes it, where they see less than there is.
+func (k *Checking) Asker() *Viewer { return cmp.Or(k.c.by, k.facts.who) }
 
 // Viewer is who the flow reads as, nil where nothing is kept from it.
 func (k *Checking) Viewer() *Viewer { return k.facts.who }
