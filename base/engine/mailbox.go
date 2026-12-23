@@ -148,6 +148,10 @@ func (e *Engine) JobBox(ctx context.Context, j *Job, kind string) (*Box, Mailbox
 		return nil, nil, err
 	}
 	j.Next = e.Now().Add(time.Minute)
+	if b.System == "imap" {
+		// Each look is a sign-in, and mail hosts count those.
+		j.Next = e.Now().Add(3 * time.Minute)
+	}
 	box, err := e.OpenBox(ctx, b)
 	if err == ErrReconnect {
 		return nil, nil, nil

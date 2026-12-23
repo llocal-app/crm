@@ -369,7 +369,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 			connection, j.account, j.mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}
-		if err := w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?1, tested_as = ?2, updated_at = ?1 WHERE kind = ?3 AND state <> 'ready' AND client_id <> ''`, w.Now, j.account, j.kind); err != nil {
+		if err := w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?1, tested_as = ?2, updated_at = ?1 WHERE kind = ?3 AND state <> 'ready'`, w.Now, j.account, j.kind); err != nil {
 			return err
 		}
 		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'mailbox' AND body = ? AND read_at IS NULL`, w.Now, v.ID, j.account); err != nil {
