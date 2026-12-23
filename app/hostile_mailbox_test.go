@@ -105,4 +105,10 @@ func TestAMailboxAtAServerOfOnesOwn(t *testing.T) {
 	if stuck := c.count(`SELECT count(*) FROM job WHERE error <> '' OR tries > 0`); stuck != 0 {
 		t.Errorf("%d jobs failed on a bare line", stuck)
 	}
+
+	// Once Cy is no longer among this CRM's people, nothing opens their mailbox.
+	c.roster(ada, ben)
+	if left := c.count(`SELECT count(*) FROM connection WHERE token IS NOT NULL OR state <> 'disconnected'`); left != 0 {
+		t.Errorf("Cy left, and %d mailboxes can still be opened", left)
+	}
 }
