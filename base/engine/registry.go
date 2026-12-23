@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"maps"
 	"slices"
+	"sync/atomic"
 
 	"github.com/llocal-app/crm/base/define"
 )
@@ -30,6 +31,7 @@ type registry struct {
 	unowned      bool
 	keepsPlaces  bool
 	undoneWhole  bool
+	undoing      atomic.Pointer[resting]
 	remarks      []func(*ImportRun, func(string) int64) []string
 	checks       func(context.Context, *ImportRun, map[string]*ObjectMap, *sql.DB) (any, error)
 	moved        []func(*Work, *ImportRun) error
@@ -68,6 +70,7 @@ type registry struct {
 	watching     func(w *Work, object string, record int64) error
 	spoken       []func(*Work, Spoken) error
 	filed        []func(w *Work, f *FileInfo, added bool) error
+	guard        func(w *Work, record int64) error
 	approved     map[string]func(*Work, Decision) error
 	largest      func() int64
 }

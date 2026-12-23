@@ -163,7 +163,13 @@ func TestTheRunner(t *testing.T) {
 	if len(stuck) != 1 || stuck[0].Error != "The mailbox would not answer." || stuck[0].Tries != 5 {
 		t.Fatalf("what gave up: %+v", stuck)
 	}
+	e.Handle("broken", func(context.Context, *base.Job) error { panic("no letter") })
 	ok(t, e.RetryJob(ctx, ana, stuck[0].ID))
+	must(e.Work(ctx))(t)
+	var crash string
+	if e.DB().QueryRow(`SELECT error FROM job WHERE kind = 'broken' AND tries = 1`).Scan(&crash); crash != "it broke off: no letter" {
+		t.Errorf("a crash is told as %q", crash)
+	}
 	refused(t, e.RetryJob(ctx, ana, stuck[0].ID), 404, "no such job")
 	if state := must(e.WorkState(ctx, ana))(t); state.Due != 1 || state.GaveUp != 0 || state.ByItself {
 		t.Errorf("the state of work: %+v", state)

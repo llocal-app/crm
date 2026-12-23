@@ -681,9 +681,9 @@ func (e *Engine) changeField(ctx context.Context, tx *sql.Tx, c *Catalog, object
 					return "", err
 				}
 				for n, pv := range values {
-					if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, is_default, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)
-						ON CONFLICT (field_id, value) DO UPDATE SET label = excluded.label, position = excluded.position, color = excluded.color,
-						is_default = excluded.is_default, is_active = excluded.is_active`, f.ID, pv.Value, cmp.Or(pv.Label, pv.Value), n+1, pv.Color, pv.Default, pv.Active); err != nil {
+					if _, err := tx.ExecContext(ctx, `INSERT INTO _picklist_value (field_id, value, label, position, color, meaning, is_default, is_active) VALUES (?, ?, ?, ?, ?, nullif(?, ''), ?, ?)
+						ON CONFLICT (field_id, value) DO UPDATE SET label = excluded.label, position = excluded.position, color = excluded.color, meaning = coalesce(excluded.meaning, meaning),
+						is_default = excluded.is_default, is_active = excluded.is_active`, f.ID, pv.Value, cmp.Or(pv.Label, pv.Value), n+1, pv.Color, pv.Meaning, pv.Default, pv.Active); err != nil {
 						return "", Refusing(400, i18n.T("field.picklist", "A picklist's values are each there once, with no ; in them, and one default at most."))
 					}
 				}

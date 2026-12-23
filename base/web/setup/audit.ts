@@ -7,14 +7,17 @@ import { t } from '../i18n';
 import { AuditLine, AuditParts, SetupApi, stepsSaid } from './api';
 import { Told, area, tell } from './tell';
 
+// One person's changes of one thing within a minute are told as one, unless the later undid the earlier.
 function fold(lines: AuditLine[]): AuditLine[] {
   const out: AuditLine[] = [];
   for (const l of lines) {
     const last = out.at(-1), d = l.detail as Rec | null, ld = last?.detail as Rec | null;
     if (last && l.operation === 'changed' && last.operation === 'changed' && last.area === l.area && last.target === l.target && last['user_id.name'] === l['user_id.name'] &&
       Date.parse(last.changed_at) - Date.parse(l.changed_at) < 60_000 && d && ld && 'was' in d && 'now' in ld) {
-      out[out.length - 1] = { ...last, detail: { ...ld, was: d['was'] }, folded: true };
-      continue;
+      if (JSON.stringify(d['was']) !== JSON.stringify(ld['now'])) {
+        out[out.length - 1] = { ...last, detail: { ...ld, was: d['was'] } };
+        continue;
+      }
     }
     out.push(l);
   }
@@ -52,7 +55,6 @@ function fold(lines: AuditLine[]): AuditLine[] {
                 <p><b>{{ x.l['user_id.name'] ? by(x.l) : doer(x.l.through) || by(x.l) }}</b> {{ x.t.verb }}
                   @if (x.t.link) {<a class="rchip" [routerLink]="x.t.link" [queryParams]="x.t.query">@if (x.t.object) {<app-tile [object]="x.t.object" size="xs" />} @else if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<span>{{ x.t.thing }}</span></a>} @else {@if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<b>{{ x.t.thing }}</b>}
                   @if (x.t.where) {<span class="meta">{{ x.t.where }}</span>}
-                  @if (x.back) {<span class="meta">{{ t('audit.and_back', 'and back') }}</span>}
                   @if (x.l.through && x.l['user_id.name']) {<span class="meta">{{ t('audit.through_low', 'through {agent}', { agent: doer(x.l.through) }) }}</span>}
                 </p>
                 @if (open() === x.l.id) {
@@ -90,12 +92,11 @@ export class SetupAudit {
   protected readonly narrowed = computed(() => !!this.query());
 
   protected readonly days = computed(() => {
-    const out: { day: string; lines: { l: AuditLine; t: Told; back: boolean }[] }[] = [];
+    const out: { day: string; lines: { l: AuditLine; t: Told }[] }[] = [];
     for (const l of fold(this.lines() ?? [])) {
       const day = when(isoDay(toDate(l.changed_at)));
       if (out.at(-1)?.day !== day) out.push({ day, lines: [] });
-      const t = tell(l, this.api);
-      out.at(-1)!.lines.push({ l, t, back: !!l.folded && !t.changes.length });
+      out.at(-1)!.lines.push({ l, t: tell(l, this.api) });
     }
     return out;
   });

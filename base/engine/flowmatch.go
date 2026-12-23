@@ -286,7 +286,7 @@ const (
 )
 
 func (e *Engine) idsOf(ctx context.Context, q Queryer, c *Catalog, v *Viewer, query Query, most int) (ids []int64, more bool, err error) {
-	query.Fields, query.Free = []string{"id"}, v == nil
+	query.Fields, query.Free, query.acts = []string{"id"}, v == nil, true
 	if query.Limit = min(most+1, 200); len(query.Sort) == 0 {
 		query.Sort = []string{"id"}
 	}

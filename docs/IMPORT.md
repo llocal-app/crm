@@ -82,7 +82,7 @@ setup/flow.ndjson        how the CRM is set up, a table a file (from version 2)
   A `multi_lookup` is the same with several ids joined by `;`, and its object may be `user` or
   `team` (a team by its name). A `picklist` chosen in two steps has `under`: each second
   choice, written `first/second`, and its first. A field of the company's own may also say its `kind` (`rating`, a number from
-  1 to 5; `slider`, one from 0 to 100), its `help`, and in `looks` the `label`, `color` and `is_default` of a choice.
+  1 to 5; `slider`, one from 0 to 100), its `help`, and in `looks` the `label`, `color`, `meaning` and `is_default` of a choice.
   An object's `formulas` are its own fields that are worked out, each with its `name`, `label`, what it `gives` and its
   `formula`. One that reads a field left out stays out.
 - **`pipelines`** give each stage's category (`open`, `won`, `lost`), so stages are matched by

@@ -22,6 +22,8 @@ type ReportKind struct {
 	During       string
 	Reads        string
 	Run          func(context.Context, *Asking) error
+	// Off is where the company has nothing for it to tell of.
+	Off func() bool
 }
 
 type Question struct {
@@ -74,6 +76,9 @@ func (e *Engine) ReportKind(name string) (ReportKind, bool) {
 func (e *Engine) ReportKinds(v *Viewer) (out []ReportKind) {
 	c := e.Catalog()
 	for _, name := range e.reportNames {
+		if off := e.reports[name].Off; off != nil && off() {
+			continue
+		}
 		if o := c.ByName[e.reports[name].Object]; o != nil && o.RemovedAt == "" && e.readable(c, v, o) {
 			out = append(out, e.reports[name])
 		}
