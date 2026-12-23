@@ -785,7 +785,7 @@ func (l *loader) row(w *Work, om *ObjectMap, s *staged) error {
 	}
 	switch {
 	case found && ref.deleted.Valid:
-		s.state, s.note = "refused", "It was deleted here. Restore it from the Recycle Bin, then run the import again to bring it back."
+		s.state, s.note = "refused", i18n.T("import.in_bin", "It was deleted here, and waits in the Recycle Bin. Restore it there to have it back.").String()
 		return nil
 	case found && ref.hash.String == sum && !ref.run.Valid:
 		s.state, s.record, s.note = "merged", ref.record, fmt.Sprintf("One with %s"+mergedBefore, cmp.Or(ref.name, "a record here"))

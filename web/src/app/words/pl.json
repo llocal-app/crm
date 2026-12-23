@@ -1661,6 +1661,7 @@
   "import.file_over": "{name} ma ponad {n} MB, a to najwięcej, ile przechowuje {app}.",
   "import.file_ungiven": "{system} go nie wydaje.",
   "import.has_records": "Ten import wczytał rekordy: zamiast tego go cofnij.",
+  "import.in_bin": "Tutaj to usunięto i czeka w koszu. Przywróć to tam, aby je odzyskać.",
   "import.kept_to": "Tylko dla: {name} ({kind, lower}), a tu tego nie ma i bez tego przeczytaliby to wszyscy.",
   "import.kinds": "{app, upper} przyjmuje paczkę (.zip), plik CSV albo skoroszyt Excela (.xlsx). Zapisz plik w jednym z tych formatów.",
   "import.lack": "{field}: nie ma tu wartości {name}.",

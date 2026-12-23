@@ -1661,6 +1661,7 @@
   "import.file_over": "{name} is over {n} MB, the most {app} keeps.",
   "import.file_ungiven": "{system} didn’t give it.",
   "import.has_records": "This import has loaded records: Undo it instead.",
+  "import.in_bin": "It was deleted here, and waits in the Recycle Bin. Restore it there to have it back.",
   "import.kept_to": "Kept to {name} ({kind, lower}), which isn't here, and without it everyone would read it.",
   "import.kinds": "{app, upper} takes a bundle (.zip), a CSV file or an Excel workbook (.xlsx). Save it as one of those.",
   "import.lack": "{field}: {name} isn't here.",
