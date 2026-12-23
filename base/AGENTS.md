@@ -325,9 +325,10 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 
 - `How` says how its figures are worked out, behind an (i) beside its title. Where `Off` says so it isn't offered.
 - `engine.Point(n, func() []int64, …)` is a point whose records are looked for only once it is pressed; `a.Of(ids)` then says which it is all of.
+- `e.Talked(ctx, v, ids)` counts the notes on records that the reader may hear, and who wrote them.
 - `a.Like(ctx, engine.Report{Rows: …, Chart: …})` answers with a report of the records themselves, narrowed as this one was asked.
-- An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`). `Blank` says
-  what it means left empty.
+- An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), `stage` (a stage of `Lookup`), or `saved` (a saved thing of the kind `Lookup`). `Blank` says
+  what it means left empty, and with `Several` it is told more than one, a `[]string` in the order they were chosen.
 - `e.Queries("boat", func(ctx, v, query) ([]Filter, error))` reads an app's own query language: any report of boats is then narrowed by
   its `query` too. In the browser `add('report', '*', { query: Bar })` is the bar it is written in, given `query` and `said(query)`.
 - `add('report', 'boat', { opens })` opens the records behind a point the app's own way. A point (`Cell`) may carry the `Query` that finds the same.
@@ -340,6 +341,7 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 | `burn` | rows by day, each as the day ended or as it was at `Key.On` a moment: left, the guide, what the scope changed by; `a.Marks` are days to draw a line at |
 | `bands` | rows by day, a column for each band |
 | `dots` | the figure, its rolling average, the band's low and high; `Key.On` is the day, `Key.Tone` `late` an outlier (`UsualOf` works all three out) |
+| `bubbles` | a row each: how far right, how high, how large |
 | `pairs` | two columns, each bar with the records behind it, or two figures; `a.Usual` is drawn across |
 | `heat` | rows and columns |
 | `calendar` | rows by day |

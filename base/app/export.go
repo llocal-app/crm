@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -86,14 +87,14 @@ func (a *App) plain(f *engine.Field, row map[string]any, key string) any {
 	return fmt.Sprint(value)
 }
 
-func (a *App) written(f *engine.Field, row map[string]any, key string) string {
+func (a *App) written(out *csv.Writer, f *engine.Field, row map[string]any, key string) string {
 	switch v := a.plain(f, row, key).(type) {
 	case nil:
 		return ""
 	case bool:
 		return map[bool]string{true: "TRUE", false: "FALSE"}[v]
 	case json.Number:
-		return v.String()
+		return numeral(out, v.String())
 	case []string:
 		return cellText(strings.Join(v, "; "))
 	default:
@@ -128,9 +129,37 @@ func (a *App) figure(kind string, value any) string {
 	return ""
 }
 
-func sheet(w http.ResponseWriter, name string) *csv.Writer {
+// separator is what splits this reader's CSV files: as they chose, or a semicolon where a comma is their language's decimal mark.
+func (a *App) separator(v *engine.Viewer, r *http.Request) (string, error) {
+	if v.Self() == 0 {
+		return ",", nil
+	}
+	mine, err := a.mine(r.Context(), v)
+	if own, _ := mine["csv_separator"].(string); own != "" {
+		return own, err
+	}
+	return map[bool]string{true: ";", false: ","}[strings.Contains(i18n.Number(a.Lang(r, v), 1.5), ",")], err
+}
+
+func (a *App) sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, name string) (*csv.Writer, error) {
+	split, err := a.separator(v, r)
+	if err != nil {
+		return nil, err
+	}
 	Download(w, name+".csv", "text/csv; charset=utf-8")
-	return csv.NewWriter(w)
+	if split == ";" {
+		io.WriteString(w, "\ufeff") // or Excel reads its letters as another alphabet's
+	}
+	out := csv.NewWriter(w)
+	out.Comma = rune(split[0])
+	return out, nil
+}
+
+func numeral(out *csv.Writer, n string) string {
+	if out.Comma == ';' {
+		return strings.Replace(n, ".", ",", 1)
+	}
+	return n
 }
 
 // Download says that what is answered is a file of this name.
@@ -166,7 +195,9 @@ func (a *App) Sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, na
 	if r.URL.Query().Get("as") == "json" {
 		Download(w, name+".json", "application/json")
 	} else {
-		out = sheet(w, name)
+		if out, err = a.sheet(v, w, r, name); err != nil {
+			return err
+		}
 		out.Write(head)
 	}
 	for {
@@ -174,7 +205,7 @@ func (a *App) Sheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request, na
 			line, held := make([]string, len(fields)), map[string]any{}
 			for i, path := range q.Fields {
 				if out != nil {
-					line[i] = a.written(fields[i], row, path)
+					line[i] = a.written(out, fields[i], row, path)
 				} else {
 					held[path] = a.plain(fields[i], row, path)
 				}
@@ -224,7 +255,6 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 	if from != nil {
 		name = from.Name
 	}
-	begin := func() *csv.Writer { return sheet(w, name) }
 	if r.URL.Query().Get("what") == "figures" {
 		answer, err := a.E.Report(r.Context(), v, def)
 		if err == nil && len(answer.Hidden) > 0 {
@@ -233,7 +263,10 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		if err != nil {
 			return err
 		}
-		out := begin()
+		out, err := a.sheet(v, w, r, name)
+		if err != nil {
+			return err
+		}
 		var head []string
 		for _, l := range answer.Levels {
 			head = append(head, l.Label)
@@ -249,7 +282,11 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		line := func(keys []string, cell *engine.Cell) {
 			row := append(slices.Clone(keys), strconv.FormatInt(cell.Count, 10))
 			for i, value := range cell.Values {
-				row = append(row, a.figure(answer.Values[i].Kind, value))
+				said := a.figure(answer.Values[i].Kind, value)
+				if _, words := value.(string); !words {
+					said = numeral(out, said)
+				}
+				row = append(row, said)
 			}
 			out.Write(row)
 		}
@@ -299,7 +336,10 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		}
 		slices.Sort(columns)
 	}
-	out := begin()
+	out, err := a.sheet(v, w, r, name)
+	if err != nil {
+		return err
+	}
 	fields, head := make([]*engine.Field, len(columns)), make([]string, len(columns))
 	for i, name := range columns {
 		head[i], fields[i] = a.column(&def, name)
@@ -309,7 +349,7 @@ func (a *App) exportReport(v *engine.Viewer, w http.ResponseWriter, r *http.Requ
 		for _, row := range page.Records {
 			line := make([]string, len(columns))
 			for i, name := range columns {
-				line[i] = a.written(fields[i], row, name)
+				line[i] = a.written(out, fields[i], row, name)
 			}
 			out.Write(line)
 		}

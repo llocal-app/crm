@@ -5,6 +5,7 @@ import { InputOf } from '../form/input';
 import { t } from '../i18n';
 import { spanSaid } from '../list/filters';
 import { Req } from '../marks/marks';
+import { Picks } from './picks';
 import { own } from '../reports/api';
 
 let many = 0;
@@ -20,8 +21,8 @@ export const asked = (api: Api, inputs: Field[], during?: string, drawn = true):
 
 @Component({
   selector: 'app-asks',
-  imports: [InputOf, NgComponentOutlet, Req],
-  template: `@for (f of asks(); track f.name) {@if (f.type === 'query') {<div class="field wide"><span class="field-label">{{ f.label }}</span><ng-container *ngComponentOutlet="bar!; inputs: queried()" /></div>} @else {<div class="field"><label [for]="id + f.name">{{ f.label }}@if (f.is_required && told()[f.name] == null) {<app-req />}</label><app-input object="" [field]="f" [rec]="rec()" [for]="id + f.name" (changed)="put($event, f)" /></div>}}`,
+  imports: [InputOf, NgComponentOutlet, Picks, Req],
+  template: `@for (f of asks(); track f.name) {@if (f.type === 'query') {<div class="field wide"><span class="field-label">{{ f.label }}</span><ng-container *ngComponentOutlet="bar!; inputs: queried()" /></div>} @else if (f.type === 'multi_picklist') {<div class="field wide"><span class="field-label">{{ f.label }}</span><app-picks [of]="f" [held]="told()[f.name] ?? []" (changed)="several(f, $event)" /></div>} @else {<div class="field"><label [for]="id + f.name">{{ f.label }}@if (f.is_required && told()[f.name] == null) {<app-req />}</label><app-input object="" [field]="f" [rec]="rec()" [for]="id + f.name" (changed)="put($event, f)" /></div>}}`,
 })
 export class Asks {
   readonly asks = input.required<Field[]>();
@@ -45,6 +46,7 @@ export class Asks {
     });
   }
 
+  protected several(f: Field, values: string[] | null) { this.put({ [f.name]: values }, f); }
   protected put(change: Rec, f: Field) {
     const { [f.name]: value, ...names } = change;
     this.names.update(n => ({ ...n, ...names }));
