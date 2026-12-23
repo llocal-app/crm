@@ -146,7 +146,6 @@ func (a *App) importRoutes(on shared) {
 		return a.E.ReadDays(r.Context(), v, ID(r), in.DayFirst)
 	}))
 	on.Post("/api/setup/imports/{id}/check", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.CheckImport(r.Context(), v, ID(r)) }))
-	on.Get("/api/setup/imports/{id}/undo", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.UndoLeaves(r.Context(), v, ID(r)) }))
 	on.Post("/api/setup/imports/{id}/undo", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.UndoImport(r.Context(), v, ID(r)) }))
 	on.Delete("/api/setup/imports/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.ForgetImport(r.Context(), v, ID(r))
@@ -255,13 +254,16 @@ func (a *App) importTools(on shared) {
 		Input: Args(run)})
 	on.Tool("POST /api/setup/imports/{id}/check", kit.Tool{Name: "check_import", Title: "Check an import again",
 		Description: "For an Admin: works a loaded import's check out again from what is here now, after records were fixed.", Input: Args(run)})
-	on.Tool("GET /api/setup/imports/{id}/undo", kit.Tool{Name: "undo_leaves", Title: "See what undoing an import would leave",
-		Description: "For an Admin: how many records of each object undo_import would leave, since somebody changed them or wrote on them here, or something of the company's own rests on them. " +
-			"Read it to the person as you ask whether to undo.", Input: Args(run)})
 	on.Tool("POST /api/setup/imports/{id}/undo", kit.Tool{Name: "undo_import", Title: "Undo an import",
 		Description: "For an Admin, within 14 days of the move: removes what it made (records, items, files), as work done a slice at a time. Records a person changed or wrote " +
 			"on since, and records something that stays points at, are left and counted. Records that were here before are put back as they were, unless changed here again since; " +
 			"the fields and objects its mapping made stay, and the import then says how many of each. It cannot itself be undone: ask the person first.", Input: Args(run)})
+	if a.E.UndoesWhole() {
+		on.Get("/api/setup/imports/{id}/undo", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.UndoLeaves(r.Context(), v, ID(r)) }))
+		on.Tool("GET /api/setup/imports/{id}/undo", kit.Tool{Name: "undo_leaves", Title: "See what undoing an import would leave",
+			Description: "For an Admin: how many records of each object undo_import would leave, since somebody changed them or wrote on them here, or something of the company's own rests on them. " +
+				"Read it to the person as you ask whether to undo.", Input: Args(run)})
+	}
 	on.Tool("POST /api/setup/sample", kit.Tool{Name: "load_sample_data", Title: "Load the sample data",
 		Description: "For an Admin, while {app} has nothing in it yet: a small made-up company to try it with, " +
 			"dated around today, every record tagged Sample, all of it the person's. While it is in, an import or a pull is refused until " +

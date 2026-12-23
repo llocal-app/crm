@@ -2613,7 +2613,7 @@
   "pull.answer_big": "Odpowiedź z {system} ma ponad {most}, więcej niż jakakolwiek strona. Nic więcej nie odczytano.",
   "pull.answer_unread": "{system} odpowiada czymś, czego {app} nie potrafi odczytać.",
   "pull.begin": "Potem zacznij",
-  "pull.by_another": "{who} już przenosi {account} z {system}. Kontynuuj to przenoszenie w Imporcie albo je tam anuluj.",
+  "pull.by_another": "{who} już przenosi {place} z {system}. Kontynuuj to przenoszenie w Imporcie albo je tam anuluj.",
   "pull.checking": "Sprawdzanie klucza",
   "pull.client_refused": "{system} odrzuca klucz: sprawdź identyfikator i sekret klienta oraz to, czy może używać przepływu client credentials.",
   "pull.connect": "Połącz i pobierz",
