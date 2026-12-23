@@ -88,7 +88,7 @@ func (k kept) read(lines []string, depth int) []Node {
 			i++
 		case heading.MatchString(line):
 			m := heading.FindStringSubmatch(line)
-			add(Node{Type: "heading", Attrs: Attrs{Level: len(m[1])}, Content: flat(phrase(m[2]))})
+			add(Node{Type: "heading", Attrs: &Attrs{Level: len(m[1])}, Content: flat(phrase(m[2]))})
 		case ruler.MatchString(line):
 			add(Node{Type: "rule"})
 		case folded.MatchString(line):
@@ -119,7 +119,7 @@ func (k kept) read(lines []string, depth int) []Node {
 				if strings.Contains(lines[i], "-") {
 					level = 2
 				}
-				add(Node{Type: "heading", Attrs: Attrs{Level: level}, Content: flat(phrase(text))})
+				add(Node{Type: "heading", Attrs: &Attrs{Level: level}, Content: flat(phrase(text))})
 				i++
 			} else {
 				add(paragraphs(text)...)
@@ -152,13 +152,13 @@ func (k kept) readList(lines []string, i, depth int) (Node, int) {
 		if m[3] != "" {
 			kind = "orderedList"
 		} else if done := task.FindStringSubmatch(own[0]); done != nil {
-			kind, entry = "taskList", Node{Type: "taskItem", Attrs: Attrs{Done: done[1] != " "}}
+			kind, entry = "taskList", Node{Type: "taskItem", Attrs: saying(Attrs{Done: done[1] != " "})}
 			own[0] = own[0][len(done[0]):]
 		}
 		if list.Type == "" {
 			list.Type = kind
 			if start, _ := strconv.Atoi(m[3]); start != 1 {
-				list.Attrs.Start = start
+				list.Attrs = saying(Attrs{Start: start})
 			}
 		} else if list.Type != kind {
 			break
@@ -196,7 +196,7 @@ func (k kept) quoted(lines []string, depth int) Node {
 	if m := alert.FindStringSubmatch(inner[0]); m != nil {
 		for kind, name := range alerts {
 			if strings.EqualFold(name, m[1]) {
-				return Node{Type: "panel", Attrs: Attrs{Kind: kind}, Content: filled(k.read(inner[1:], depth+1))}
+				return Node{Type: "panel", Attrs: &Attrs{Kind: kind}, Content: filled(k.read(inner[1:], depth+1))}
 			}
 		}
 	}
@@ -214,7 +214,7 @@ func (k kept) expand(lines []string, depth int) Node {
 	text = strings.TrimSuffix(strings.TrimSpace(text), "</details>")
 	n := Node{Type: "expand"}
 	if m := summary.FindStringSubmatch(text); m != nil {
-		n.Attrs.Title = words(Node{Content: phrase(m[1])})
+		n.Attrs = saying(Attrs{Title: words(Node{Content: phrase(m[1])})})
 		text = text[len(m[0]):]
 	}
 	n.Content = filled(k.read(strings.Split(text, "\n"), depth+1))
@@ -263,7 +263,7 @@ func cells(line string) []string {
 }
 
 func code(language, text string) Node {
-	n := Node{Type: "codeBlock", Attrs: Attrs{Language: language}}
+	n := Node{Type: "codeBlock", Attrs: saying(Attrs{Language: language})}
 	if text != "" {
 		n.Content = []Node{Text(text)}
 	}
@@ -287,7 +287,7 @@ func trimmed(nodes []Node) []Node {
 func flat(nodes []Node) []Node {
 	for i, n := range nodes {
 		if n.Type == "media" {
-			nodes[i] = Node{Type: "file", Attrs: Attrs{File: n.Attrs.File, Name: n.Attrs.Name}}
+			nodes[i] = Node{Type: "file", Attrs: &Attrs{File: n.Attrs.File, Name: n.Attrs.Name}}
 		}
 	}
 	return trimmed(nodes)

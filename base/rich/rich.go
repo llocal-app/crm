@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
+// Most words have no attributes: a pointer keeps a long text from being a hundred times its size.
 type Node struct {
 	Type    string `json:"type"`
-	Attrs   Attrs  `json:"attrs,omitzero"`
+	Attrs   *Attrs `json:"attrs,omitempty"`
 	Content []Node `json:"content,omitempty"`
 	Text    string `json:"text,omitempty"`
 	Marks   []Mark `json:"marks,omitempty"`
@@ -16,7 +17,7 @@ type Node struct {
 
 type Mark struct {
 	Type  string `json:"type"`
-	Attrs Attrs  `json:"attrs,omitzero"`
+	Attrs *Attrs `json:"attrs,omitempty"`
 }
 
 type Attrs struct {
@@ -39,6 +40,20 @@ type Attrs struct {
 	Href     string `json:"href,omitempty"`
 }
 
+func (a *Attrs) said() Attrs {
+	if a == nil {
+		return Attrs{}
+	}
+	return *a
+}
+
+func saying(a Attrs) *Attrs {
+	if a == (Attrs{}) {
+		return nil
+	}
+	return &a
+}
+
 func Doc(blocks ...Node) Node {
 	if len(blocks) == 0 {
 		blocks = []Node{{Type: "paragraph"}}
@@ -47,22 +62,21 @@ func Doc(blocks ...Node) Node {
 }
 
 func Blocks(mixed []Node) []Node {
-	var nodes, run []Node
-	flush := func() {
-		if run = trimmed(run); len(run) > 0 {
+	var nodes []Node
+	from := 0
+	flush := func(upTo int) {
+		if run := trimmed(mixed[from:upTo:upTo]); len(run) > 0 {
 			nodes = append(nodes, Node{Type: "paragraph", Content: run})
 		}
-		run = nil
+		from = upTo + 1
 	}
-	for _, n := range mixed {
-		if slices.Contains(inline, n.Type) {
-			run = append(run, n)
-		} else {
-			flush()
+	for i, n := range mixed {
+		if !slices.Contains(inline, n.Type) {
+			flush(i)
 			nodes = append(nodes, n)
 		}
 	}
-	flush()
+	flush(len(mixed))
 	return nodes
 }
 
@@ -81,8 +95,9 @@ func (n Node) Walk(visit func(Node)) {
 
 // Simple says that its plain words are all there is to it: paragraphs of text and bare addresses.
 func (n Node) Refiled(to map[int64]int64) Node {
-	if id := to[n.Attrs.File]; id != 0 {
-		n.Attrs.File = id
+	if id := to[n.Attrs.said().File]; id != 0 {
+		a := *n.Attrs
+		a.File, n.Attrs = id, &a
 	}
 	n.Content = slices.Clone(n.Content)
 	for i, c := range n.Content {
@@ -95,10 +110,10 @@ func (n Node) Refiled(to map[int64]int64) Node {
 func (n Node) Loose(name func(Attrs) string) Node {
 	switch {
 	case n.Type == "mention":
-		return Text("@" + n.Attrs.called(name))
+		return Text("@" + n.Attrs.said().called(name))
 	case n.Type == "media":
-		return Node{Type: "paragraph", Content: []Node{Text(n.Attrs.Name)}}
-	case n.Attrs.File != 0:
+		return Node{Type: "paragraph", Content: []Node{Text(n.Attrs.said().Name)}}
+	case n.Attrs.said().File != 0:
 		return Text(n.Attrs.Name)
 	}
 	n.Content = slices.Clone(n.Content)
@@ -111,7 +126,7 @@ func (n Node) Loose(name func(Attrs) string) Node {
 func (n Node) Simple() bool {
 	simple := true
 	n.Walk(func(n Node) {
-		bare := len(n.Marks) == 0 || len(n.Marks) == 1 && n.Marks[0].Attrs.Href == n.Text && n.Text != ""
+		bare := len(n.Marks) == 0 || len(n.Marks) == 1 && n.Marks[0].Attrs.said().Href == n.Text && n.Text != ""
 		simple = simple && bare && slices.Contains([]string{"doc", "paragraph", "text", "hardBreak"}, n.Type)
 	})
 	return simple
@@ -128,8 +143,8 @@ func (n Node) Empty() bool {
 func (n Node) Mentions() (people, teams []int64) {
 	of := func(id func(Attrs) int64) []int64 {
 		return gather(n, func(n Node) []int64 {
-			if n.Type == "mention" && id(n.Attrs) != 0 {
-				return []int64{id(n.Attrs)}
+			if n.Type == "mention" && id(n.Attrs.said()) != 0 {
+				return []int64{id(*n.Attrs)}
 			}
 			return nil
 		})
@@ -139,7 +154,7 @@ func (n Node) Mentions() (people, teams []int64) {
 
 func (n Node) Files() []int64 {
 	return gather(n, func(n Node) []int64 {
-		if n.Attrs.File != 0 {
+		if n.Attrs.said().File != 0 {
 			return []int64{n.Attrs.File}
 		}
 		return nil

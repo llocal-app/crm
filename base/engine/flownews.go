@@ -18,7 +18,7 @@ type FlowNews struct {
 	Flow int64     `json:"id"`
 	Name string    `json:"name"`
 	Page string    `json:"page"`
-	Did  string    `json:"did"`            // failed, broken, held or stopped
+	Did  string    `json:"did"`            // failed, broken, held or stopped, or work that keeps failing
 	Step int       `json:"step,omitempty"` // counted from one, where it is of one
 	Why  string    `json:"why"`
 	Said *i18n.Msg `json:"said,omitempty"`
@@ -33,6 +33,8 @@ func (n FlowNews) Line() i18n.Msg {
 		return i18n.T("news.broken", "“{flow}” can’t run any more", "flow", n.Name)
 	case "held":
 		return i18n.T("news.held", "“{flow}” is held back until tomorrow", "flow", n.Name)
+	case "work":
+		return i18n.T("news.work", "“{flow}” keeps failing", "flow", n.Name)
 	}
 	return i18n.T("news.stopped", "“{flow}” is switched off", "flow", n.Name)
 }

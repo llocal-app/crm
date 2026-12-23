@@ -52,6 +52,14 @@ func (h host) call(ctx context.Context, r *http.Request, app, tool string, args 
 	return said.Text, err
 }
 
+// patient waits for another app in nobody's way: not the person's other requests', nor its own should that app ask this one.
+type patient struct{ engine.Siblings }
+
+func (p patient) AsThem(ctx context.Context, v *engine.Viewer, app, tool string, args any) (string, error) {
+	defer aside(ctx)()
+	return p.Siblings.AsThem(ctx, v, app, tool, args)
+}
+
 type bound struct {
 	App   string `json:"app"`
 	Kind  string `json:"kind"`

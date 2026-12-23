@@ -34,7 +34,7 @@ func (w writer) blocks(nodes []Node, tight bool) string {
 	for i, n := range nodes {
 		switch {
 		case i == 0:
-		case tight && i == 1 && strings.HasSuffix(n.Type, "List") && n.Attrs.Start == 0 && nodes[0].Type == "paragraph":
+		case tight && i == 1 && strings.HasSuffix(n.Type, "List") && n.Attrs.said().Start == 0 && nodes[0].Type == "paragraph":
 			b.WriteString("\n")
 		default:
 			b.WriteString("\n\n")
@@ -56,7 +56,7 @@ func (w writer) block(n Node) string {
 		}
 		return starts.ReplaceAllString(text, `$1\$2`)
 	case "heading":
-		return w.only(strings.Repeat("#", n.Attrs.Level)+" ") + strings.ReplaceAll(w.line(n.Content), "\\\n", " ")
+		return w.only(strings.Repeat("#", n.Attrs.said().Level)+" ") + strings.ReplaceAll(w.line(n.Content), "\\\n", " ")
 	case "bulletList", "orderedList", "taskList":
 		return w.list(n)
 	case "codeBlock":
@@ -65,32 +65,32 @@ func (w writer) block(n Node) string {
 			return code
 		}
 		fence := strings.Repeat("`", max(3, ticks(code)+1))
-		return fence + n.Attrs.Language + "\n" + code + "\n" + fence
+		return fence + n.Attrs.said().Language + "\n" + code + "\n" + fence
 	case "blockquote":
 		return hang(w.blocks(n.Content, false), "> ", "> ")
 	case "panel":
 		if w.plain {
 			return w.blocks(n.Content, false)
 		}
-		return hang("[!"+alerts[n.Attrs.Kind]+"]\n"+w.blocks(n.Content, false), "> ", "> ")
+		return hang("[!"+alerts[n.Attrs.said().Kind]+"]\n"+w.blocks(n.Content, false), "> ", "> ")
 	case "expand":
 		if w.plain {
-			return n.Attrs.Title + "\n\n" + w.blocks(n.Content, false)
+			return n.Attrs.said().Title + "\n\n" + w.blocks(n.Content, false)
 		}
-		return "<details><summary>" + w.escape(n.Attrs.Title, true) + "</summary>\n\n" + w.blocks(n.Content, false) + "\n\n</details>"
+		return "<details><summary>" + w.escape(n.Attrs.said().Title, true) + "</summary>\n\n" + w.blocks(n.Content, false) + "\n\n</details>"
 	case "rule":
 		return "---"
 	case "table":
 		return w.table(n)
 	case "media":
 		if w.plain {
-			return n.Attrs.Name
+			return n.Attrs.said().Name
 		}
 		size := ""
-		if n.Attrs.Width > 0 {
-			size = fmt.Sprintf("?width=%d", n.Attrs.Width)
+		if n.Attrs.said().Width > 0 {
+			size = fmt.Sprintf("?width=%d", n.Attrs.said().Width)
 		}
-		return fmt.Sprintf("![%s](file:%d%s)", w.escape(n.Attrs.Name, true), n.Attrs.File, size)
+		return fmt.Sprintf("![%s](file:%d%s)", w.escape(n.Attrs.said().Name, true), n.Attrs.said().File, size)
 	}
 	panic("rich: no way to write a " + n.Type)
 }
@@ -110,8 +110,8 @@ func (w writer) list(n Node) string {
 		mark := "- "
 		switch {
 		case n.Type == "orderedList":
-			mark = fmt.Sprintf("%d. ", max(n.Attrs.Start, 1)+i)
-		case item.Type == "taskItem" && item.Attrs.Done:
+			mark = fmt.Sprintf("%d. ", max(n.Attrs.said().Start, 1)+i)
+		case item.Type == "taskItem" && item.Attrs.said().Done:
 			mark = w.only("- ") + "[x] "
 		case item.Type == "taskItem":
 			mark = w.only("- ") + "[ ] "
@@ -131,7 +131,7 @@ func (w writer) table(n Node) string {
 		var cells []string
 		for _, c := range row.Content {
 			cells = append(cells, w.cell(c))
-			for range c.Attrs.Colspan - 1 {
+			for range c.Attrs.said().Colspan - 1 {
 				cells = append(cells, "")
 			}
 		}
@@ -173,7 +173,7 @@ func (w writer) marked(nodes []Node, left []string) string {
 		m, ok := nodes[0].mark(left[0])
 		run := 1
 		for run < len(nodes) {
-			if next, also := nodes[run].mark(left[0]); next != m || also != ok {
+			if next, also := nodes[run].mark(left[0]); !next.is(m) || also != ok {
 				break
 			}
 			run++
@@ -203,18 +203,18 @@ var signs = map[string][2]string{
 }
 
 func (w writer) wrap(m Mark, text string, nodes []Node) string {
-	bare := words(Node{Content: nodes}) == m.Attrs.Href
+	bare := words(Node{Content: nodes}) == m.Attrs.said().Href
 	switch {
 	case w.plain && m.Type == "link" && !bare:
-		return text + " (" + m.Attrs.Href + ")"
+		return text + " (" + m.Attrs.said().Href + ")"
 	case w.plain:
 		return text
 	case m.Type == "link" && bare:
-		return "<" + m.Attrs.Href + ">"
-	case m.Type == "link" && strings.ContainsAny(m.Attrs.Href, "() "):
-		return "[" + text + "](<" + m.Attrs.Href + ">)"
+		return "<" + m.Attrs.said().Href + ">"
+	case m.Type == "link" && strings.ContainsAny(m.Attrs.said().Href, "() "):
+		return "[" + text + "](<" + m.Attrs.said().Href + ">)"
 	case m.Type == "link":
-		return "[" + text + "](" + m.Attrs.Href + ")"
+		return "[" + text + "](" + m.Attrs.said().Href + ")"
 	case m.Type == "code":
 		fence := strings.Repeat("`", ticks(text)+1)
 		if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
@@ -228,14 +228,14 @@ func (w writer) wrap(m Mark, text string, nodes []Node) string {
 	}
 	open, shut := signs[m.Type][0], signs[m.Type][1]
 	if m.Type == "color" {
-		open, shut = `<font color="`+m.Attrs.Color+`">`, "</font>"
+		open, shut = `<font color="`+m.Attrs.said().Color+`">`, "</font>"
 	}
 	before, after, _ := strings.Cut(text, inner)
 	return before + open + inner + shut + after
 }
 
 func (w writer) leaf(n Node) string {
-	a := n.Attrs
+	a := n.Attrs.said()
 	label, to := "", ""
 	switch n.Type {
 	case "hardBreak":

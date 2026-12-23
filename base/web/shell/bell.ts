@@ -22,7 +22,7 @@ declare module '../parts' {
 
 const news = {
   failed: (at: Args) => parts('news.failed', '“{flow}” failed at step {n}', at), broken: (at: Args) => parts('news.broken', '“{flow}” can’t run any more', at),
-  held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at),
+  held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at), work: (at: Args) => parts('news.work', '“{flow}” keeps failing', at),
 };
 const facts = (n: Notice) => app.objects[n.object ?? ''];
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };

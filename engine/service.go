@@ -66,6 +66,7 @@ func (e *Engine) services() {
 	e.HoursUse(base.HoursUse{Changed: e.clocksAgain, Leaving: hoursLeaving})
 	e.Handle("sla_again", e.slaAgain)
 	e.Handle("route", e.routeJob)
+	e.Standing("fetch_mail", "route")
 	e.Repeat("sla", e.slaTick, e.In(time.Minute))
 	e.Repeat("service_upkeep", e.upkeep, e.Tonight)
 	e.Unit("case.first_reply_minutes", "business_minutes")

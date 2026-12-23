@@ -483,6 +483,7 @@ func (e *Engine) ZoneOf(ctx context.Context, user int64) (*time.Location, error)
 
 func (e *Engine) bell() {
 	e.Handle("sweep_files", e.sweepFiles)
+	e.Standing("sweep_files")
 	e.Repeat("trim_bell", e.TrimBell, e.Tonight)
 	e.Noticed((*Work).MailNotice)
 }

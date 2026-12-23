@@ -31,7 +31,7 @@ func (a *App) importRoutes(on shared) {
 		if err != nil || offset < 0 {
 			return nil, engine.Refusing(http.StatusBadRequest, i18n.T("import.offset", "Say where the piece starts, as ?offset= in bytes."))
 		}
-		return a.E.AddImportPiece(r.Context(), v, ID(r), offset, http.MaxBytesReader(nil, r.Body, engine.ImportPieceMost+1))
+		return a.E.AddImportPiece(r.Context(), v, ID(r), offset, http.MaxBytesReader(nil, arriving{r.Body, r.Context()}, engine.ImportPieceMost+1))
 	}))
 	on.Get("/api/setup/imports/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.ImportMapping(r.Context(), v, ID(r)) }))
 	on.Put("/api/setup/imports/{id}/mapping", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {

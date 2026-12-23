@@ -17,14 +17,14 @@ import (
 )
 
 // Whoever asks for much at once waits for themselves, and nobody else does.
-func TestAPersonsReadsTakeTurns(t *testing.T) {
+func TestAPersonsRequestsTakeTurns(t *testing.T) {
 	a := &App{turns: turns{of: map[string]*line{}}}
 	cal, dee := &engine.Viewer{ID: 3}, &engine.Viewer{ID: 4}
 	var going, most atomic.Int64
 	var all sync.WaitGroup
 	hold := make(chan struct{})
 	read := func(ctx context.Context, v *engine.Viewer) error {
-		over, err := a.Turn(ctx, v)
+		_, over, err := a.Turn(ctx, v)
 		if err != nil {
 			return err
 		}
@@ -48,33 +48,109 @@ func TestAPersonsReadsTakeTurns(t *testing.T) {
 	waits := func(n int) bool {
 		a.turns.mu.Lock()
 		defer a.turns.mu.Unlock()
-		return a.turns.of["3 "] != nil && a.turns.of["3 "].n == n
+		return a.turns.of["3  false"] != nil && a.turns.of["3  false"].n == n
 	}
-	for !waits(waitingMost) || going.Load() < readsMost {
+	for !waits(waitingMost) || going.Load() < turnsMost {
 	}
 	var refused *engine.Error
 	if err := read(t.Context(), cal); !errors.As(err, &refused) || refused.Status != 429 {
 		t.Errorf("one more than may wait: %v", err)
 	}
-	over, err := a.Turn(t.Context(), dee)
+	_, over, err := a.Turn(t.Context(), dee)
 	if err != nil {
 		t.Fatal(err)
 	}
 	over()
 	close(hold)
 	all.Wait()
-	if most.Load() != readsMost || len(a.turns.of) != 0 {
-		t.Errorf("%d of one person's reads went on at once, and %d people are still remembered", most.Load(), len(a.turns.of))
+	if most.Load() != turnsMost || len(a.turns.of) != 0 {
+		t.Errorf("%d of one person's requests went on at once, and %d people are still remembered", most.Load(), len(a.turns.of))
 	}
-	for range readsMost {
-		if _, err := a.Turn(t.Context(), cal); err != nil {
+	for range turnsMost {
+		if _, _, err := a.Turn(t.Context(), cal); err != nil {
 			t.Fatal(err)
 		}
 	}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
-	if err := read(gone, cal); !errors.Is(err, context.Canceled) || !waits(readsMost) {
+	if err := read(gone, cal); !errors.Is(err, context.Canceled) || !waits(turnsMost) {
 		t.Errorf("one whose asker left still waits: %v", err)
+	}
+}
+
+type slow struct {
+	engine.Siblings
+	asked, answers chan struct{}
+}
+
+func (s slow) Linked(context.Context) ([]engine.Sibling, error) {
+	return []engine.Sibling{{Slug: "yard", Name: "Yard", Address: "https://yard.example"}}, nil
+}
+
+func (s slow) AsThem(context.Context, *engine.Viewer, string, string, any) (string, error) {
+	s.asked <- struct{}{}
+	<-s.answers
+	return "[]", nil
+}
+
+// Every way in takes a turn, a file sent in and taken out as well. Who waits for another app is in nobody's way meanwhile, and
+// an agent isn't in its person's.
+func TestEveryRequestTakesATurn(t *testing.T) {
+	var going, most atomic.Int64
+	hold, yard := make(chan struct{}), slow{asked: make(chan struct{}), answers: make(chan struct{})}
+	let := sync.OnceFunc(func() { close(hold) })
+	defer let()
+	works := func() {
+		n := going.Add(1)
+		for was := most.Load(); n > was && !most.CompareAndSwap(was, n); was = most.Load() {
+		}
+		<-hold
+		going.Add(-1)
+	}
+	h := newHarbor(t, func(*engine.Engine) {}, func(a *App) {
+		yard.Siblings = a.E.Siblings
+		a.E.Siblings = yard
+		as := a.As(func(*engine.Viewer, *http.Request) (any, error) { works(); return "done", nil })
+		a.Post("/api/works", as)
+		a.Patch("/api/works", as)
+		a.Get("/api/works", a.Stream(func(*engine.Viewer, http.ResponseWriter, *http.Request) error { works(); return nil }))
+	})
+	var all sync.WaitGroup
+	for n := range 60 {
+		all.Go(func() { h.try(cal, "", []string{"POST", "PATCH", "GET"}[n%3], "/api/works", nil, nil) })
+	}
+	waits := func(who string, n int) bool {
+		h.App.turns.mu.Lock()
+		defer h.App.turns.mu.Unlock()
+		return h.App.turns.of[who] != nil && h.App.turns.of[who].n == n
+	}
+	for !waits("3  false", 60) || going.Load() < turnsMost {
+	}
+	answered := func(who person, agent string) {
+		t.Helper()
+		if code, said := h.try(who, agent, "GET", "/api/records/boat", nil, nil); code != 200 {
+			t.Errorf("%s's own list: %d %s", who.name, code, said)
+		}
+	}
+	answered(cal, "Helper")
+	answered(dee, "")
+	let()
+	all.Wait()
+	if most.Load() != turnsMost {
+		t.Errorf("%d of one person's requests went on at once", most.Load())
+	}
+
+	for range 2 * turnsMost {
+		all.Go(func() { h.try(dee, "", "GET", "/api/linked/find?app=yard&kind=chore&q=a", nil, nil) })
+	}
+	for range 2 * turnsMost {
+		<-yard.asked
+	}
+	answered(dee, "")
+	close(yard.answers)
+	all.Wait()
+	if n := len(h.App.turns.of); n != 0 {
+		t.Errorf("%d people are still remembered", n)
 	}
 }
 

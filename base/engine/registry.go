@@ -17,6 +17,7 @@ type registry struct {
 	hooks    map[string]*hooks
 	jobs     map[string]func(context.Context, *Job) error
 	jobWords map[string]string
+	standing []string
 	notices  notices
 	flowRegistry
 	vendors      []*Vendor
