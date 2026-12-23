@@ -32,12 +32,12 @@ export class FlowWhom {
   private readonly api = inject(Api);
   protected readonly t = t;
   protected readonly owner = own().owner?.word() ?? t('flow.step.owner', 'The record’s owner');
-  protected readonly offered = computed(() => this.kinds().filter(k => !own().without?.includes('to ' + k)));
+  protected readonly offered = computed(() => this.kinds().filter(k => !own().without?.includes('whom ' + k)));
   protected readonly named = computed(() => people(this.api, this.at().spec().object));
 }
 
 export function people(api: Api, object: string | undefined): [string, string][] {
-  const o = api.object(object ?? ''), of = (name: string | undefined) => (api.object(name ?? '')?.fields ?? []).filter(f => f.lookup === 'user' && !['created_by', 'updated_by'].includes(f.name) && (f.name !== 'owner_id' || own().owner?.on.includes(name!) !== false));
+  const o = api.object(object ?? ''), of = (name: string | undefined) => (api.object(name ?? '')?.fields ?? []).filter(f => f.lookup === 'user' && !f.is_read_only && !['created_by', 'updated_by'].includes(f.name) && (f.name !== 'owner_id' || own().owner?.on.includes(name!) !== false));
   return [...of(object).filter(f => f.name !== 'owner_id').map(f => [f.name, f.label] as [string, string]),
     ...(o?.fields ?? []).filter(f => f.type === 'lookup' && api.object(f.lookup ?? '')?.kind === 'record').flatMap(f => of(f.lookup).map(p => [`${f.name}.${p.name}`, `${f.label}: ${p.label}`] as [string, string]))];
 }

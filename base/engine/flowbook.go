@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -429,14 +430,12 @@ func (e *Engine) version(ctx context.Context, q Queryer, c *Catalog, id int64, n
 	return f, c.saysGone(problems), nil
 }
 
-// saysGone says a deleted field by its label, which is how whoever made the flow knows it.
+// saysGone says a field that was deleted by its label, which is how whoever made the flow knows it.
 func (c *Catalog) saysGone(problems []FieldError) []FieldError {
 	for i, p := range problems {
-		if p.Msg == nil || p.Msg.Key != "field.none" {
-			continue
-		}
+		words := strings.FieldsFunc(p.Text, func(r rune) bool { return r != '_' && !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 		for _, f := range c.FieldByID {
-			if f.RemovedAt != "" && f.Name == p.Msg.Args["name"] {
+			if f.RemovedAt != "" && slices.Contains(words, f.Name) {
 				problems[i] = Wrong(p.Field, i18n.T("field.gone", "The field “{name}” was deleted.", "name", f.Label))
 			}
 		}

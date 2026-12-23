@@ -116,12 +116,13 @@ export function condition(api: Api, object: string | undefined, text: string): W
 }
 
 const joiner = (n: number) => (n ? [txt(t('flow.and', 'and'))] : []);
-export function matches(api: Api, object: string | undefined, all: Filter[] | undefined, names: Names): Word[] {
+/** Conditions in words: `found`, those that say which records a step finds, as the list's own filters are said. */
+export function matches(api: Api, object: string | undefined, all: Filter[] | undefined, names: Names, found = false): Word[] {
   const o = api.object(object ?? '');
-  return (all ?? []).flatMap((f, i) => [...joiner(i), ...matchWords(api, o, f, names)]);
+  return (all ?? []).flatMap((f, i) => [...joiner(i), ...matchWords(api, o, f, names, found)]);
 }
-function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names): Word[] {
-  const its = ownCondition(f.field), l = its ? undefined : lineOf(api, o, f);
+function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names, found = false): Word[] {
+  const its = ownCondition(f.field), l = its || found ? undefined : lineOf(api, o, f);
   if (its) return its.says(f, api, names);
   if (l) return lineWords(api, o!, l);
   if (f.field === '@files') return [txt(f.op === 'some' ? t('flow.match.files', 'it has files') : t('flow.match.no_files', 'it has no files'))];
@@ -131,15 +132,15 @@ function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names): Word
   }
   if (f.field.includes('{{')) return [chip(f.field), txt(comparing(f.op)), ...(['blank', 'not_blank'].includes(f.op) ? [] : [chip(String(f.value ?? ''))])];
   if (['some', 'all', 'none'].includes(f.op)) {
-    const j = o && joins(api, o.name).find(x => x.over === f.field), inner = matches(api, j?.to.name, f.value as Filter[], names);
+    const j = o && joins(api, o.name).find(x => x.over === f.field), inner = matches(api, j?.to.name, f.value as Filter[], names, true);
     return [txt(f.op === 'some' ? t('flow.match.some', 'some of its') : f.op === 'all' ? t('flow.match.all', 'all its') : t('flow.match.none', 'none of its')), chip(j?.label.toLowerCase() ?? f.field), ...(inner.length ? [txt(t('flow.where', 'where')), ...inner] : [])];
   }
-  if (Array.isArray(f.value) && ['or', 'and', 'not'].includes(f.op)) return (f.value as Filter[]).flatMap((one, i) => [...(i || f.op === 'not' ? [txt(f.op === 'or' ? t('flow.or', 'or') : f.op === 'not' ? t('flow.match.not', 'not') : t('flow.and', 'and'))] : []), ...matchWords(api, o, one, names)]);
+  if (Array.isArray(f.value) && ['or', 'and', 'not'].includes(f.op)) return (f.value as Filter[]).flatMap((one, i) => [...(i || f.op === 'not' ? [txt(f.op === 'or' ? t('flow.or', 'or') : f.op === 'not' ? t('flow.match.not', 'not') : t('flow.and', 'and'))] : []), ...matchWords(api, o, one, names, found)]);
   const said = o ? filtered(api, o, f) : [f.field, String(f.value ?? '')];
   return [chip(said[0]), txt(said[1])];
 }
 function lineWords(api: Api, o: Obj, l: Line): Word[] {
-  const f = o.fields.find(x => x.name === l.field)!, value = l.value.length ? l.value.flatMap((v, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(valueSaid(api, f, v) || '…')]) : [lacks(t('flow.need.value', 'a value'))];
+  const f = o.fields.find(x => x.name === l.field)!, value = l.value.length ? l.value.flatMap((v, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(valueSaid(api, f, v))]) : [lacks(t('flow.need.value', 'a value'))];
   return [chip(f.label), txt(testSaid(kindOf(api, f), l.test)), ...(asked(l.test) ? value : [])];
 }
 export const comparing = (op: string) => ({ '=': t('flow.op.is', 'is'), '!=': t('flow.op.not', 'is not'), '>': t('flow.op.over', 'is over'), '<': t('flow.op.under', 'is under'), '>=': t('flow.op.least', 'is at least'), '<=': t('flow.op.most', 'is at most'),
@@ -151,11 +152,11 @@ export function asks(api: Api, object: string | undefined, w: Pick<Way, 'if' | '
 }
 
 export function which(api: Api, s: Step, at: { object?: string; found?: string; made?: string }, names: Names): Word[] {
-  const to = api.object(sourceOf(api, s, at) ?? ''), where = matches(api, to?.name, s.where, names);
+  const to = api.object(sourceOf(api, s, at) ?? ''), where = matches(api, to?.name, s.where, names, true);
   const what = s.over === 'found' ? txt(t('flow.each.found', 'of what was looked up')) : s.over === 'made' ? txt(t('flow.each.made', 'of what was just made'))
     : s.over ? chip(joins(api, at.object ?? '').find(j => j.over === s.over)?.label ?? s.over) : to ? chip(to.plural_label) : need(t('flow.need.which', 'Choose which records'));
   const way = wayOf(s, at.object);
-  if (way) return way.step.where![0].value === s.where![0].value ? [chip(way.label()), ...matches(api, to?.name, s.where!.slice(1), names)] : where;
+  if (way) return way.step.where![0].value === s.where![0].value ? [chip(way.label()), ...matches(api, to?.name, s.where!.slice(1), names, true)] : where;
   return [what, ...(where.length ? [txt(t('flow.where', 'where')), ...where] : [])];
 }
 
@@ -243,14 +244,14 @@ export function quoted(api: Api, o: Obj | undefined, text: string): Word[] {
   return w;
 }
 export function shownValue(api: Api, f: Field | undefined, v: unknown): string {
-  if (f?.type === 'stage' || f?.lookup) return valueSaid(api, f, v);
+  if (f?.type === 'stage' || f?.lookup) return list((Array.isArray(v) ? v : [v]).map(one => valueSaid(api, f, one)));
   if (f?.values?.length) return String(v).split(';').map(x => f.values!.find(o => o.value === x)?.label ?? x).join(', ');
   if (f && api.kind(f) === 'checkbox') return yes(v === true || v === 1 || v === 'true');
   return String(v);
 }
 function given(api: Api, o: Obj | undefined, v: unknown, field?: Field): Word | Word[] {
   if (typeof v === 'string' && v.includes('{{')) return merged(api, o, v);
-  if (v === '' || v == null) return lacks(t('flow.need.value', 'a value'));
+  if (v === '' || v == null || Array.isArray(v) && !v.length) return lacks(t('flow.need.value', 'a value'));
   if (typeof v !== 'string' || !v.startsWith('=')) return chip(shownValue(api, field, v));
   const f = v.slice(1).trim(), days = /^TODAY\(\)\s*([+-])\s*(\d+)$/i.exec(f);
   if (/^id$/i.test(f)) return chip(t('flow.this_record', 'this record'));

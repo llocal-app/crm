@@ -208,6 +208,9 @@ func TestAForEachIsWorkedInSlices(t *testing.T) {
 	if got := y.one(`SELECT outcome || turn || (SELECT count(*) || ':' || count(DISTINCT record_id) FROM flow_line) || (SELECT sum(hours) FROM repair WHERE boat_id = ?) || (SELECT count(*) FROM item) FROM flow_run`, y.old); got != "done1003"+"1000:500"+"500.0"+"1" {
 		t.Errorf("five hundred: %s", got)
 	}
+	if log, err := y.FlowLog(t.Context(), y.ada, flow, 0, "done", "", 1); err != nil || fmt.Sprint(log.Entries[0].Run.Inner) != "[1 2]" {
+		t.Errorf("the steps it did for each are not told: %+v, %v", log, err)
+	}
 }
 
 func TestWhatStartsAFlow(t *testing.T) {
@@ -434,7 +437,7 @@ func TestWhatBecomesOfAFlowIsTold(t *testing.T) {
 	for _, n := range all {
 		told = append(told, fmt.Sprintf("%s %s: %s %s", n.Flow.Name, n.Flow.Did, n.Body, n.Page))
 	}
-	want := fmt.Sprintf("Paints broken: The merge field {{colour__c}}: Boat has no field colour__c. /setup/flows/%d?step=1\nFails failed: Boat is needed. /setup/flows/%d?step=1", paints, fails)
+	want := fmt.Sprintf("Paints broken: The field “Colour” was deleted. /setup/flows/%d?step=1\nFails failed: Boat is needed. /setup/flows/%d?step=1", paints, fails)
 	if got := strings.Join(told, "\n"); err != nil || got != want {
 		t.Errorf("Ada is told\n%s\n%v", got, err)
 	}

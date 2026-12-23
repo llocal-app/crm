@@ -326,6 +326,10 @@ func ownerOr(field string) string {
 }
 
 func (k *Checking) field(at, name string) *Field {
+	if name == "" {
+		k.bad(at, Refusing(400, i18n.T("query.name_field", "Name a field.")))
+		return nil
+	}
 	fl := k.f.object.byName[name]
 	if fl == nil || fl.Column == "" {
 		k.bad(at, Refusing(400, i18n.T("field.none", "{plural} have no field called {name}.", "plural", k.f.object.Plural, "name", name)))

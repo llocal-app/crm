@@ -135,6 +135,6 @@ export function clean(s: FlowSpec): FlowSpec {
     id: s.id, name: s.name.trim(), object: s.object || undefined, trigger: s.trigger, trigger_detail: Object.fromEntries(Object.entries(s.trigger_detail ?? {}).filter(([, v]) => kept(v))), criteria: s.criteria ?? '', steps: (s.steps ?? []).map(tidy),
     runs: s.runs && s.runs !== 'each' ? s.runs : undefined, stop_when: s.stop_when?.trim() ? s.stop_when : undefined, stop_match: s.stop_match?.length ? s.stop_match : undefined, run_by: s.run_by?.length ? s.run_by : undefined,
     match: s.match?.length ? s.match : undefined, as_person: s.as_person || undefined, roles: s.roles?.length ? s.roles : undefined, alone: s.alone || undefined, run_by_teams: s.run_by_teams?.length ? s.run_by_teams : undefined,
-    within: s.within?.length ? s.within : undefined, holds: s.holds?.length ? s.holds : undefined, about: s.about?.trim() || undefined,
+    within: s.within?.length ? s.within : undefined, holds: s.holds?.length ? s.holds : undefined, about: s.about?.trim() || undefined, ready: s.ready,
   };
 }

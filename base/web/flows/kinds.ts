@@ -34,7 +34,7 @@ export interface FlowKind {
   owner?: { word: Said; on: string[] };
   /** A ready-made flow's name says what it does: its steps wait until it is opened. */
   brief?: boolean;
-  /** Steps by name, starts as 'on changed', conditions as 'if related' and people as 'to manager' that this app has no use for. */
+  /** Steps by name, starts as 'on changed', conditions as 'if related' and people as 'whom manager' that this app has no use for. */
   without?: string[];
   values?: Record<string, Said>;
   fewest?: { on: string[]; about: Said };

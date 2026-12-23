@@ -133,7 +133,7 @@ app-flow-rail[inert] :is(.fw-gap,.fw-addrow){display:none}
 .fs-two>.seg{display:flex;align-self:end}.fs-two>.seg>*{flex:1}
 .fs-row{display:flex;gap:8px}
 .fs-row .seg{flex:1;display:flex}.fs-row .seg>*{flex:1}
-input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
+input.fs-n,.fs .field input.fs-n{width:96px;flex:none}
 .fs-tie{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink-soft);font-size:var(--m)}
 .fs-tie app-i{color:var(--ink-mute);flex:none}
 .fs-h{max-width:200px}
@@ -141,6 +141,7 @@ input.fs-n,.fs .field>input.fs-n{width:96px;flex:none}
 .fs-f .seg>*{height:28px;font-size:var(--m)}
 .fs-v{display:grid;gap:6px}
 .fs-v li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr) auto;align-items:center;gap:6px}
+.fs-pick{display:flex;align-items:center;gap:4px;min-width:0}
 .fs-v li>.late{grid-column:1 / -1;white-space:normal}
 .fs-v select,.fs-v input{min-height:38px;padding-block:0}
 .fs .late{white-space:normal;align-items:flex-start}

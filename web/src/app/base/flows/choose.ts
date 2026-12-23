@@ -1,11 +1,13 @@
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Field, Obj } from '../api';
+import { either, list } from '../format';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
 import { Pop } from '../marks/pop';
+import { knows } from './called';
 import { FlowDraft } from './draft';
 import { own } from './kinds';
-import { valueSaid, valuesOf, valuesSaid } from './lines';
+import { valueSaid, valuesOf } from './lines';
 
 interface Offer { value: unknown; label: string; of?: string }
 
@@ -37,6 +39,8 @@ export class Choose {
   readonly none = input('');
   readonly one = input(false);
   readonly invalid = input(false);
+  /** Whether all of those picked are meant, or any. */
+  readonly all = input(false);
   readonly changed = output<unknown[]>();
   private readonly api = inject(Api);
   private readonly draft = inject(FlowDraft, { optional: true });
@@ -44,7 +48,7 @@ export class Choose {
   protected readonly uid = 'fc' + Math.random().toString(36).slice(2, 7);
   protected readonly typed = signal('');
   protected readonly found = signal<Offer[] | undefined>(undefined);
-  protected readonly said = computed(() => valuesSaid(this.api, this.field(), this.values()));
+  protected readonly said = computed(() => (this.all() ? list : either)(this.values().map(v => valueSaid(this.api, this.field(), v))));
   protected readonly fixed = computed<Offer[] | undefined>(() => valuesOf(this.api, this.object(), this.field()) ?? (this.field().lookup === 'user' ? [...this.api.people()].map(([value, label]) => ({ value, label })) : undefined));
   protected readonly offered = computed<Offer[]>(() => {
     const q = this.typed().trim().toLowerCase(), all = this.fixed() ?? this.found() ?? [];
@@ -74,7 +78,7 @@ export class Choose {
   }
 
   protected tick(o: Offer, pop: Pop) {
-    if (this.field().lookup && this.field().lookup !== 'user') this.api.knows(this.field().lookup!, Number(o.value), o.label);
+    if (this.field().lookup && this.field().lookup !== 'user') knows(this.field().lookup!, Number(o.value), o.label);
     if (this.one()) pop.close(false);
     this.changed.emit(this.one() ? [o.value] : this.values().includes(o.value) ? this.values().filter(v => v !== o.value) : [...this.values(), o.value]);
   }

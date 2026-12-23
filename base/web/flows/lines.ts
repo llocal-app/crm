@@ -2,6 +2,7 @@ import type { Api, Field, Filter, Obj } from '../api';
 import { collate, either } from '../format';
 import { t } from '../i18n';
 import { symbols } from '../setup/formula';
+import { called } from './called';
 
 /** A condition said in words: a field, what is asked of it, and what it is compared with. */
 export interface Line { field: string; test: Test; value: unknown[] }
@@ -51,7 +52,7 @@ export function valuesOf(api: Api, o: Obj, f: Field): { value: unknown; label: s
 /** One value in words. A record's name is asked for as it is first wanted. */
 export function valueSaid(api: Api, f: Field | undefined, v: unknown): string {
   if (!f || v === '' || v == null) return String(v ?? '');
-  if (f.lookup && /^\d+$/.test(String(v))) return api.called(f.lookup, Number(v));
+  if (f.lookup && /^\d+$/.test(String(v))) return called(api, f.lookup, Number(v));
   if (f.type === 'stage') return api.stage(Number(v))?.name ?? String(v);
   if (api.kind(f) === 'duration' && typeof v === 'number') return api.spelled(v);
   if (api.kind(f) === 'currency') return api.money(Number(v));

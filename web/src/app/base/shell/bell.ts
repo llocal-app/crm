@@ -48,7 +48,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
       }
       @if (open$() && !part()) {
         @defer {<app-approvals [small]="true" (records)="asking.set($event)" />}
-        @defer {<app-same-bell (went)="panel.close(false)" />}
+        @if (merges) {@defer {<app-same-bell (went)="panel.close(false)" />}}
       }
       @switch (load().state) {
         @case ('failed') {
@@ -111,6 +111,7 @@ export class Bell {
   protected readonly only = signal(false);
   protected readonly unfolded = signal(0);
   protected readonly hears = app.hears;
+  protected readonly merges = !!app.parts['same'];
   protected readonly others = signal(0);
   protected turn(part: string) {
     this.part.set(part);
@@ -204,7 +205,7 @@ export class Bell {
     return kind && !n.teller ? kind.under?.(n, n.also) : n.body && !this.hook(n) ? { text: n.body } : undefined;
   }
   /** What one of several says by itself. */
-  protected alone(n: Notice) { return this.under(n)?.text || this.aloud(n); }
+  protected alone(n: Notice) { const one = { ...n, also: [] }; return this.under(one)?.text || this.aloud(one); }
   protected keyed(n: Notice) { return !!n.subject && !!facts(n)?.keyed; }
 
   protected async open(n: Notice & { also: Notice[] }) {
