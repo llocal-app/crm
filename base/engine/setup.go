@@ -307,6 +307,7 @@ type CompanySettings struct {
 	Language    string   `json:"language,omitempty"`
 	Languages   []string `json:"languages,omitempty"`
 	WeekStart   *int     `json:"week_start,omitempty"`
+	LargestFile int64    `json:"largest_file,omitempty"`
 	Own         any      `json:"-"`
 }
 
@@ -321,7 +322,7 @@ func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, erro
 		return nil, err
 	}
 	co := e.Catalog().Company
-	s := &CompanySettings{Name: co.Name, Currency: co.Currency, Digits: co.Digits, Zone: co.Zone, FiscalMonth: co.FiscalMonth, Hours: []Hours{}, Language: co.Language, Languages: co.Languages, WeekStart: &co.WeekStart}
+	s := &CompanySettings{Name: co.Name, Currency: co.Currency, Digits: co.Digits, Zone: co.Zone, FiscalMonth: co.FiscalMonth, Hours: []Hours{}, Language: co.Language, Languages: co.Languages, WeekStart: &co.WeekStart, LargestFile: co.LargestFile}
 	if e.company.Read != nil {
 		var err error
 		if s.Own, err = e.company.Read(ctx, e.db); err != nil {
@@ -388,6 +389,9 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 		if *s.WeekStart < 0 || *s.WeekStart > 7 {
 			return "", nil, RefusingOn("week_start", i18n.T("company.week", "A week starts on a day from 1, Monday, to 7, Sunday, or 0 for as each person's language has it."))
 		}
+		if s.LargestFile = cmp.Or(s.LargestFile, was.LargestFile); s.LargestFile < 1 || s.LargestFile > 2048 {
+			return "", nil, RefusingOn("largest_file", i18n.T("company.largest", "The largest attachment is from 1 to {most} MB.", "most", 2048))
+		}
 		languages, _ := json.Marshal(s.Languages)
 		for _, h := range s.Hours {
 			if h.Weekday < 0 || h.Weekday > 6 || h.From < 0 || h.To > 1440 || h.To <= h.From {
@@ -407,9 +411,9 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 			}
 		}
 		for _, step := range [][]any{
-			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0),
+			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0), largest_file = ?,
 				updated_at = ?, updated_by = nullif(?, 0)`,
-				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, hours.Int64, s.Language, string(languages), *s.WeekStart,
+				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, hours.Int64, s.Language, string(languages), *s.WeekStart, s.LargestFile,
 				e.Stamp(), v.ID},
 			{`UPDATE business_hours SET time_zone = ? WHERE id = ? AND time_zone = ?`, s.Zone, hours.Int64, was.Zone},
 		} {

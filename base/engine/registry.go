@@ -69,7 +69,6 @@ type registry struct {
 	spoken       []func(*Work, Spoken) error
 	filed        []func(w *Work, f *FileInfo, added bool) error
 	approved     map[string]func(*Work, Decision) error
-	largest      func() int64
 }
 
 func newRegistry() registry {

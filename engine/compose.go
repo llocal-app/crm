@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -706,7 +705,7 @@ func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record 
 		}
 		return r
 	}, base.Cut(cmp.Or(strings.TrimSpace(subject), "Message"), 100)) + ".eml"
-	return e.AddFile(ctx, v, e.objectOf(ctx, record), record, name, io.LimitReader(raw, base.FileMost+1))
+	return e.AddFile(ctx, v, e.objectOf(ctx, record), record, name, raw)
 }
 
 // Offer is a sender nobody knows, at a known account's domain.
