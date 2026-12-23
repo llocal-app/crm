@@ -3,7 +3,7 @@ import type { Api, Filter, Obj } from '../api';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
 import { partOf } from '../parts';
-import type { Detail, Run, SlackChannel, Step } from '../setup/api';
+import type { Detail, FlowSpec, Run, SlackChannel, Step } from '../setup/api';
 import { t } from '../i18n';
 import type { Names, Word } from './words';
 
@@ -39,6 +39,8 @@ export interface FlowKind {
   /** Steps by name, starts as 'on changed', conditions as 'if related' and people as 'whom manager' that this app has no use for. */
   without?: string[];
   values?: Record<string, Said>;
+  /** What whoever writes a call out should know of what its message sends. */
+  sends?: (message: string, spec: FlowSpec) => string | undefined;
   fewest?: { on: string[]; about: Said };
   activities?: () => [string, string][];
   ties?: string[];

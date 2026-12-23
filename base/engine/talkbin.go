@@ -250,7 +250,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				return w.keptFiles(rich.Stored(doc), records, id, b["item"][0]["created_by"])
 			},
 			func() error {
-				return w.scoped("item", id, ToMake, i18n.T("talk.cant_write", "You can't comment here."))
+				return CmpErr(w.scoped("item", id, ToMake, i18n.T("talk.cant_write", "You can't comment here.")), w.spokenOn(id))
 			},
 		} {
 			if err := step(); err != nil {

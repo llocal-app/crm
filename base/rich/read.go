@@ -12,6 +12,8 @@ import (
 
 const (
 	MaxBytes = 1 << 20
+	// MaxText is the most Markdown that is read: a byte of it can make a node.
+	MaxText  = 128 << 10
 	MaxDepth = 50
 )
 

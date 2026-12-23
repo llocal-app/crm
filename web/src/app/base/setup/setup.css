@@ -118,11 +118,13 @@
 @media (hover:hover){.su-o.plus:hover{border-color:var(--accent-ink);color:var(--accent-ink)}}
 .su-run{display:flex;align-items:center;gap:10px;min-width:0}
 .su-run .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.su-pls{display:flex;flex-wrap:wrap;gap:var(--space-3) var(--space-6)}
-.su-pl{display:grid;gap:8px}
+.su-pls{display:flex;flex-wrap:wrap;gap:var(--space-3) var(--space-6);max-width:100%}
+.su-pl{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;max-width:100%}
 .su-pl .su-n{display:grid;gap:0}
 .su-cols{display:flex;align-items:flex-end;gap:4px;height:54px}
-.su-cols>span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;width:26px;height:100%}
+.su-cols>span{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;flex:0 1 26px;min-width:0;height:100%}
+.su-cols.many{gap:2px}
+.su-cols.many small{display:none}
 .su-cols small{color:var(--ink-mute);font-size:11px;font-variant-numeric:tabular-nums;line-height:1}
 .su-cols i{width:100%;min-height:2px;flex:none;border-radius:4px 4px 1px 1px;background:color-mix(in oklch,var(--accent-fill) 62%,var(--surface))}
 .su-cols.bone i{background:#e6e9ef;border-radius:4px 4px 1px 1px}

@@ -70,6 +70,7 @@ func TestARichField(t *testing.T) {
 		{"<p>Primed <b>twice</b></p>", `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Primed "},{"type":"text","text":"twice","marks":[{"type":"strong"}]}]}]}`, "Primed **twice**", "primed", ""},
 		{json.RawMessage(word("x", `,"marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]`)), "", "", "", "Log can't be read"},
 		{"  ", "null", "", "", ""},
+		{"See [@Nobody](mention:99)", "", "", "", "Mention someone who may open"},
 	} {
 		sent := map[string]any{"log": c.in}
 		if raw, is := c.in.(json.RawMessage); is {

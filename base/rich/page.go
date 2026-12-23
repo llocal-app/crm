@@ -2,6 +2,7 @@ package rich
 
 import (
 	"encoding/json"
+	"errors"
 	"html"
 	"regexp"
 	"slices"
@@ -26,6 +27,9 @@ func From(text string) (Node, error) {
 	case paged.MatchString(text):
 		doc := FromHTML(text)
 		return doc, doc.check(1)
+	}
+	if len(text) > MaxText {
+		return Node{}, errors.New("this text is too long")
 	}
 	return FromLines(text), nil
 }

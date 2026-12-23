@@ -64,6 +64,17 @@ func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	return e.RunOf(ctx, id)
 }
 
+// rests is worked out once for an undo, and again where the app started anew. What is done meanwhile is seen as its turn comes.
+func (e *Engine) rests(ctx context.Context, run int64) (r *resting, err error) {
+	if held := e.undoing.Load(); held != nil && held.run == run {
+		return held, nil
+	}
+	if r, err = e.resting(ctx, run); err == nil {
+		e.undoing.Store(r)
+	}
+	return r, err
+}
+
 func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	var id int64
 	fmt.Sscan(j.About, &id)
@@ -111,6 +122,12 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	n, _ := res.RowsAffected()
 	j.Progress["files"] += n
 	c := e.Catalog()
+	var rest *resting
+	if e.undoneWhole && r.Kind != "sample" {
+		if rest, err = e.rests(ctx, id); err != nil {
+			return err
+		}
+	}
 	for time.Now().Before(until) {
 		var ids []int64
 		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id IN (`+undoneWith+`) AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
@@ -130,7 +147,12 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		err = e.Write(ctx, importer(), func(w *Work) error {
 			for _, rec := range ids {
 				j.Progress["below"] = rec
-				keep, err := w.stays(c, id, rec)
+				keep := rest != nil && rest.stay[spot{aRecord, rec}]
+				if !keep {
+					if keep, err = w.stays(c, id, rec); keep && rest != nil {
+						err = rest.keep(spot{aRecord, rec})
+					}
+				}
 				if err != nil {
 					return err
 				}
@@ -199,23 +221,19 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	if e.undoneWhole {
+		if undid.Setup, err = e.unset(ctx, id); err != nil {
+			return err
+		}
 		runs, err := idsIn(ctx, e.db, undoneWith, id)
 		if err != nil {
 			return err
 		}
 		for _, run := range runs {
 			of, err := e.RunOf(ctx, run)
+			if err == nil {
+				err = e.unmake(ctx, of)
+			}
 			if err != nil {
-				return err
-			}
-			stay, err := e.unset(ctx, run)
-			if err != nil {
-				return err
-			}
-			if run == id {
-				undid.Setup = stay
-			}
-			if err := e.unmake(ctx, of); err != nil {
 				return err
 			}
 		}
@@ -269,6 +287,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		}
 	}
 	j.Done = true
+	e.undoing.Store(nil)
 	e.Changed(Event{Object: "catalog"})
 	return e.Queue(ctx, e.db, "sweep_files", "", e.Now())
 }
@@ -293,84 +312,42 @@ func (e *Engine) eachSet(ctx context.Context, run int64, told func(id int64, tab
 	return nil
 }
 
-// unset takes away what a move made in Setup, a pass at a time: what one row was held by may go in the one before.
+// unset takes away what a move made in Setup, all of it at once, but for what rests.
 func (e *Engine) unset(ctx context.Context, run int64) (stay int64, err error) {
-	for gone := int64(1); gone > 0 && err == nil; {
-		stay, gone, err = e.unsetOnce(ctx, run)
-	}
+	rest, err := e.resting(ctx, run)
 	if err != nil {
+		return 0, err
+	}
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys = ON`); err != nil {
+		return 0, err
+	}
+	for one := range rest.made {
+		if rest.stay[one] {
+			stay++
+		} else if one.id > 0 {
+			if _, err := tx.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, Ident(one.table)), one.id); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
 	e.flows.Store(nil)
 	return stay, e.Load(ctx)
 }
 
-type usedBy struct {
-	table, column string
-	also          string
-}
-
-func (e *Engine) unsetOnce(ctx context.Context, run int64) (stay, gone int64, err error) {
-	said, err := e.saidInSetup(ctx)
-	if err != nil {
-		return 0, 0, err
-	}
-	uses := map[string][]usedBy{}
-	return stay, gone, e.eachSet(ctx, run, func(_ int64, table string, row map[string]any, was string) error {
-		now, err := json.Marshal(row)
-		if err != nil {
-			return err
-		}
-		if uses[table] == nil {
-			if uses[table], err = e.usesOf(ctx, run, table); err != nil {
-				return err
-			}
-		}
-		rested := was != "" && string(now) != was || said[table][Num(row["id"])]
-		for _, by := range uses[table] {
-			if rested {
-				break
-			}
-			if err := e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ?%s)`, Ident(by.table), Ident(by.column), by.also), row["id"]).Scan(&rested); err != nil {
-				return err
-			}
-		}
-		if rested {
-			stay++
-			return nil
-		}
-		gone++
-		_, err = e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM %s WHERE id = ?`, Ident(table)), row["id"])
-		return err
-	})
-}
-
-// usesOf are the columns that hold a row of a table of Setup. What goes with it, and came in the same move, is no use of it.
-func (e *Engine) usesOf(ctx context.Context, run int64, table string) ([]usedBy, error) {
-	out := []usedBy{}
-	err := Each(ctx, e.db, `SELECT t.name, k."from", k.on_delete = 'CASCADE' FROM sqlite_schema t, pragma_foreign_key_list(t.name) k WHERE t.type = 'table' AND k."table" = ?
-		AND (k.on_delete <> 'CASCADE' OR NOT EXISTS (SELECT 1 FROM import_run WHERE id = ? AND kind = 'sample'))`, []any{table, run}, func(rows *sql.Rows) error {
-		var by usedBy
-		var follows bool
-		if err := rows.Scan(&by.table, &by.column, &follows); err != nil {
-			return err
-		}
-		pk, err := e.primary(ctx, by.table)
-		if follows && pk != "" {
-			by.also = fmt.Sprintf(` AND NOT EXISTS (SELECT 1 FROM import_set s WHERE s.import_run_id = %d AND s.tbl = '%s' AND s.made = t.id)`, run, by.table)
-		}
-		out = append(out, by)
-		return err
-	})
-	for _, held := range e.Catalog().setupTable(table).Held {
-		object, field, _ := strings.Cut(held, ".")
-		out = append(out, usedBy{table: e.Catalog().ByName[object].Table, column: field})
-	}
-	return out, err
-}
-
 func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 	by := importer()
+	said, err := e.saidInSetup(ctx)
+	if err != nil {
+		return err
+	}
 	for _, m := range slices.Backward(r.Summary.Made) {
 		c := e.Catalog()
 		o := c.ByName[m.Object]
@@ -386,7 +363,7 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 			err = e.unstage(ctx, o, c.stageNamed(o.Name, stage))
 		case m.Field == "" && e.Exists(ctx, e.db, `SELECT 1 FROM record WHERE object_id = ?`, o.ID) == sql.ErrNoRows:
 			err = e.RemoveObject(ctx, by, o.Name)
-		case f != nil && f.RemovedAt == "" && e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE %s NOT IN ('', 0)`, Ident(f.Object.Table), Ident(f.Column))) == sql.ErrNoRows:
+		case f != nil && f.RemovedAt == "" && !said[spot{"_field", f.ID}] && e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE %s NOT IN ('', 0)`, Ident(f.Object.Table), Ident(f.Column))) == sql.ErrNoRows:
 			if err = e.RemoveField(ctx, by, o.Name, f.Name); err == nil && r.Kind == "sample" {
 				_, err = e.db.ExecContext(ctx, `UPDATE job SET run_at = ? WHERE kind = 'drop_field' AND about = ?`, e.Stamp(), fmt.Sprint(f.ID))
 			}
@@ -399,26 +376,21 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 	return nil
 }
 
-// saidInSetup are the rows that Setup's own words point at, by their table.
-func (e *Engine) saidInSetup(ctx context.Context) (map[string]map[int64]bool, error) {
-	said := map[string]map[int64]bool{}
+// saidInSetup are the things that Setup's own words name, by their table.
+func (e *Engine) saidInSetup(ctx context.Context) (map[spot]bool, error) {
+	said, r := map[spot]bool{}, &resting{e: e}
 	for _, part := range e.setupTables {
-		// Who a thing is shared with, or has starred it, is no use of it, and goes with it.
-		if part.IDs == nil || part.Table == "share" || part.Table == "star" {
+		if part.IDs == nil && part.Says == nil || part.Table == "share" || part.Table == "star" {
 			continue
 		}
-		rows, err := Table(ctx, e.db, fmt.Sprintf(`SELECT * FROM %s`, Ident(part.Table)))
+		rows, err := Table(ctx, e.db, `SELECT * FROM `+Ident(part.Table))
 		if err != nil {
 			return nil, err
 		}
 		for _, row := range rows {
-			part.IDs(e, row, func(in string, one any) any {
-				if said[in] == nil {
-					said[in] = map[int64]bool{}
-				}
-				said[in][WholeNum(one)] = true
-				return nil
-			})
+			for _, one := range r.says(&part, row) {
+				said[one] = true
+			}
 		}
 	}
 	return said, nil
@@ -428,7 +400,7 @@ func (e *Engine) unstage(ctx context.Context, o *Object, st *Stage) error {
 	if st == nil {
 		return nil
 	}
-	if said, err := e.saidInSetup(ctx); err != nil || said["stage"][st.ID] {
+	if said, err := e.saidInSetup(ctx); err != nil || said[spot{"stage", st.ID}] {
 		return err
 	}
 	for _, f := range o.Fields {
@@ -666,11 +638,16 @@ func keptLine(u *Undid) string {
 	return fmt.Sprintf("Kept %s changed here since, or that something here points at.", Count(int(u.Kept), "record"))
 }
 
+// writtenOn is whether somebody wrote on a record here: a note of their own, or a reply to one that came.
+func writtenOn(rec string) string {
+	return fmt.Sprintf(`(EXISTS (SELECT 1 FROM conversation_link WHERE record_id = %[1]s AND created_by IS NOT NULL)
+		OR EXISTS (SELECT 1 FROM conversation_link l JOIN item i ON i.conversation_id = l.conversation_id WHERE l.record_id = %[1]s AND i.answers_id IS NOT NULL AND i.created_through IS NOT 'import'))`, rec)
+}
+
 func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
 	var by sql.NullInt64
 	var written int
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT updated_by, EXISTS (SELECT 1 FROM conversation_link WHERE record_id = ?1 AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = ?1 AND created_by IS NOT NULL) FROM record WHERE id = ?1`, rec).Scan(&by, &written); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT updated_by, `+writtenOn("?1")+` OR EXISTS (SELECT 1 FROM file WHERE record_id = ?1 AND created_by IS NOT NULL) FROM record WHERE id = ?1`, rec).Scan(&by, &written); err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
 	if by.Valid || written == 1 {
