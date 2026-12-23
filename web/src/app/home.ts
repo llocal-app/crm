@@ -2,6 +2,7 @@ import { Component, computed, effect, inject, signal, ViewEncapsulation } from '
 import { RouterLink } from '@angular/router';
 import { t } from './base/i18n';
 import { Api, Group, Rec, refusal } from './base/api';
+import { ListApi } from './base/list/api';
 import { Approvals } from './base/record/approvals';
 import { FirstRun } from './crm/first-run';
 import { called, daysTo, first, monthName, pct, quarterStart as fiscalQuarter, quietDays, span, today, wall, when } from './base/format';
@@ -155,7 +156,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
           } @else if (api.object('opportunity')) {
             <section aria-labelledby="h-pipe">
               <div class="h3-h"><h2 id="h-pipe">My open opportunities</h2><span class="grow"></span>
-                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></a>}
+                @if (stalledCount(); as n) {<a class="watch blockkey" routerLink="/o/opportunity" [queryParams]="stalledLink()"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: lists.stallDays('opportunity') }) }}</app-age></a>}
                 @if (pipe().state === 'ready' && pipeTotal()) {@if (moneyHidden()) {<app-hidden />} @else {<b>{{ api.money(pipeTotal()) }}</b>}}
               </div>
               @if (pipe().state === 'failed') {
@@ -210,7 +211,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
       @if (api.object('opportunity') && pipe().state === 'ready' && !caseMix()) {
         @if (behind(); as b) {<a class="h3-behind only-phone" routerLink="/forecast" [queryParams]="{ t: myTeam() }"><span>{{ t('home.furthest_behind', 'Furthest behind their quota: {name}, {pct} of it', { name: b.name, pct: b.pct }) }}</span><app-i m="go" [s]="14" [b]="true" /></a>}
         <div class="h3-cards only-phone">
-          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: api.stallDays('opportunity') }) }}</app-age></span>}</a>
+          <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: openOnly }"><span class="meta">Open</span><b>{{ cash(pipeTotal()) }}</b>@if (stalledCount(); as n) {<span class="watch blockkey"><app-age [stale]="true">{{ t('home.stalled', '{n, number} stalled, quiet over {days, plural, one {# day} other {# days}}', { n, days: lists.stallDays('opportunity') }) }}</app-age></span>}</a>
           @if (won().state === 'ready') {
             <a class="card h3-kpi" routerLink="/o/opportunity" [queryParams]="{ scope: 'mine', f: wonOnly }"><span class="meta">Won this quarter</span><b>{{ cash(won().value!.total) }}</b>@if (target(); as tg) {<span class="meta">{{ t('home.of_your_target', 'of your {target} target', { target: tg }) }}</span>}@if (pace(); as p) {<app-delta [tone]="p.tone">{{ p.text }}</app-delta>}
               @if (team(); as tm) {<span class="meta">{{ t('home.team_won_short', 'Your team: {won} of {target}', { won: api.short(tm.won), target: api.short(tm.target) }) }}</span><app-delta [tone]="tm.pace.tone">{{ tm.pace.text }}</app-delta>}
@@ -232,6 +233,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
 })
 export class Home {
   protected readonly api = inject(Api);
+  protected readonly lists = inject(ListApi);
   private readonly reports = inject(ReportsApi);
   private readonly sales = inject(SalesApi);
   protected readonly shell = inject(Shell);
@@ -413,7 +415,7 @@ export class Home {
       this.pipe.set({ state: 'ready', value: [] });
       return Promise.all(asked);
     }
-    asked.push(api.board('opportunity', { scope: 'mine', filters: [{ field: 'is_closed', op: '=', value: false }], fields: ['name', 'amount', 'stage_id', 'last_activity_at', 'is_closed'], sort: ['-amount'] }, ['amount'], 'stage_id', 40)
+    asked.push(this.lists.board('opportunity', { scope: 'mine', filters: [{ field: 'is_closed', op: '=', value: false }], fields: ['name', 'amount', 'stage_id', 'last_activity_at', 'is_closed'], sort: ['-amount'] }, ['amount'], 'stage_id', 40)
       .then(b => this.pipe.set({ state: 'ready', value: (b.groups ?? []).filter(g => g.count) }), () => this.pipe.set({ state: 'failed' })));
     if (!this.moneyHidden()) {
       asked.push(this.reports.run({ object: 'opportunity', date: 'close_date', filters: [{ field: 'is_won', op: '=', value: true }], values: [{ fn: 'sum', field: 'amount' }] }, { period: 'this_quarter', whose: 'mine', target: 'quota' })

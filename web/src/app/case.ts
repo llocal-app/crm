@@ -813,8 +813,8 @@ export class CasePage {
     }
     for (const is of this.bound()?.bound().flatMap(b => b.records) ?? []) for (const end of is.ends ?? []) {
       if (this.earlier() && end.at < (items[0]?.occurred_at ?? '')) continue;
-      out.push({ key: `e${is.id}${end.at}${end.tone}`, at: end.at, kind: 'event', glyph: end.tone === 'dropped' ? 'remove' : 'done', issue: { label: is.key ?? is.title, href: is.address },
-        parts: parts('case.ended', '{how, select, out {The fix is out: {issue}} dropped {{issue} was closed without a fix} other {{issue} is done, and not out yet}}', { how: end.tone, issue: slot('n') }) });
+      out.push({ key: `e${is.id}${end.at}${end.tone}`, at: end.at, kind: 'event', glyph: end.tone === 'dropped' ? 'remove' : end.tone === 'same' ? 'link' : 'done', issue: { label: is.key ?? is.title, href: is.address },
+        parts: parts('case.ended', '{how, select, out {The fix is out: {issue}} dropped {{issue} was closed without a fix} same {{issue} was closed as the same as another} other {{issue} is done, and not out yet}}', { how: end.tone, issue: slot('n') }) });
     }
     // What routing did in one moment reads in the order it happened: the history comes newest first.
     out.push(...routes.reverse());
@@ -1181,7 +1181,7 @@ export class CasePage {
     if (!this.may() || !this.canTake()) return;
     if (r['owner_id'] != null) return this.act(async () => (await this.desk.submit(r['id'], { values: { owner_id: me }, was: { owner_id: r['owner_id'] ?? null } })).case);
     await this.act(async () => {
-      const got = await this.api.take('case', r['id']);
+      const got = await this.records.take('case', r['id']);
       this.toasts.show(t('desk.took_one', 'You took {number}', { number: called(r['number']) }), { undo: () => this.act(async () => (await this.desk.submit(r['id'], { values: { owner_id: null }, was: { owner_id: me } })).case) });
       return got;
     });

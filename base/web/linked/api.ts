@@ -5,7 +5,7 @@ import type { Sibling } from '../api';
 
 /** A record of a linked app's, as that app tells of it to whoever looks: its words are text and nothing else. */
 export interface There {
-  id: number; kind: string; key?: string; title: string; status?: string; look?: string; tone?: 'todo' | 'progress' | 'done' | 'out' | 'dropped'; is_over?: boolean;
+  id: number; kind: string; key?: string; title: string; status?: string; look?: string; tone?: 'todo' | 'progress' | 'done' | 'out' | 'dropped' | 'same'; is_over?: boolean;
   address: string; whose?: string; since?: string; note?: string; parted_at?: string; ends?: { at: string; tone: string }[];
 }
 /** `named` and `notes` are by the lines of the record's history and by its notes, and `sent` are the notes said there too. */

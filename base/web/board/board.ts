@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Group, Obj, Pipeline, Query, Rec, Totals, refusal } from '../api';
+import { ListApi } from '../list/api';
 import { again } from '../again';
 import { Toasts } from '../../ui';
 import { daysTo, quietDays } from '../format';
@@ -128,6 +129,7 @@ export class Board {
   readonly refresh = input(0);
   readonly totals = output<Totals>();
   protected readonly api = inject(Api);
+  private readonly lists = inject(ListApi);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -215,7 +217,7 @@ export class Board {
     if (this.blocked()) return;
     try {
       const sums = this.sumField() ? [this.sumField()!.name] : [];
-      const board = await this.api.board(o.name, { ...this.query(), fields: this.s().asked }, sums, this.group(), 20);
+      const board = await this.lists.board(o.name, { ...this.query(), fields: this.s().asked }, sums, this.group(), 20);
       if (mine !== this.loads) return;
       const main = this.api.field(o.name, this.group())?.type === 'stage' ? ((this.pipeline() ?? this.api.pipeline(o.name))?.stages.map(st => st.id) ?? []) : [];
       const groups = (board.groups ?? []).filter(g => g.count || g.value != null && (!main.length || main.includes(g.value as number)));

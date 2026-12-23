@@ -316,13 +316,14 @@ func (a *App) Across(route, title string, takes json.RawMessage) {
 }
 
 func (a *App) forMachines(method, path string) bool {
-	for _, route := range append(slices.Clone(machineAt), a.machines...) {
+	return isAmong(machineAt, method, path) || isAmong(a.machines, method, path)
+}
+
+func isAmong(routes []string, method, path string) bool {
+	return slices.ContainsFunc(routes, func(route string) bool {
 		m, pattern, _ := strings.Cut(route, " ")
-		if m == method && fits(pattern, path) {
-			return true
-		}
-	}
-	return false
+		return m == method && fits(pattern, path)
+	})
 }
 
 func fits(pattern, path string) bool {

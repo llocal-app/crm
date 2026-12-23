@@ -464,6 +464,9 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 		if shown := Str(r["shown"]); shown != "" {
 			v.When = strings.Split(shown, ";")
 		}
+		if v.Meaning == "" && f.Object != nil && e.unsaid[f.Object.Name+"."+f.Name] != nil {
+			v.Meaning = e.unsaid[f.Object.Name+"."+f.Name](v)
+		}
 		f.Values = append(f.Values, v)
 	}
 	for _, f := range c.FieldByID {

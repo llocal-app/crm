@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -91,7 +92,7 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 		_ = must(e.RunFlow(ctx, ana, hand, []int64{cold}, nil))(t)
 		e.drain(t)
 	}
-	if want := `The CRM add_issue {"issues":[{"description":"","found_in__c":"Shop","priority":"Low","project":"WEB","reporter":"a","summary":"Cold oven","type":"Task"}]}`; !slices.Contains(there.asked, want) {
+	if want := fmt.Sprintf(`The CRM add_issue {"for":{"id":%d,"kind":"case"},"issues":[{"description":"","found_in__c":"Shop","priority":"Low","project":"WEB","reporter":"a","summary":"Cold oven","type":"Task"}]}`, cold); !slices.Contains(there.asked, want) {
 		t.Errorf("the step asked for\n%s\nwant\n%s", strings.Join(there.asked, "\n"), want)
 	}
 	if n := e.count(t, `SELECT count(*) FROM bond WHERE record_id = ?`, cold); n != 1 {
@@ -175,5 +176,164 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	notes := must(e.CaseConversation(ctx, cy, other, 0, 0))(t).Items
 	if last := notes[len(notes)-1]; last.Kind != "note" || !strings.Contains(fmt.Sprintf("%+v", last), "Priya Shah · Projects") || !strings.Contains(fmt.Sprintf("%+v", last), "new") {
 		t.Errorf("what was written for support arrived as %+v", last)
+	}
+}
+
+// theMaker is a tracker that makes issues, one for each case it is asked for, and fails once where it is told to.
+type theMaker struct {
+	*theTracker
+	shut  bool // to an app that comes by itself
+	fails string
+	made  map[string]int
+	bound []string
+}
+
+func (s *theMaker) AsUs(_ context.Context, _, tool string, args any) (string, error) {
+	raw, _ := json.Marshal(args)
+	var in struct {
+		For json.RawMessage
+		ID  int
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return "", err
+	}
+	broken := s.fails == tool
+	if broken {
+		s.fails = ""
+	}
+	switch tool {
+	case "list_projects":
+		if s.shut {
+			return `{"records": [{"key": "WEB", "name": "Web shop", "types": ["Task"]}]}`, nil
+		}
+	case "add_issue":
+		of := cmp.Or(string(in.For), fmt.Sprint("nobody's ", len(s.made)))
+		if s.made[of] == 0 {
+			s.made[of] = 440 + len(s.made)
+		}
+		if broken {
+			return "", &base.Error{Status: 504, Text: "It didn’t answer in time."}
+		}
+		return fmt.Sprintf(`{"issues": [{"id": %d, "key": "PAY-%[1]d"}]}`, s.made[of]), nil
+	case "bind_record":
+		if broken {
+			return "", &base.Error{Status: 403, Text: "Not with nobody there."}
+		}
+		s.bound = append(s.bound, fmt.Sprint("PAY-", in.ID))
+		return `{"stand": {"tone": "todo"}}`, nil
+	}
+	return s.answers[tool], nil
+}
+
+// However the step is stopped between making its issue and linking it, trying again links that issue, and none is made beside it.
+func TestAStepTriedAgainMakesNoSecondIssue(t *testing.T) {
+	e := start(t)
+	there := &theMaker{theTracker: &theTracker{answers: map[string]string{
+		"list_projects":    `{"records": [{"key": "WEB", "name": "Web shop", "types": ["Task"]}, {"key": "PAY", "name": "Payments", "types": ["Bug", "Task"], "bug": "Bug"}]}`,
+		"read_issue_needs": `{"fields": []}`, "hear_bound": `{"is_bound": true}`,
+	}}, made: map[string]int{}}
+	e.Siblings = there
+	ok(t, e.AskLinked(ctx))
+	step := func(own *EscalateStep) base.FlowSpec {
+		return base.FlowSpec{Name: "Hand on", Object: "case", Trigger: "by_hand", Steps: []base.Step{{Do: "escalate", Own: own}}}
+	}
+	const letIn = "PAY isn’t open to the CRM by itself yet. In Projects, add it under that project’s Access"
+	there.shut = true
+	if _, err := e.SaveFlow(ctx, ana, step(&EscalateStep{Project: "PAY"})); err == nil || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), "steps.0.project") || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), letIn) {
+		t.Errorf("a step into a project that isn't open to the app by itself: %v", err)
+	}
+	there.shut = false
+	if _, err := e.SaveFlow(ctx, ana, step(&EscalateStep{Project: "PAY", Type: "Epic"})); err == nil || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), "steps.0.type PAY has no Epic") {
+		t.Errorf("a step that makes what the project has none of: %v", err)
+	}
+	if _, err := e.Escalating(ctx, cy, must(e.Create(ctx, cy, "case", map[string]any{"subject": "Elsewhere", "owner_team_id": 2}))(t), "SHUT", ""); err == nil || !strings.Contains(err.Error(), "You can’t make issues in SHUT") {
+		t.Errorf("a case escalated to a project that takes none from its agent: %v", err)
+	}
+	flow := must(e.SaveFlow(ctx, ana, step(&EscalateStep{Project: "PAY"})))(t)
+	ok(t, e.SwitchFlow(ctx, ana, flow, true, 0))
+	for i, x := range []struct{ what, fails, says string }{
+		{"linking is refused", "bind_record", "PAY-440 was made, but linking it to the case failed: Not with nobody there."},
+		{"the answer is lost", "add_issue", "didn’t answer in time"},
+		{"the app isn't let in", "", letIn},
+	} {
+		kase := must(e.Create(ctx, cy, "case", map[string]any{"subject": x.what, "owner_team_id": 2}))(t)
+		there.fails, there.shut = x.fails, x.fails == ""
+		_ = must(e.RunFlow(ctx, ana, flow, []int64{kase}, nil))(t)
+		e.drain(t)
+		var run int64
+		var said string
+		ok(t, e.DB().QueryRow(`SELECT id, error FROM flow_run WHERE record_id = ? AND state = 'failed'`, kase).Scan(&run, &said))
+		if !strings.Contains(said, x.says) {
+			t.Errorf("%s: the run says %q; want %q", x.what, said, x.says)
+		}
+		there.shut = false
+		ok(t, e.RetryRun(ctx, ana, run))
+		e.drain(t)
+		if n := e.count(t, `SELECT count(*) FROM bond WHERE record_id = ? AND ref = ?`, kase, 440+i); n != 1 || len(there.made) != i+1 {
+			t.Errorf("%s: tried again, it is linked to %d, and %v were made", x.what, n, there.made)
+		}
+	}
+}
+
+// Closed as the same as another, an issue brings no fix and rules none out: its case's owner and whoever escalated it are told that much,
+// each reads which one it is as the tracker lets them, and they hear of the end when that comes.
+func TestAnIssueThatIsTheSameAsAnother(t *testing.T) {
+	e := start(t)
+	there := &theTracker{answers: map[string]string{"hear_bound": `{"is_bound": true}`,
+		"bind_record": `{"record": {"id": 70, "key": "PAY-7", "title": "Same oven"}, "stand": {"tone": "progress"}}`,
+		"read_bound":  `{"ids": [70], "records": [{"id": 70, "key": "PAY-7", "title": "Same oven", "status": "Duplicate", "note": "The same as PAY-399, In progress", "tone": "same"}]}`,
+	}}
+	e.Siblings = there
+	ok(t, e.AskLinked(ctx))
+	kase := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Oven won't heat", "owner_team_id": 2}))(t)
+	must(e.Bind(ctx, cy, "case", kase, tracker, issue, 70))(t)
+	ok(t, e.Update(ctx, ana, "case", kase, map[string]any{"owner_id": 2}, nil))
+	hears := func(tone string, over bool) {
+		must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, base.News{Object: "case", ID: kase, Kind: issue, From: 70, Did: "changed", Stand: base.Stand{Tone: tone, Over: over}}))(t)
+		e.drain(t)
+	}
+	told := func() string {
+		out := []string{}
+		ok(t, base.Each(ctx, e.DB(), `SELECT u.name || ' ' || n.kind || ' ' || n.body FROM notification n JOIN _user u ON u.id = n.user_id WHERE n.record_id = ? AND n.kind IN ('flow', 'same_issue') ORDER BY n.id, u.name`, []any{kase}, func(rows *sql.Rows) error {
+			var one string
+			err := rows.Scan(&one)
+			out = append(out, one)
+			return err
+		}))
+		if _, err := e.DB().Exec(`DELETE FROM notification`); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(out, ", ")
+	}
+	for _, x := range []struct {
+		tone string
+		over bool
+		want string
+	}{
+		{"same", false, "Ben Hale same_issue , Cy Marsh same_issue "},
+		{"same", false, ""},
+		{"out", true, "Ben Hale flow The fix for “Oven won't heat” is out. Let the customer know., Cy Marsh flow The fix for “Oven won't heat” is out. Let the customer know."},
+		{"same", false, "Ben Hale same_issue , Cy Marsh same_issue "},
+		{"dropped", true, "Ben Hale flow No fix is coming for “Oven won't heat”: its issue was closed. The case says why, in words for the customer., Cy Marsh flow No fix is coming for “Oven won't heat”: its issue was closed. The case says why, in words for the customer."},
+	} {
+		hears(x.tone, x.over)
+		if got := told(); got != x.want {
+			t.Errorf("once it is %s they are told %q; want %q", x.tone, got, x.want)
+		}
+	}
+	hears("same", false)
+	says := func() any {
+		bell, _, err := e.Bell(ctx, cy, 0, 10)
+		if err != nil || len(bell) != 1 {
+			t.Fatalf("Cy's bell has %+v, %v", bell, err)
+		}
+		return bell[0].Says
+	}
+	if got := says(); got != "PAY-7: The same as PAY-399, In progress" {
+		t.Errorf("Cy's bell says %v", got)
+	}
+	there.answers["read_bound"] = `{"ids": [], "records": []}`
+	if got := says(); got != nil {
+		t.Errorf("to someone who may not read it there, the bell says %v", got)
 	}
 }
