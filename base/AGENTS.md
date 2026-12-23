@@ -399,6 +399,9 @@ that needs it, so the first load carries none.
 `same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`. An app without `same` merges nothing:
 its server says `a.Without("/api/same", "POST /api/records/{object}/{id}/merge")`, and its manifest leaves out `duplicates`.
 
+A box a secret is pasted into is `<input (appSecret)="…">` (`marks/secret.ts`), never a plain password box: an agent that reads the
+page would read what is in one.
+
 ## An app's server
 
 ```go
@@ -416,7 +419,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
-- `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
+- `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did, the most of its route first;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
