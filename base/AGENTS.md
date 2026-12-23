@@ -112,6 +112,10 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `Remarks` says in the check what the person should know of such a file.
 - `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move. Its flows land
   switched off, and it says which were on, for whoever began it to switch on.
+- A field or a stage may belong to one record of the app's: it sets `Field.Place` and `Short`, or `Stage.Place` and `Key`, as the
+  catalog is loaded (`e.Loading`), and `Access.Place` says for whom that record is there. A field's `Label` then tells it from every
+  other and `Short` is what it is called in its place; a stage's `Name` is what is read, and its `Key` what a bundle, an import and a
+  filter know it by. `Anew.Theirs` are those a member may begin with a bundle. `Work.Rereads` has the catalog read again after.
 - `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
   what was made in Setup too.
 - `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,
@@ -215,8 +219,20 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
+- `ConnectByPassword` connects any mailbox by its address and a password, once its IMAP and SMTP servers both took it
+  (`engine/imap.go`, `imapbox.go`, `smtp.go`; `servers.go` finds them). It only looks: nothing there is marked, moved or
+  deleted. A server is dialled at a public address alone, on 993, 465 or 587, over TLS; every answer has a size and a time
+  it may take, a mailbox as a whole too. A password counts as refused from before it is given, one is tried at a time, and
+  refused, not again until there is another; a host that says there were too many is left alone. An address that was somebody
+  else's here is passed on by an Admin alone. `e.SharedMail` has an app take no mailbox of a person's own. `e.Owns` has an app say no to an
+  address, `AllowPasswords` switches the whole road off, and the form is `web/mail/password.ts`. Its mail is trusted as
+  someone's answer only where the provider's own verdict is known (`Login.verdict`). An address there may have a server of
+  its own (`WriteAs`). `mailtest` stands in for a host in tests, `cmd/mailhost` on a laptop, through `<NAME>_HOSTS`.
 - A mailbox writes as each address in `mailbox_address` (a connection's `sends_as`), which Gmail is asked for at every pass. A letter
   goes from its row's `from_address`, else a personal mailbox's default or a shared one's own, with the name beside it.
+- A connection that ends, by whatever hand, stops its mailboxes and drops their keys (`connection_ended`), and somebody who
+  leaves takes their own with them (`user_left`).
+- An address header is read with `ParseAddress` and `ParseAddresses`, never `net/mail` alone: a long one costs its square.
 - A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one

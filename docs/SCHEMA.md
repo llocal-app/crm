@@ -710,8 +710,9 @@ event's links, with `who_id` and `what_id`, when it works out the account they b
 
 One row of settings, made by the migration. A domain listed here is the company's own:
 mail between its addresses is never a customer's, and nobody at them is offered as a lead.
-Connecting a mailbox at a domain anyone can have an address at (gmail.com) adds nothing; an
-Admin keeps the list in Setup's Activity capture.
+An Admin who connects a mailbox adds its domain, unless anyone can have an address there
+(gmail.com): nobody else's word for it is taken, since mail with a domain listed here is not
+kept. An Admin keeps the list in Setup's Activity capture.
 
 ```sql
 CREATE TABLE company (
@@ -2315,7 +2316,7 @@ system, account and person): moved to another row or column, it does not open.
 ```sql
 CREATE TABLE integration (
   id          INTEGER PRIMARY KEY,
-  kind        TEXT NOT NULL UNIQUE,   -- google, microsoft, slack, zoom, salesforce, hubspot, zendesk, standin
+  kind        TEXT NOT NULL UNIQUE,   -- google, microsoft, slack, zoom, salesforce, hubspot, zendesk, standin, imap (mailboxes by password: no app, and 'draft' is switched off)
   client_id   TEXT NOT NULL DEFAULT '',     -- the app's id there
   tenant      TEXT NOT NULL DEFAULT '',     -- which tenant, account, org or subdomain there
   secret      BLOB,                         -- sealed: a client secret, a private key, a signing secret
@@ -2334,7 +2335,7 @@ CREATE TABLE connection (
   user_id          INTEGER REFERENCES _user(id),    -- who connected it
   account          TEXT NOT NULL,                -- who it is there: an address, a workspace, an org id
   granted          TEXT NOT NULL DEFAULT '',     -- what was granted, as that system names it
-  token            BLOB,                         -- sealed; NULL once revoked or removed
+  token            BLOB,                         -- sealed: tokens, or a mailbox's servers and password; NULL once revoked or removed
   expires_at       TEXT CHECK (expires_at IS strftime('%Y-%m-%dT%H:%M:%SZ', expires_at)),   -- must be connected again by then, where the system said so
   state            TEXT NOT NULL DEFAULT 'connected' CHECK (state IN ('connected', 'failing', 'reconnect', 'disconnected')),
   error            TEXT NOT NULL DEFAULT '',     -- in plain words, for Setup
@@ -2352,7 +2353,7 @@ CREATE TABLE mailbox (
   kind               TEXT NOT NULL DEFAULT 'personal',   -- personal, support
   user_id            INTEGER REFERENCES _user(id),     -- personal: whose
   team_id            INTEGER REFERENCES _group(id),    -- support: the team its cases go to
-  mail_position      TEXT NOT NULL DEFAULT '',      -- Gmail's history id, Graph's delta link
+  mail_position      TEXT NOT NULL DEFAULT '',      -- Gmail's history id, Graph's delta link; by password, each folder's validity and next number
   calendar_position  TEXT NOT NULL DEFAULT '',      -- Calendar's sync token, Graph's delta link
   filled_back_to_at  TEXT CHECK (filled_back_to_at IS strftime('%Y-%m-%dT%H:%M:%SZ', filled_back_to_at)),   -- the first sync works backwards a week a slice: how far it has got
   fill_back_to_at    TEXT CHECK (fill_back_to_at IS strftime('%Y-%m-%dT%H:%M:%SZ', fill_back_to_at)),   -- and where it stops
@@ -2374,10 +2375,25 @@ CREATE TABLE mailbox_address (            -- what a mailbox may write as: its ow
   address     TEXT NOT NULL CHECK (address = lower(address)),
   name        TEXT NOT NULL DEFAULT '',   -- what its system puts beside it; empty: the person's own
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),   -- what a new letter goes from
+  server      BLOB,                       -- sealed: a sending server of its own, its user and its key. NULL: the mailbox's own
+  error       TEXT NOT NULL DEFAULT '',   -- why that server would not take the key: nothing goes out through it until it has another
   PRIMARY KEY (mailbox_id, address)
 ) STRICT, WITHOUT ROWID;
 CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox
   BEGIN INSERT INTO mailbox_address (mailbox_id, address, is_default) VALUES (NEW.id, NEW.address, 1); END;
+
+-- However a connection ends, its mailboxes stop and no key of theirs is kept.
+CREATE TRIGGER connection_ended AFTER UPDATE OF state ON connection WHEN NEW.state = 'disconnected' BEGIN
+  UPDATE mailbox SET is_active = 0 WHERE connection_id = NEW.id;
+  DELETE FROM mailbox_address WHERE server IS NOT NULL AND mailbox_id IN (SELECT id FROM mailbox WHERE connection_id = NEW.id);
+  UPDATE mailbox_address SET is_default = address = (SELECT address FROM mailbox WHERE id = mailbox_id) WHERE mailbox_id IN (SELECT id FROM mailbox WHERE connection_id = NEW.id);
+END;
+
+-- Somebody who leaves takes their own mailboxes with them.
+CREATE TRIGGER user_left AFTER UPDATE OF gone_at ON _user WHEN NEW.gone_at IS NOT NULL BEGIN
+  UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = NEW.gone_at, error = ''
+    WHERE state <> 'disconnected' AND id IN (SELECT connection_id FROM mailbox WHERE kind = 'personal' AND user_id = NEW.id);
+END;
 
 CREATE TABLE sync_failure (
   id             INTEGER PRIMARY KEY,

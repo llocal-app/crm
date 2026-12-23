@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"html"
@@ -14,10 +15,43 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/text/encoding/htmlindex"
 )
 
+// Reading an address costs the square of its length, so a header longer than anyone writes is not read.
+const addressMost = 8 << 10
+
+var parser = &mail.AddressParser{WordDecoder: decoder}
+
+// ParseAddress reads an address with its name, in older sets of characters too.
+func ParseAddress(header string) (*mail.Address, error) {
+	if len(header) > addressMost {
+		return nil, errTooMuch
+	}
+	return parser.Parse(header)
+}
+
+func ParseAddresses(header string) ([]*mail.Address, error) {
+	if len(header) > addressMost {
+		return nil, errTooMuch
+	}
+	return parser.ParseList(header)
+}
+
+var decoder = &mime.WordDecoder{CharsetReader: func(charset string, r io.Reader) (io.Reader, error) { return readable(charset, r), nil }}
+
+// readable is text in UTF-8, whatever set of characters it says it is in.
+func readable(charset string, r io.Reader) io.Reader {
+	set, err := htmlindex.Get(charset)
+	if err != nil {
+		return r
+	}
+	return set.NewDecoder().Reader(r)
+}
+
 func addresses(header string) []string {
-	list, err := mail.ParseAddressList(header)
+	list, err := ParseAddresses(header)
 	if err != nil {
 		return nil
 	}
@@ -29,26 +63,54 @@ func addresses(header string) []string {
 }
 
 func decodeHeader(v string) string {
-	if d, err := new(mime.WordDecoder).DecodeHeader(v); err == nil {
-		return d
+	if d, err := decoder.DecodeHeader(v); err == nil {
+		v = d
 	}
-	return v
+	return strings.ToValidUTF8(v, "")
 }
 
-var (
-	tags     = regexp.MustCompile(`(?is)<(script|style|head)\b.*?</(script|style|head)>|<br\s*/?>|</p>|</div>|</li>|<[^>]*>`)
-	blank    = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
-	newlines = map[string]bool{"<br>": true, "<br/>": true, "<br />": true, "</p>": true, "</div>": true, "</li>": true}
-)
+var blank = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
 
+// HTMLText is a page's words. It goes through the page once, however many tags it opens and never ends.
 func HTMLText(body string) string {
-	text := tags.ReplaceAllStringFunc(body, func(t string) string {
-		if newlines[strings.ToLower(t)] {
-			return "\n"
+	var out strings.Builder
+	// Letter by letter of ASCII alone: any other may change its length, and the two must keep step.
+	small := []byte(body)
+	for i, b := range small {
+		if 'A' <= b && b <= 'Z' {
+			small[i] += 'a' - 'A'
 		}
-		return ""
-	})
-	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(text), "\n\n"))
+	}
+	for at := 0; at < len(body); {
+		open := strings.IndexByte(body[at:], '<')
+		if open < 0 {
+			out.WriteString(body[at:])
+			break
+		}
+		out.WriteString(body[at : at+open])
+		at += open
+		end := strings.IndexByte(body[at:], '>')
+		if end < 0 {
+			break
+		}
+		name := string(small[at+1 : at+end])
+		if stop := strings.IndexAny(name, " \t\r\n"); stop >= 0 {
+			name = name[:stop]
+		}
+		name = strings.TrimSuffix(name, "/")
+		at += end + 1
+		switch name {
+		case "br", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3":
+			out.WriteByte('\n')
+		case "script", "style", "head":
+			if shut := bytes.Index(small[at:], []byte("</"+name)); shut >= 0 {
+				at += shut
+			} else {
+				at = len(body)
+			}
+		}
+	}
+	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(out.String()), "\n\n"))
 }
 
 func header(v string) string {

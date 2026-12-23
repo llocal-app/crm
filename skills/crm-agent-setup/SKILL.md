@@ -173,7 +173,7 @@ each ticks itself from what the CRM knows:
 | Step | Ticks when | Skill |
 |---|---|---|
 | Bring your data | a move has loaded and been checked | `crm-migrate-salesforce`, `crm-migrate-hubspot`, `crm-migrate-zendesk`, `crm-import-spreadsheet` |
-| Email and calendar | Google's or Microsoft's app passed its Test | `crm-connect-google`, `crm-connect-microsoft` |
+| Email and calendar | Google's or Microsoft's app passed its Test, or a mailbox is connected by password | `crm-connect-google`, `crm-connect-microsoft`, `crm-connect-mailbox` |
 | Slack or Teams | Slack's app passed its Test, or a Teams channel was added | `crm-connect-slack`, `crm-connect-microsoft` |
 | Zoom | Zoom's app passed its Test | `crm-connect-zoom` |
 | Invite your team | someone besides the owner may open the CRM (only on llocal) | this one, below |

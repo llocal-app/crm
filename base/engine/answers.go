@@ -26,14 +26,14 @@ func (e *Engine) Answers(take func(*Work, Reply) (item int64, err error)) {
 	e.Handle("answers", e.readAnswers)
 	e.JobWords(map[string]string{"answers": "Reading answers to mail"})
 	e.Joined(func(w *Work, b *Box) error {
-		if b.Kind == "personal" {
+		if b.Kind == "personal" || !b.vouches() {
 			return nil
 		}
 		return e.Queue(w.Ctx, w.Tx, "answers", fmt.Sprint(b.ID), e.Now())
 	})
 	e.Start(func(ctx context.Context) error {
 		_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) SELECT 'answers', m.id, ? FROM mailbox m JOIN connection n ON n.id = m.connection_id
-			WHERE m.kind <> 'personal' AND m.is_active = 1 AND n.state = 'connected' ON CONFLICT (kind, about) DO NOTHING`, e.Stamp())
+			WHERE m.kind <> 'personal' AND m.is_active = 1 AND n.state = 'connected' AND NOT EXISTS (SELECT 1 FROM integration WHERE id = n.integration_id AND kind = 'imap' AND n.granted NOT LIKE '%vouched%') ON CONFLICT (kind, about) DO NOTHING`, e.Stamp())
 		return err
 	})
 }
@@ -42,6 +42,10 @@ func (e *Engine) readAnswers(ctx context.Context, j *Job) error {
 	b, box, err := e.JobBox(ctx, j, "")
 	if err != nil || b == nil {
 		return err
+	}
+	if !b.vouches() {
+		j.Done = true
+		return nil
 	}
 	_, err = e.ReadNew(ctx, j, b, box, time.Now().Add(Slice), func(m Message) error { return e.answered(ctx, b, m) })
 	return err

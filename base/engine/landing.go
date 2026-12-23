@@ -39,6 +39,8 @@ type Landing struct {
 	Known func(ctx context.Context, q Queryer, text string) (int64, error)
 	// Sends is what the app keeps of records elsewhere, "_…" to its value, which their lines carry and Landed puts back.
 	Sends func(ctx context.Context, q Queryer, ids []int64) (map[int64]map[string]any, error)
+	// Common says of a record begun from a bundle that it is everybody's, where others of its kind belong to what was begun.
+	Common func(w *Work, record int64) (bool, error)
 	// Leaving takes with a record undone what the app keeps of it elsewhere.
 	Leaving func(w *Work, record int64) error
 }

@@ -1775,9 +1775,14 @@ meeting does. A Slack thread on From outside wears the chat glyph.
 person's own mailbox as one card with the same mark and states; `Needs you` with Connect again
 (filled) when the provider no longer honours it. Not connected: your face, a dotted link and
 the envelope, one line, and Connect my mailbox (filled); from the menu, with one system to
-connect to, the press goes straight to the provider. Then the person's signature, a few lines
+connect to, the press goes straight to the provider. **By password**, first where no system is set up and else one
+quiet press away: the address and Next; its servers found, then one plain line, This password opens the whole
+mailbox, the provider's page that makes one, the box and Connect. A provider with a road of its own is said, with the
+press that takes it. Servers are shown only when asked for or not found. A refusal is said at the box, in the mail server's
+words. Then the person's signature, a few lines
 kept when the field is left, which stand under every mail they write here. On the card, **Writes as**: each address
-the mailbox may write as, the first what a new mail goes from, and at Google the way to add one there. Where
+the mailbox may write as, the first what a new mail goes from, and at Google the way to add one there; by password it is added here, with a
+server of its own if it has one. Where
 anyone can have an address at its domain, **Strangers’ mail**: `Keep it all`, or `Only to…` with the addresses and
 domains as chips, begun with the person's own domain; what that leaves out goes from From outside at once and is read
 back when they change their mind. Beside it three promises with the shield:

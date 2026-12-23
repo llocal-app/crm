@@ -83,6 +83,9 @@ func (e *Engine) WorkOn(ctx context.Context, id int64) error {
 	return err
 }
 
+// jobFor is the longest a job goes on: less than its lease, after which another runner may take it up.
+var jobFor = 4 * time.Minute
+
 func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	now := e.Stamp()
 	var due int
@@ -107,7 +110,9 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 			return fmt.Errorf("this version does not know the job %q", j.Kind)
 		}
 	}
-	err = trying(func() error { return run(ctx, j) })
+	during, over := context.WithTimeout(ctx, jobFor)
+	err = trying(func() error { return run(during, j) })
+	over()
 	saved, _ := json.Marshal(j.Progress)
 	switch {
 	case err != nil && (j.Stop || tries >= 4):
@@ -592,6 +597,10 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 	})
 }
 
-type RateLimited struct{ After time.Duration }
+// RateLimited is a system that asks to be left a while, and why where it is worth saying.
+type RateLimited struct {
+	After time.Duration
+	Why   string
+}
 
-func (r *RateLimited) Error() string { return fmt.Sprintf("asked to wait %s", r.After) }
+func (r *RateLimited) Error() string { return cmp.Or(r.Why, fmt.Sprintf("asked to wait %s", r.After)) }

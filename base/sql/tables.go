@@ -18,13 +18,15 @@ func Missing(app *sql.DB) ([]string, error) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(All()); err != nil {
+	// The people's table is the kit's, there before any of these.
+	if _, err := db.Exec(`CREATE TABLE _user (id INTEGER PRIMARY KEY, gone_at TEXT);` + All()); err != nil {
 		return nil, err
 	}
 	want, err := made(db)
 	if err != nil {
 		return nil, err
 	}
+	delete(want, "table _user")
 	have, err := made(app)
 	var out []string
 	for name, parts := range want {

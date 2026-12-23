@@ -458,7 +458,7 @@ func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 		l.e.db.QueryRowContext(ctx, `SELECT coalesce(name, '') FROM record WHERE id = ?`, int64(n)).Scan(&name)
 		return name
 	case f.Type == "stage" && isID && l.c.StageByID[int64(n)] != nil:
-		return l.c.StageByID[int64(n)].Name
+		return l.c.StageByID[int64(n)].Key
 	case f.As() == "currency" && isID:
 		return money(int64(n), l.c.Company.Digits)
 	case f.As() == "decimal" && isID:
@@ -676,13 +676,13 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 		}
 		if stage != nil && len(money) > 0 {
 			f, amount := target(c, om.To, stage.To), target(c, om.To, money[0].To)
-			there, here, counts := map[string]int64{}, map[string]int64{}, map[string]int64{}
+			there, here, counts := map[*Stage]int64{}, map[*Stage]int64{}, map[*Stage]int64{}
 			for _, x := range rows {
 				name, _ := c.shape(f, stage, given(x.line, *stage))
 				if st := c.stageNamed(om.To, Str(name)); st != nil && !st.Over {
 					n, _ := minor(TextOf(given(x.line, money[0])), c.Company.Digits)
-					there[st.Name] += n
-					counts[st.Name]++
+					there[st] += n
+					counts[st]++
 				}
 			}
 			for chunk := range slices.Chunk(ids, 500) {
@@ -694,7 +694,7 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 						return err
 					}
 					if s := c.StageByID[st.Int64]; s != nil && !s.Over {
-						here[s.Name] += n
+						here[s] += n
 					}
 					return nil
 				})
@@ -707,11 +707,11 @@ func (e *Engine) compare(ctx context.Context, l *loader, ch *Check) error {
 					continue
 				}
 				for _, st := range p.Stages {
-					if st.Over || there[st.Name] == 0 && here[st.Name] == 0 {
+					if st.Over || there[st] == 0 && here[st] == 0 {
 						continue
 					}
-					ch.Pipeline = append(ch.Pipeline, StageSum{Object: om.To, Stage: st.Name, There: there[st.Name], Here: here[st.Name], Count: counts[st.Name]})
-					if there[st.Name] != here[st.Name] {
+					ch.Pipeline = append(ch.Pipeline, StageSum{Object: om.To, Stage: st.Name, There: there[st], Here: here[st], Count: counts[st]})
+					if there[st] != here[st] {
 						ch.Differ++
 					}
 				}

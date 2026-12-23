@@ -88,18 +88,24 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.
 const asNew = "template"
 
+// Anew is what the records of a bundle begun from lack, by object and field, and what of Setup it brings is v's own to
+// make: fields by their labels, stages by their names.
+type Anew struct {
+	Given  map[string]map[string]string
+	Theirs []string
+}
+
 // BeginFrom makes what a bundle holds as though v had made it now, and nothing v couldn't make: what the company would have
-// more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. given is what its records lack, by
-// object and field; it says what came of each object. One row refused is all of it refused. Its flows land switched off, and on
+// more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. It says what came of each object. One row refused is all of it refused. Its flows land switched off, and on
 // are those that were on where they come from, for whoever began it to switch on once it is theirs.
-func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (came map[string][]int64, on []int64, err error) {
+func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, in Anew) (came map[string][]int64, on []int64, err error) {
 	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
 	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) error {
-		if more := m.brings(); len(more) > 0 && !v.Admin {
+		if more := slices.DeleteFunc(m.brings(), func(one string) bool { return slices.Contains(in.Theirs, one) }); len(more) > 0 && !v.Admin {
 			return onlyAnAdminBegins(more)
 		}
 		for i := range m.Objects {
-			m.Objects[i].Defaults = given[m.Objects[i].To]
+			m.Objects[i].Defaults = in.Given[m.Objects[i].To]
 		}
 		return nil
 	})
@@ -125,8 +131,23 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 		err = Refusing(409, i18n.T("begin.refused", "{name}: {why}", "name", cmp.Or(first.Name, first.ID), "why", first.Note))
 	}
 	for _, object := range slices.Sorted(maps.Keys(came)) {
-		// One with a scope is asked of the record it hangs on, which v has just begun.
-		if o := e.Catalog().ByName[object]; err == nil && o.Kind == "record" && e.scoped[object] == nil && !e.Access.May(v, o, "create") {
+		o := e.Catalog().ByName[object]
+		if err != nil || o.Kind != "record" || e.Access.May(v, o, "create") {
+			continue
+		}
+		// One with a scope is asked of the record it hangs on, which v has just begun, but for what hangs on none.
+		theirs := e.scoped[object] != nil
+		if common := e.landings[object].Common; common != nil {
+			err = e.Write(ctx, importer(), func(w *Work) (err error) {
+				for _, id := range came[object] {
+					if all, failed := common(w, id); all || failed != nil {
+						theirs, err = false, CmpErr(err, failed)
+					}
+				}
+				return err
+			})
+		}
+		if err == nil && !theirs {
 			err = onlyAnAdminBegins([]string{o.Label})
 		}
 	}
