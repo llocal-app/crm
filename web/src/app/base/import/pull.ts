@@ -35,6 +35,7 @@ import { SampleNote } from './sample-note';
           <h2><span class="pl-num">1</span>{{ w.make() }}</h2>
           <ol>@for (s of w.steps(); track s) {<li>{{ s }}</li>}</ol>
           <p class="meta">{{ w.note() }}</p>
+          @if (w.opens?.anywhere) {<div class="pl-agent"><a class="btn small" [href]="opens()" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="out" [s]="14" /></a></div>}
           <div class="pl-agent"><app-agent-line [for]="from()" /></div>
         </section>
         <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="t('pull.paste', 'Paste it here')">
@@ -44,9 +45,9 @@ import { SampleNote } from './sample-note';
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
               <input [type]="b.secret ? 'password' : 'text'" [name]="b.key" [placeholder]="b.hint ?? ''" spellcheck="false" autocapitalize="off" autocomplete="off"
                 [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
-              @if (said()?.fields?.[0] === b.key) {<app-late>{{ said()!.text }}</app-late>}
+              @if (said()?.fields?.[0] === b.key) {<app-late role="alert">{{ said()!.text }}</app-late>}
             </label>
-            @if (b.key === 'address' && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
+            @if (b.key === 'address' && !w.opens?.anywhere && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
           }
           @if (said() && !said()!.fields.length) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
           <div class="mv-act">
