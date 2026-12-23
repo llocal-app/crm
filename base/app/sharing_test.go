@@ -124,8 +124,10 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 					}
 				}
 				for road, open := range roads[kind] {
-					if open(who, thing) != (want != "") {
-						t.Errorf("a %s shared with %s, %s, for %s: open is %t", kind, x.what, road, who.name, want == "")
+					// Dee can't open the dock the plan is part of, so nothing names it to them, however it is shared.
+					named := want != "" && (road != "by its name" || who != dee)
+					if open(who, thing) != named {
+						t.Errorf("a %s shared with %s, %s, for %s: open is %t", kind, x.what, road, who.name, !named)
 					}
 				}
 				star, _ := h.try(who, "", "POST", "/api/shared/"+kind+"/"+thing+"/star", nil, nil)
