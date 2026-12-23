@@ -85,7 +85,7 @@ func TestAFlowTravelsAlone(t *testing.T) {
 	}{
 		"one of the company's by whoever keeps a berth": {there.cal, nil, carried(func(*FlowFile) {}), "Only an Admin"},
 		"one for a berth that isn't theirs":             {there.cal, []int64{farThere}, carried(func(*FlowFile) {}), "whoever looks after it"},
-		"another app's":                                 {there.ada, nil, carried(func(f *FlowFile) { f.App = "crm" }), "no flow of"},
+		"another app's":                                 {there.ada, nil, carried(func(f *FlowFile) { f.App = "crm" }), "no flow’s"},
 		"no flow at all":                                {there.ada, nil, FlowFile{App: "harbor"}, "needs a name"},
 		"a start nobody knows":                          {there.ada, nil, carried(func(f *FlowFile) { f.Trigger = "exec" }), "When is one of"},
 		"steps that are none":                           {there.ada, nil, carried(func(f *FlowFile) { f.Steps = json.RawMessage(`{"do": 1}`) }), "can’t be read"},

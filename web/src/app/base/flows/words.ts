@@ -6,7 +6,7 @@ import { words as filtered } from '../list/filters';
 import { Face } from '../marks/marks';
 import { FlowSpec, Step, Way } from '../setup/api';
 import { symbols } from '../setup/formula';
-import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor, wayOf } from './kinds';
+import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor, settles, wayOf } from './kinds';
 import { Line, asked, kindOf, lineOf, testSaid, valueSaid } from './lines';
 import { simple, timesSaid } from './times';
 import { joins, sourceOf } from './tree';
@@ -172,6 +172,7 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
     case 'assigned': return [txt(t('flow.on.assigned', 'is assigned'))];
     case 'linked': case 'unlinked': return [txt(spec.trigger === 'linked' ? t('flow.on.linked', 'is linked') : t('flow.on.unlinked', 'is unlinked')), ...(d.value ? [txt(t('flow.as', 'as')), chip(String(d.value))] : [])];
     case 'called': return [txt(spec.object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called'))];
+    case 'set_up': return told({ what: d.kinds?.length ? settles().filter(k => d.kinds!.includes(k[0])).flatMap((k, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(k[1])]) : [txt(t('flow.set.any', 'a setting'))] }, at => parts('flow.says.set_up', 'When {what} changes', at));
     case 'made_or_changed': return [txt(t('flow.on.either', 'is made or changes'))];
     case 'field_becomes': {
       if (!named) return told({ field: lacks(t('flow.need.field', 'a field')) }, at => parts('flow.says.becomes_any', 'changes {field} to a value', at));
@@ -227,6 +228,7 @@ export const flowValues = (): Record<string, string> => ({
   'person.name': t('flow.value.person', 'Who set it off'), now: t('flow.value.now', 'Now'), today: t('flow.value.today', 'Today'), 'record.url': t('flow.value.url', 'Its address'),
   'change.field': t('flow.value.changed', 'What changed'), 'change.from': t('flow.value.from', 'What it was'), 'change.to': t('flow.value.to', 'What it is now'),
   'comment.body': t('flow.value.comment', 'What was said'), 'comment.author.name': t('flow.value.author', 'Who said it'), 'sent.name': t('flow.value.sent', 'Something the call sent'),
+  'setup.name': t('flow.value.set_name', 'What changed'), 'setup.did': t('flow.value.set_did', 'Made, changed or removed'),
   'answer.body': t('flow.value.answer', 'What the call answered'), 'answer.status': t('flow.value.status', 'Its status'), 'found.size': t('flow.value.count', 'How many were looked up'), 'made.last.url': t('flow.value.made', 'The address of what was made'),
 });
 

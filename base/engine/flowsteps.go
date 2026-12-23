@@ -622,11 +622,16 @@ func (d *Doing) payload(row map[string]any) ([]byte, error) {
 	}
 	sent := map[string]any{"flow": d.r.f.name, "run": d.r.id, "step": d.i + 1, "record": record, "sent_at": d.e.Stamp()}
 	var cause struct {
-		Event string `json:"event"`
+		Event string    `json:"event"`
+		Setup *settling `json:"setup"`
 	}
 	json.Unmarshal(d.r.cause, &cause)
 	if cause.Event != "" {
 		sent["event"] = cause.Event
+	}
+	if cause.Setup != nil {
+		delete(sent, "record")
+		sent["setup"] = cause.Setup
 	}
 	if s := d.facts(); len(d.r.changed) > 2 {
 		if sent["changed"] = s.changed(); s.err != nil {

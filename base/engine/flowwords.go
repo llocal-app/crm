@@ -99,7 +99,7 @@ func (k *Checking) phrase(at, text string) (parts []MergePart) {
 	return parts
 }
 
-var flowWords = []string{"change", "changes", "changed", "comment", "sent", "input", "answer", "found", "made"}
+var flowWords = []string{"change", "changes", "changed", "comment", "sent", "input", "answer", "found", "made", "setup"}
 
 func unreadable(u values.Unread) error {
 	written := strings.Join(strings.Fields(u.Written), " ")
@@ -264,6 +264,13 @@ func (s *facts) own(name string) (any, bool) {
 	case "sent":
 		if s.f.trigger == "called" {
 			return s.cause("sent"), true
+		}
+	case "setup":
+		if s.f.trigger == setUp {
+			if s.sample {
+				return group{"what": "", "did": "", "name": "", "id": 0.0, "at": "", "changed": values.Any{}}, true
+			}
+			return s.cause("setup"), true
 		}
 	case "input":
 		if s.f.trigger == "by_hand" {

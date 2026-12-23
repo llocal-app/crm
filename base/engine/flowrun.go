@@ -80,6 +80,8 @@ func (e *Engine) automation() {
 	e.baseSteps()
 	e.Start(e.layFlows)
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
+	e.Handle(setUp, e.setsUp)
+	e.StartsOn("company")
 	e.Repeat("flow_check", e.checkFlows, e.Tonight)
 }
 

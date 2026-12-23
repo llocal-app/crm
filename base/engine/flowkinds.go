@@ -22,6 +22,7 @@ type flowRegistry struct {
 	flowPlaces     *FlowPlaces
 	spelled        map[string]map[string]string
 	payloads       []func(*Doing, map[string]any) error
+	settles        []string
 	valuesNamed    func(d *Doing, o *Object, values map[string]any) (map[string]any, error)
 	flowLists      func(d *Doing, l *Letter) error
 }
@@ -71,7 +72,7 @@ func (e *Engine) Trigger(name string, t Trigger) {
 }
 
 var triggers = []string{"made", "changed", "made_or_changed", "field_becomes", "date_near", "time_of_day", "activity", "by_hand", "deleted", "restored", "any_change",
-	"assigned", "linked", "unlinked", "called"}
+	"assigned", "linked", "unlinked", "called", setUp}
 
 func (e *Engine) triggers() []string { return append(slices.Clone(triggers), e.triggerNames...) }
 

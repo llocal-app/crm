@@ -326,8 +326,8 @@ func (w *Work) Audit(area, operation, target string, detail any) error {
 	if Unchanged(operation, said) {
 		return nil
 	}
-	return w.Exec(`INSERT INTO setup_audit (changed_at, user_id, through, area, operation, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		w.Now, w.Me(), w.Through(), area, operation, target, string(said))
+	return CmpErr(w.Exec(`INSERT INTO setup_audit (changed_at, user_id, through, area, operation, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		w.Now, w.Me(), w.Through(), area, operation, target, string(said)), w.e.audited(w.Ctx, w.Tx, w.V, area, operation, target, said))
 }
 
 func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, number int) error {
@@ -487,7 +487,7 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 		case clocked(f.trigger) || f.trigger == "by_hand" || f.trigger == "called":
 		case f.trigger == "activity":
 			set.heard[f.object.Name] = append(set.heard[f.object.Name], f)
-		case own || f.trigger == "linked" || f.trigger == "unlinked":
+		case own || f.trigger == "linked" || f.trigger == "unlinked" || f.trigger == setUp:
 			set.called[f.trigger] = append(set.called[f.trigger], f)
 		default:
 			set.on[f.object.Name] = append(set.on[f.object.Name], f)

@@ -43,6 +43,8 @@ export interface FlowKind {
   sends?: (message: string, spec: FlowSpec) => string | undefined;
   fewest?: { on: string[]; about: Said };
   activities?: () => [string, string][];
+  /** What flows may hear of that is no record, beside the company's settings. */
+  settles?: () => [string, string][];
   ties?: string[];
   channels?: () => Promise<Channels>;
   words: Record<'merge' | 'until' | 'hours' | 'counted', Said>;
@@ -91,7 +93,7 @@ export const kind = (name: string): StepKind => kinds().find(k => k.do === name)
 
 export const triggers = (object: string | undefined): [string, string][] => {
   const clock: [string, string] = ['time_of_day', object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable')], called: [string, string] = ['called', object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called')];
-  if (!object) return [clock, called];
+  if (!object) return [clock, called, ['set_up', t('flow.on.set_up', 'When a setting changes')]];
   const all: [string, string][] = [
     ['made', t('flow.on.made', 'is made')], ['changed', t('flow.on.changed', 'changes')], ['made_or_changed', t('flow.on.either', 'is made or changes')], ['field_becomes', t('flow.on.becomes', 'changes a field to a value')],
     ['date_near', t('flow.on.date', 'has a date coming or gone')], ['activity', t('flow.on_activity', 'has an activity logged')], ['by_hand', t('flow.on_hand', 'is run by hand')],
@@ -101,6 +103,7 @@ export const triggers = (object: string | undefined): [string, string][] => {
   for (const [name, k] of Object.entries(own().triggers)) if (!k.on || k.on.includes(object)) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
   return all.filter(([name]) => !own().without?.includes('on ' + name));
 };
+export const settles = (): [string, string][] => [['company', t('flow.set.company', 'Company settings')], ...(own().settles?.() ?? [])];
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);
 export const activities = (): [string, string][] => own().activities?.() ?? [['email_in', t('flow.mail_in', 'Mail in')], ['email_out', t('flow.mail_out', 'Mail out')], ['call', t('flow.call', 'Call')], ['meeting', t('flow.meeting', 'Meeting')], ['note', t('flow.note', 'Note')], ['chat_in', t('flow.chat_in', 'Slack in')], ['chat_out', t('flow.chat_out', 'Slack out')]];
 export const oncePer = (): [string, string][] => [['', t('flow.once_each', 'Every time')], ['hour', t('flow.once_hour', 'An hour')], ['day', t('flow.once_day', 'A day')], ['week', t('flow.once_week', 'A week')]];

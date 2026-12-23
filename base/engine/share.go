@@ -378,7 +378,17 @@ func (w *Work) Share(kind string, id int64, shares []Share) error {
 			return err
 		}
 	}
-	return nil
+	return w.ThingArranged(kind, map[bool]string{true: "made", false: "changed"}[was.Alone], id)
+}
+
+// ThingArranged is Arranged for what is saved and shared: it was made, changed or is about to be removed. Nothing is said
+// of what is still somebody's own.
+func (w *Work) ThingArranged(kind, did string, id int64) error {
+	var name string
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM `+Ident(w.e.things[kind].Table)+` WHERE id = ?1 AND EXISTS (SELECT 1 FROM share WHERE kind = ?2 AND thing = ?1 AND audience <> ?3)`, id, kind, byKey).Scan(&name); err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
+	return w.Arranged(kind, did, name, id)
 }
 
 // Keeps says whose a thing just saved is: a person's, whose number goes in its row, or a key's, for which there is none.
