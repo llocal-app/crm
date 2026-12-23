@@ -21,8 +21,8 @@ import (
 
 func (e *Engine) alderwood() {
 	e.Demo(base.Demo{Held: []string{"account", "contact", "lead", "opportunity", "case"}, Write: writeSample, Linked: []base.Pairing{
-		{Object: "case", Title: "Two invoices for one order", App: tracker, Kind: issue, Words: "Two copies of invoices"},
-		{Object: "case", Title: "Can’t change the delivery date online", App: tracker, Kind: issue, Words: "Error after changing delivery dates"},
+		{Object: "case", Title: "Two invoices for one order", App: tracker, Kind: issue, Words: "A split order sends two invoices"},
+		{Object: "case", Title: "Can’t change the delivery date online", App: tracker, Kind: issue, Words: "Changing the delivery date ends in an error"},
 	}})
 }
 
