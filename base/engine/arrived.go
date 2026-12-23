@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -31,10 +32,10 @@ func (l *loader) followed(w *Work, record int64, line bundle.Line) error {
 }
 
 func (l *loader) lived(w *Work, om *ObjectMap, s *staged, written int64) error {
-	if s.state != "made" || s.record == 0 {
+	if s.state != "made" && s.state != "updated" || s.record == 0 {
 		return nil
 	}
-	if written > 0 {
+	if written > 0 && s.state == "made" {
 		if err := w.Exec(`DELETE FROM field_history WHERE record_id = ? AND id > ?`, s.record, written); err != nil {
 			return err
 		}
@@ -45,8 +46,15 @@ func (l *loader) lived(w *Work, om *ObjectMap, s *staged, written int64) error {
 	return l.past(w, om, s)
 }
 
+// past writes what a record went through there. Of one that came before it writes what is new, each change by whoever made
+// it and when, in place of what the pull itself wrote of it.
 func (l *loader) past(w *Work, om *ObjectMap, s *staged) error {
 	o, so := l.c.ByName[om.To], SourceObject(&l.r.Manifest, om.Source)
+	later := s.state == "updated"
+	var written int64
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(max(id), 0) FROM field_history`).Scan(&written); err != nil {
+		return err
+	}
 	for _, t := range s.line.History {
 		by, waits, err := l.who(w.Ctx, w.Tx, t.By)
 		if err != nil {
@@ -54,6 +62,17 @@ func (l *loader) past(w *Work, om *ObjectMap, s *staged) error {
 		}
 		at := Moment(t.At)
 		keep := func(field, from, to any) error {
+			if later {
+				var known bool
+				if err := w.Tx.QueryRowContext(w.Ctx, `SELECT EXISTS (SELECT 1 FROM field_history WHERE record_id = ? AND field_id IS ? AND event = ? AND changed_at = ? AND new_value IS ?)`,
+					s.record, field, cmp.Or(t.Event, "changed"), at, to).Scan(&known); err != nil || known {
+					return err
+				}
+				if err := w.Exec(`DELETE FROM field_history WHERE record_id = ? AND field_id IS ? AND id <= ? AND changed_at >= ? AND through = 'import'`,
+					s.record, field, written, l.r.StartedAt); err != nil {
+					return err
+				}
+			}
 			return w.Exec(`INSERT INTO field_history (record_id, field_id, event, old_value, new_value, changed_at, changed_by, through, source_owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				s.record, field, cmp.Or(t.Event, "changed"), from, to, at, NullID(by), Nullable(t.Through), NullID(waits))
 		}
@@ -72,7 +91,7 @@ func (l *loader) past(w *Work, om *ObjectMap, s *staged) error {
 			fm.To = t.Field
 		}
 		f := o.byName[fm.To]
-		if f == nil || at == nil {
+		if _, stays := s.stays[fm.To]; f == nil || at == nil || stays {
 			continue
 		}
 		from, err := l.then(w, sf, f, fm, t.From)
@@ -212,13 +231,15 @@ func (l *loader) filled(ctx context.Context, om *ObjectMap, rows []staged) error
 	return l.e.Write(ctx, importer(), func(w *Work) error {
 		for i := range rows {
 			s := &rows[i]
-			if s.done = true; s.state != "made" || s.record == 0 {
+			if s.done = true; s.record == 0 {
 				continue
 			}
+			var changed map[string]any
+			json.Unmarshal([]byte(s.changed), &changed)
 			for _, fm := range om.Fields {
 				text := TextOf(s.line.Fields[fm.Source])
 				f := target(l.c, om.To, fm.To)
-				if f == nil || !strings.Contains(text, "](file:") {
+				if f == nil || !strings.Contains(text, "](file:") || s.state == "updated" && om.To != "activity" && changed[f.Name] == nil {
 					continue
 				}
 				words, err := w.Reads(Prose(l.prose(w.Ctx, w.Tx, text, true)))
@@ -228,7 +249,11 @@ func (l *loader) filled(ctx context.Context, om *ObjectMap, rows []staged) error
 				if om.To == "activity" && f.Name == "body" {
 					err = w.Exec(`UPDATE item SET doc = ? WHERE id = ?`, words.Doc, s.record)
 				} else if f.Type == "rich_text" {
-					err = w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(f.Object.Table), Ident(f.Column)), document(words.Node), s.record)
+					doc := document(words.Node)
+					if err := w.Exec(`UPDATE external_ref SET loaded = json_set(loaded, '$.' || ?, ?) WHERE ref = ? AND loaded IS NOT NULL`, f.Name, sumOf(doc), l.key(om.Source, s.source)); err != nil {
+						return err
+					}
+					err = w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, Ident(f.Object.Table), Ident(f.Column)), doc, s.record)
 				}
 				if err != nil {
 					return err
@@ -267,6 +292,11 @@ func (l *loader) keptTo(w *Work, said string) (audience any, refused string, err
 			return kind + ":" + id, "", nil
 		} else if err != sql.ErrNoRows {
 			return nil, "", err
+		}
+		if kind == Teams.Kind && l.e.keepsPlaces {
+			if place, err := l.placeNamed(w.Ctx, w.Tx, name); err != nil || place != 0 {
+				return fmt.Sprint(kind, ":", place), "", err
+			}
 		}
 		if what = a.Label; l.dry && a.Object != "" {
 			for _, om := range l.order {

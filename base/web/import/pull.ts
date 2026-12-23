@@ -43,12 +43,12 @@ import { SampleNote } from './sample-note';
             <label>
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
               <input [type]="b.secret ? 'password' : 'text'" [name]="b.key" [placeholder]="b.hint ?? ''" spellcheck="false" autocapitalize="off" autocomplete="off"
-                [class.invalid]="said()?.field === b.key" [attr.aria-invalid]="said()?.field === b.key" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
-              @if (said()?.field === b.key) {<app-late>{{ said()!.text }}</app-late>}
+                [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
+              @if (said()?.fields?.[0] === b.key) {<app-late>{{ said()!.text }}</app-late>}
             </label>
             @if (b.key === 'address' && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
           }
-          @if (said() && !said()!.field) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
+          @if (said() && !said()!.fields.length) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
           <div class="mv-act">
             <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><app-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
             <span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>
@@ -85,12 +85,12 @@ export class SetupPull {
   protected readonly steps = computed(() => own().waits ? pullPath() : trackOf(undefined, undefined, undefined, { from: this.vendor() && this.from(), blocked: this.sealing() === false ? t('pull.track.no_keys', 'No key kept yet') : undefined }));
   protected readonly sealing = signal<boolean | undefined>(undefined);
   protected readonly typed = signal<Credentials>({});
-  protected readonly said = signal<{ field: string; text: string } | undefined>(undefined);
+  protected readonly said = signal<{ fields: string[]; text: string } | undefined>(undefined);
   protected readonly busy = signal(false);
   protected readonly ready = computed(() => !!this.way()?.boxes.every(b => (this.typed()[b.key] ?? '').trim()));
   protected readonly opens = computed(() => {
     const a = (this.typed().address ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
-    return a ? this.way()?.opens?.at(a) : undefined;
+    return a || this.way()?.opens?.anywhere ? this.way()?.opens?.at(a) : undefined;
   });
 
   constructor() {
@@ -101,8 +101,9 @@ export class SetupPull {
   }
   protected type(key: keyof Credentials, value: string) {
     this.typed.update(v => ({ ...v, [key]: value }));
-    if (this.said()?.field === key) this.said.set(undefined);
+    if (this.wrong(key)) this.said.set(undefined);
   }
+  protected wrong(key: string) { return !!this.said()?.fields.includes(key); }
   protected async connect() {
     this.busy.set(true);
     this.said.set(undefined);
@@ -113,8 +114,8 @@ export class SetupPull {
       this.typed.set({});
       this.router.navigate(['/setup/import', run.id]);
     } catch (e) {
-      const line = refusal(e).lines[0];
-      this.said.set({ field: boxes.some(b => b.key === line.field) ? line.field : '', text: line.text });
+      const { lines, fields } = refusal(e);
+      this.said.set({ fields: (fields ?? lines.map(l => l.field)).filter(f => boxes.some(b => b.key === f)), text: lines[0].text });
     } finally {
       this.busy.set(false);
     }

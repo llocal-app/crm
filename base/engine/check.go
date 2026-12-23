@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -50,7 +51,10 @@ type Check struct {
 	Own     any       `json:"own,omitempty"`
 	Changes []Changed `json:"changes,omitempty"`
 	Changed int64     `json:"changed,omitempty"`
-	At      string    `json:"checked_at"`
+	// Here are records changed on both sides since they came: the fields named stay as they are here.
+	Here      []Noted `json:"here,omitempty"`
+	HereCount int64   `json:"here_count,omitempty"`
+	At        string  `json:"checked_at"`
 }
 
 type Changed struct {
@@ -120,7 +124,9 @@ type Pair struct {
 type Noted struct {
 	Object string         `json:"object"`
 	ID     string         `json:"source_id"`
+	Record int64          `json:"record_id,omitempty"`
 	Name   string         `json:"name,omitempty"`
+	Link   string         `json:"link,omitempty"`
 	Note   string         `json:"note"`
 	To     string         `json:"to,omitempty"`
 	Fields []string       `json:"fields,omitempty"`
@@ -254,15 +260,24 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		where string
 		into  *[]Noted
 		most  int
-	}{{"state = 'refused'", &ch.Refused, 20}, {"state <> 'refused' AND lacks <> '[]'", &ch.Left, 20}, {"(state = 'merged' OR state = 'updated' AND note LIKE '" + twice + "%')", &ch.Merged, joinedMost}} {
+	}{{"state = 'refused'", &ch.Refused, 20}, {"state <> 'refused' AND lacks <> '[]'", &ch.Left, 20}, {"stays <> ''", &ch.Here, 50}, {"(state = 'merged' OR state = 'updated' AND note LIKE '" + twice + "%')", &ch.Merged, joinedMost}} {
 		var records []sql.NullInt64
 		var lines []string
-		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants, lacks FROM import_row WHERE source_object IN (SELECT value FROM json_each(?)) AND `+list.where+` ORDER BY coalesce((SELECT key FROM json_each(?) WHERE value = source_object), 1e9), id LIMIT ?`, []any{string(counted), string(first), list.most}, func(rows *sql.Rows) error {
+		err := Each(ctx, l.stage, `SELECT source_object, source_id, note, record_id, content, wants, lacks, stays FROM import_row WHERE source_object IN (SELECT value FROM json_each(?)) AND `+list.where+` ORDER BY coalesce((SELECT key FROM json_each(?) WHERE value = source_object), 1e9), id LIMIT ?`, []any{string(counted), string(first), list.most}, func(rows *sql.Rows) error {
 			var n Noted
 			var rec sql.NullInt64
-			var content, wants, lacks string
-			if err := rows.Scan(&n.Object, &n.ID, &n.Note, &rec, &content, &wants, &lacks); err != nil {
+			var content, wants, lacks, stays string
+			if err := rows.Scan(&n.Object, &n.ID, &n.Note, &rec, &content, &wants, &lacks, &stays); err != nil {
 				return err
+			}
+			n.Record = rec.Int64
+			if of := l.maps[n.Object]; list.into == &ch.Here && of != nil {
+				n.Note = ""
+				var named map[string]any
+				json.Unmarshal([]byte(stays), &named)
+				for _, name := range slices.Sorted(maps.Keys(named)) {
+					n.Fields = append(n.Fields, l.c.ByName[of.To].byName[name].Label)
+				}
 			}
 			if said := []string{}; list.into == &ch.Left && json.Unmarshal([]byte(lacks), &said) == nil {
 				n.Note = strings.Join(said, " ")
@@ -282,8 +297,12 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 			return nil, err
 		}
 		for i := range *list.into {
-			if (*list.into)[i].Name, err = e.rowName(ctx, l, (*list.into)[i].Object, records[i], lines[i]); err != nil {
+			n := &(*list.into)[i]
+			if n.Name, err = e.rowName(ctx, l, n.Object, records[i], lines[i]); err != nil {
 				return nil, err
+			}
+			if name, link := l.calledThere(ctx, n.Object, lines[i]); link != "" {
+				n.Name, n.Link = name, link
 			}
 		}
 	}
@@ -312,7 +331,7 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	if ch.Changes, err = e.changedRecords(ctx, l); err != nil {
 		return nil, err
 	}
-	if err := l.stage.QueryRowContext(ctx, `SELECT count(*) FROM import_row WHERE changed <> ''`).Scan(&ch.Changed); err != nil {
+	if err := l.stage.QueryRowContext(ctx, `SELECT coalesce(sum(changed <> ''), 0), coalesce(sum(stays <> ''), 0) FROM import_row`).Scan(&ch.Changed, &ch.HereCount); err != nil {
 		return nil, err
 	}
 	if !l.dry {
@@ -469,6 +488,22 @@ func (e *Engine) touched(ctx context.Context, l *loader) (int64, error) {
 		n -= made
 	}
 	return n, err
+}
+
+// calledThere is a line as somebody there knows it, where the system it is from says so.
+func (l *loader) calledThere(ctx context.Context, object, content string) (name, link string) {
+	v := l.e.vendor(l.r.Kind)
+	var line bundle.Line
+	if v == nil || v.Named == nil || Unstage(content, &line) != nil {
+		return "", ""
+	}
+	return v.Named(l.r.Name, object, line, func(object, id string) (of bundle.Line) {
+		var content string
+		if l.stage.QueryRowContext(ctx, `SELECT content FROM import_row WHERE source_object = ? AND source_id = ?`, object, id).Scan(&content) == nil {
+			Unstage(content, &of)
+		}
+		return of
+	})
 }
 
 func (e *Engine) rowName(ctx context.Context, l *loader, source string, record sql.NullInt64, content string) (string, error) {
@@ -863,13 +898,13 @@ func (l *loader) personPair(ctx context.Context, p *Pair, f *Field, record int64
 		p.Same = here == want
 		return nil
 	}
-	var waits, name, email sql.NullString
+	var waits, name, email, place sql.NullString
 	err := l.e.db.QueryRowContext(ctx, `SELECT (SELECT so.name FROM pending_user p JOIN source_owner so ON so.id = p.source_owner_id WHERE p.record_id = ? AND p.field_id = ?),
-		(SELECT name FROM _user WHERE id = ?3), (SELECT email FROM _user WHERE id = ?3)`, record, f.ID, here).Scan(&waits, &name, &email)
+		(SELECT name FROM _user WHERE id = ?3), (SELECT email FROM _user WHERE id = ?3), (SELECT llocal_id FROM _user WHERE id = ?3)`, record, f.ID, here).Scan(&waits, &name, &email, &place)
 	if waits.Valid {
 		p.Here, p.Same = waits.String, true
 	} else {
-		p.Same = here != 0 && (strings.EqualFold(email.String, who) || strings.EqualFold(name.String, who))
+		p.Same = here != 0 && (strings.EqualFold(email.String, who) || strings.EqualFold(name.String, who) || place.String == placeOf+l.r.Source+":"+who)
 	}
 	return err
 }
@@ -965,7 +1000,8 @@ func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Wr
 	if err := OnlyAdmin(v); err != nil {
 		return err
 	}
-	if _, err := e.RunOf(ctx, id); err != nil {
+	r, err := e.RunOf(ctx, id)
+	if err != nil {
 		return err
 	}
 	db, err := e.Staging(id, false)
@@ -973,20 +1009,24 @@ func (e *Engine) ImportRefused(ctx context.Context, v *Viewer, id int64, w io.Wr
 		return err
 	}
 	defer db.Close()
+	l, names := &loader{e: e, r: r, stage: db}, e.vendor(r.Kind) != nil && e.vendor(r.Kind).Named != nil
 	out := csv.NewWriter(w)
-	out.Write([]string{"object", "id", "why"})
-	err = Each(ctx, db, `SELECT source_object, source_id, note FROM import_row WHERE state = 'refused' ORDER BY id`, nil, func(rows *sql.Rows) error {
-		var object, sid, note string
-		if err := rows.Scan(&object, &sid, &note); err != nil {
-			return err
+	out.Write(map[bool][]string{true: {"object", "name", "link", "why"}, false: {"object", "id", "why"}}[names])
+	rows, err := Table(ctx, db, `SELECT source_object, source_id, note, content, lacks FROM import_row WHERE state = 'refused' OR ? AND lacks <> '[]' ORDER BY id`, names)
+	for _, row := range rows {
+		cells := []string{Str(row["source_object"]), Str(row["source_id"]), Str(row["note"])}
+		if said := []string{}; names {
+			json.Unmarshal([]byte(Str(row["lacks"])), &said)
+			name, link := l.calledThere(ctx, cells[0], Str(row["content"]))
+			cells = []string{cells[0], cmp.Or(name, cells[1]), link, cmp.Or(strings.Join(said, " "), cells[2])}
 		}
-		for i, cell := range []*string{&object, &sid, &note} {
-			if *cell != "" && strings.ContainsRune("=+-@\t\r", rune((*cell)[0])) && i < 3 {
-				*cell = "'" + *cell
+		for i, cell := range cells {
+			if cell != "" && strings.ContainsRune("=+-@\t\r", rune(cell[0])) {
+				cells[i] = "'" + cell
 			}
 		}
-		return out.Write([]string{object, sid, note})
-	})
+		out.Write(cells)
+	}
 	out.Flush()
 	return CmpErr(err, out.Error())
 }

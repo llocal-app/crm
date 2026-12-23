@@ -147,14 +147,14 @@ export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean
 export interface CheckObject { source: string; object: string; said: number; rows: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; came: number; look: number; twice?: number; twice_joined?: number; records: number }
 export interface Pair { field: string; label: string; source_field: string; there: unknown; here: unknown; is_same: boolean; there_id?: string; is_kept?: boolean; is_filled?: boolean }
 export interface Sampled { object: string; source: string; source_id: string; record_id: number; name: string; fields: Pair[] }
-export interface Noted { object: string; source_id: string; name?: string; note: string; to?: string; fields?: string[]; values?: Record<string, unknown> }
+export interface Noted { object: string; source_id: string; record_id?: number; name?: string; link?: string; note: string; to?: string; fields?: string[]; values?: Record<string, unknown> }
 export interface Changed { object: string; source: string; source_id: string; record_id?: number; name: string; fields: Pair[] }
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
   line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; flows?: { id: number; name: string; was_on: boolean; is_on: boolean }[]; outside?: { address: string; from: string[] }[]; own?: unknown; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
-  samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
+  samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; here?: Noted[]; here_count?: number; checked_at: string;
 }
 
 @Service()

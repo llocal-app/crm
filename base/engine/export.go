@@ -34,6 +34,8 @@ type Portion struct {
 	Lacks map[string][]string
 	Setup []string
 	Row   func(table string, row map[string]any) error
+	// Only are, by table and in SQL, the rows taken of what is part of a record, where not all of them are.
+	Only map[string]string
 	// Whole takes what is kept from whoever takes it too, as ExportWhole does.
 	Whole bool
 }

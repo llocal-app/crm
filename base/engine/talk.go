@@ -389,7 +389,7 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 				return err
 			}
 		}
-		if err := w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id); err != nil {
+		if err := w.found(id); err != nil {
 			return err
 		}
 		w.Events = append(w.Events, Event{"activity", id})
@@ -399,6 +399,10 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 		}
 		return w.spokenOf(Spoken{id, kind, "changed", records, kept})
 	})
+}
+
+func (w *Work) found(item int64) error {
+	return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item)
 }
 
 func (w *Work) rewrite(item int64, kind string, records []int64, words Prose) error {

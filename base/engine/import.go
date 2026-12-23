@@ -46,6 +46,7 @@ CREATE TABLE import_row (
   changed        TEXT NOT NULL DEFAULT '',
   wants          TEXT NOT NULL DEFAULT '',
   lacks          TEXT NOT NULL DEFAULT '[]',
+  stays          TEXT NOT NULL DEFAULT '',
   turn           INTEGER NOT NULL DEFAULT 0,
   seat           INTEGER,
   UNIQUE (source_object, source_id)
@@ -190,6 +191,8 @@ type Summary struct {
 	Held       bool              `json:"held,omitempty"`
 	Survey     json.RawMessage   `json:"survey,omitempty"`
 	Chosen     map[string]string `json:"chosen,omitempty"`
+	// Unlisted is why the system couldn't be asked, once all was in, what it has.
+	Unlisted string `json:"unlisted,omitempty"`
 }
 
 func importer() *Viewer {

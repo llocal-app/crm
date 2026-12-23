@@ -361,7 +361,7 @@ func (x *exporter) portion(part SetupTable) string {
 	case x.part.Setup != nil && !slices.Contains(x.part.Setup, part.Table):
 		return ""
 	case part.Of != "":
-		return fmt.Sprintf("%s IN (%s)", Ident(part.Of), Ints(x.chosen))
+		return fmt.Sprintf("%s IN (%s) AND (%s)", Ident(part.Of), Ints(x.chosen), cmp.Or(x.part.Only[part.Table], "1"))
 	case part.Table == "flow":
 		return fmt.Sprintf("within <> '[]' AND NOT EXISTS (SELECT 1 FROM json_each(within) WHERE value NOT IN (%s))", Ints(x.chosen))
 	case part.Table == "flow_version":
@@ -979,14 +979,22 @@ func (l *loader) resolve(ctx context.Context, c *Catalog, ref map[string]any) (a
 		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _user WHERE lower(email) = ? AND gone_at IS NULL`, Str(ref["user"])).Scan(&id) == nil {
 			return id, true
 		}
+		if l.e.keepsPlaces {
+			id, err := l.placeFor(ctx, l.e.db, "_user", Str(ref["user"]))
+			return id, err == nil
+		}
 	case ref["team"] != nil:
 		var id int64
 		name, known := l.teamThere(Str(ref["team"]))
 		if !known {
 			name = Str(ref["team"])
 		}
-		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE`, name).Scan(&id) == nil {
+		if l.e.db.QueryRowContext(ctx, `SELECT id FROM _group WHERE name = ? COLLATE NOCASE ORDER BY gone_at IS NOT NULL`, name).Scan(&id) == nil {
 			return id, true
+		}
+		if known && l.e.keepsPlaces {
+			id, err := l.placeFor(ctx, l.e.db, "_group", Str(ref["team"]))
+			return id, err == nil
 		}
 	case ref["stage"] != nil:
 		object, name, _ := strings.Cut(Str(ref["stage"]), "/")

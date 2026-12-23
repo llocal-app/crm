@@ -29,6 +29,9 @@ type Undid struct {
 	Setup    int64    `json:"setup,omitempty"`
 }
 
+// undoneWith are a run and those of its source that were undone before it: what they left, since this one rested on it, goes now.
+const undoneWith = `SELECT id FROM import_run WHERE id = ?1 OR state = 'undone' AND source = (SELECT source FROM import_run WHERE id = ?1)`
+
 type Stayed struct {
 	Object string `json:"object"`
 	ID     int64  `json:"record_id"`
@@ -110,7 +113,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	c := e.Catalog()
 	for time.Now().Before(until) {
 		var ids []int64
-		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id = ? AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
+		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id IN (`+undoneWith+`) AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
 			[]any{id, cmp.Or(j.Progress["below"], 1<<62)}, func(rows *sql.Rows) error {
 				var r int64
 				err := rows.Scan(&r)
@@ -196,11 +199,34 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	if e.undoneWhole {
-		if undid.Setup, err = e.unset(ctx, id); err != nil {
+		runs, err := idsIn(ctx, e.db, undoneWith, id)
+		if err != nil {
 			return err
 		}
-		if err := e.unmake(ctx, r); err != nil {
+		for _, run := range runs {
+			of, err := e.RunOf(ctx, run)
+			if err != nil {
+				return err
+			}
+			stay, err := e.unset(ctx, run)
+			if err != nil {
+				return err
+			}
+			if run == id {
+				undid.Setup = stay
+			}
+			if err := e.unmake(ctx, of); err != nil {
+				return err
+			}
+		}
+		var stays bool
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM external_ref WHERE import_run_id IN (SELECT id FROM import_run WHERE source = ?))`, r.Source).Scan(&stays); err != nil {
 			return err
+		}
+		if !stays {
+			if err := e.emptyPlaces(ctx, r.Source); err != nil {
+				return err
+			}
 		}
 		c = e.Catalog()
 	} else if ch := r.Summary.Check; ch != nil {
@@ -226,6 +252,18 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	raw, _ := json.Marshal(r.Summary)
 	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'undone', summary = ? WHERE id = ?`, string(raw), id); err != nil {
 		return err
+	}
+	// A key is kept for the next pull, and once nothing it pulled is left there is none.
+	if r.Conn != 0 {
+		var left bool
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_run WHERE connection_id = ? AND state NOT IN ('undone', 'failed'))`, r.Conn).Scan(&left); err != nil {
+			return err
+		}
+		if !left {
+			if err := e.disconnect(ctx, r.Conn); err != nil {
+				return err
+			}
+		}
 	}
 	j.Done = true
 	e.Changed(Event{Object: "catalog"})
@@ -464,6 +502,18 @@ func (e *Engine) putBack(ctx context.Context, j *Job, run int64, until time.Time
 		}
 		err = e.Write(ctx, importer(), func(w *Work) error {
 			for _, c := range list {
+				if item := Num(asStored(c.was["_item"])); item != 0 {
+					res, err := w.Tx.ExecContext(w.Ctx, `UPDATE item SET body = ?, doc = ?, updated_at = ? WHERE id = ? AND updated_at IS ?`, c.was["body"], c.was["doc"], c.was["updated_at"], item, c.now["updated_at"])
+					if err != nil {
+						return err
+					}
+					n, _ := res.RowsAffected()
+					j.Progress[map[bool]string{true: "touched", false: "restored"}[n == 0]]++
+					if err := CmpErr(w.found(item), w.Exec(`DELETE FROM import_changed WHERE id = ?`, c.id)); err != nil {
+						return err
+					}
+					continue
+				}
 				o, err := w.Kind(c.record)
 				if err != nil {
 					return err
@@ -577,9 +627,9 @@ func (w *Work) stays(c *Catalog, run, rec int64) (bool, error) {
 	}
 	for _, p := range c.Pointing(o) {
 		var n int
-		err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ? AND t.id <> ?
-			AND NOT EXISTS (SELECT 1 FROM external_ref x WHERE x.record_id = t.id AND x.import_run_id = ? AND (SELECT updated_by FROM record WHERE id = t.id) IS NULL))`,
-			Ident(p.Field.Object.Table), Ident(p.Field.Column)), rec, rec, run).Scan(&n)
+		err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s t WHERE t.%s = ?2 AND t.id <> ?2
+			AND NOT EXISTS (SELECT 1 FROM external_ref x WHERE x.record_id = t.id AND x.import_run_id IN (`+undoneWith+`) AND (SELECT updated_by FROM record WHERE id = t.id) IS NULL))`,
+			Ident(p.Field.Object.Table), Ident(p.Field.Column)), run, rec).Scan(&n)
 		if err != nil {
 			return false, err
 		}
