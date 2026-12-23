@@ -4,6 +4,7 @@ package mailtest
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,7 +13,9 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"fmt"
+	"io"
 	"math/big"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/url"
@@ -71,6 +74,22 @@ func (l Letter) Header(name string) string {
 		return ""
 	}
 	return m.Header.Get(name)
+}
+
+// Text is its words, as a reader sees them.
+func (l Letter) Text() string {
+	p := split(l.Raw)
+	for parts := p.parts(); len(parts) > 0; parts = p.parts() {
+		p = parts[0]
+	}
+	switch p.head.Get("Content-Transfer-Encoding") {
+	case "base64":
+		return unbase(strings.ReplaceAll(string(p.body), "\r\n", ""))
+	case "quoted-printable":
+		words, _ := io.ReadAll(quotedprintable.NewReader(bytes.NewReader(p.body)))
+		return string(words)
+	}
+	return string(p.body)
 }
 
 // New starts a host on this machine, its certificate's authority in a file in dir. Ports are IMAP's, SMTP's and the one that turns to TLS; 0 takes any.

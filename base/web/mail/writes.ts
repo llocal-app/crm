@@ -12,7 +12,7 @@ import { PasswordApi, SendsAs } from './api';
   host: { class: 'wa' },
   imports: [Add, Glyph, Info, Late],
   template: `
-    <div class="wa-l" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="cx-l">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
+    <div class="wa-l" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="wa-h">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
       @for (s of addresses(); track s.address) {<span class="chip" [title]="s.name">{{ s.address }}@if (s.address !== own()) {<button type="button" class="x" [attr.aria-label]="t('mail.write_as_no_more', 'Stop writing as {address}', { address: s.address })" (click)="drop(s.address)"><app-i m="close" [s]="12" /></button>}</span>}
       @if (!adding()) {<button type="button" class="addb" (click)="adding.set(true)"><app-add>{{ t('mail.address_more', 'Address') }}</app-add></button>}</div>
     @for (s of addresses(); track s.address) {@if (s.error) {<app-late>{{ s.address }}: {{ s.error }}</app-late>}}
