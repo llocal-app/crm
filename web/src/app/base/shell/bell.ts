@@ -1,5 +1,7 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Params, Router, RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { Api, Notice, linkedApps, refusal } from '../api';
 import { again } from '../again';
 import { Approvals } from '../record/approvals';
@@ -94,6 +96,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
 })
 export class Bell {
   private readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   protected readonly when = when;
   protected readonly linkedApps = linkedApps;
@@ -148,11 +151,13 @@ export class Bell {
     afterNextRender(() => this.tapped() && this.toggle(this.button().nativeElement));
   }
 
+  private page(before = 0, part = '', unread = false) { return firstValueFrom(this.http.get<{ notifications: Notice[]; unread: number; apart: number }>('/api/notifications', { params: { ...(before ? { before } : {}), ...(part ? { part } : {}), ...(unread ? { unread: 'yes' } : {}) } })); }
+  private had(id?: number) { return firstValueFrom(this.http.post(id ? `/api/notifications/${id}/read` : '/api/notifications/read', {})); }
   async fetch(older = false) {
     const mine = ++this.asked, sent = this.api.askUnread(), shown = this.notices();
     if (this.load().state !== 'ready') this.load.set({ state: 'loading' });
     try {
-      const [page] = await Promise.all([this.api.bell(older ? shown.at(-1)?.id : 0, this.apart ? this.part() || 'direct' : '', this.only()), app.parts['bell']?.()]);
+      const [page] = await Promise.all([this.page(older ? shown.at(-1)?.id : 0, this.apart ? this.part() || 'direct' : '', this.only()), app.parts['bell']?.()]);
       this.api.tookUnread(sent, page.unread);
       this.others.set(page.apart);
       if (mine < this.shown) return;
@@ -219,7 +224,7 @@ export class Bell {
       this.load.update(l => (l.state === 'ready' ? { ...l, notices: l.notices.map(x => (ids.includes(x.id) ? { ...x, read_at: new Date().toISOString() } : x)) } : l));
       if (this.part()) this.others.update(n => Math.max(0, n - ids.length));
       else this.api.tookUnread(this.api.askUnread(), Math.max(0, this.unread() - ids.length));
-      for (const id of ids) this.api.read(id).catch(() => this.api.countUnread());
+      for (const id of ids) this.had(id).catch(() => this.api.countUnread());
     }
     this.panel().close(false);
     if (n.flow) this.router.navigateByUrl(n.flow.page);
@@ -240,7 +245,7 @@ export class Bell {
     this.others.set(0);
     this.shown = ++this.asked;
     try {
-      await this.api.read();
+      await this.had();
     } catch {
       this.load.set(was);
       this.api.tookUnread(this.api.askUnread(), unread);

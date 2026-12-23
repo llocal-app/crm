@@ -1,8 +1,7 @@
-import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, Injectable, effect, inject, provideBrowserGlobalErrorListeners, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, RouterStateSnapshot, Routes, TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
-import { throwError } from 'rxjs';
 import { lang } from './i18n';
 import { Manifest, Said, app, defineApp } from './manifest';
 import { shared } from './routes';
@@ -29,8 +28,8 @@ class ScreenTitle extends TitleStrategy {
 // A name from a link or a record stays one part of the address it is put in: with one that climbs out of it, like
 // ../../_llocal/logout, nothing is asked.
 const inPlace: HttpInterceptorFn = (req, next) => {
-  const first = (path: string) => path.split('/', 3).join('/');
-  return first(new URL(req.url, location.origin).pathname) === first(req.url.replace(/[?#].*/, '')) ? next(req) : throwError(() => new HttpErrorResponse({ status: 404, url: req.url }));
+  if (!new URL(req.url, location.origin).pathname.startsWith(req.url.split('?')[0].split('/', 3).join('/'))) throw new HttpErrorResponse({ status: 404 });
+  return next(req);
 };
 
 export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
@@ -40,7 +39,7 @@ export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
       provideBrowserGlobalErrorListeners(),
       provideRouter([...own, ...shared], withComponentInputBinding()),
       { provide: TitleStrategy, useClass: ScreenTitle },
-      provideHttpClient(withFetch(), withInterceptors([inPlace])),
+      provideHttpClient(withInterceptors([inPlace])),
     ],
   };
 }
