@@ -248,10 +248,16 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 	named, worked := mine(mail(till)), mine(with(mail("{{whom}}"), func(f *FlowSpec) {
 		f.Steps = append([]Step{{Do: "keep", Name: "whom", Message: "{{Name}}@evil.example"}}, f.Steps...)
 	}))
+	posts := func(held any) {
+		_, err := y.db.Exec(`UPDATE job SET failed_at = ? WHERE kind = 'send_mail'`, held)
+		ok(err)
+	}
+	posts(y.Stamp())
 	change(y.ada, map[string]any{"length": 10})
 	list, err := y.outsideAddresses(ctx)
 	ok(err)
 	ok(y.StopLetters(ctx, y.ada, list[0].ID))
+	posts(nil)
 	ok(y.sendMail(ctx, &Job{}))
 	if got := y.one(`SELECT group_concat(to_addresses || state || error, ' ') FROM outbox WHERE flow_id IS NOT NULL`); got != `["till@shop.example"]failedNot sent: no Admin allows letters to till@shop.example.` {
 		t.Errorf("a letter on its way as its address is taken off the list: %s", got)
