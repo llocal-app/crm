@@ -211,6 +211,14 @@ func TestWhatARuleDoes(t *testing.T) {
 	if err := e.DB().QueryRow(`SELECT lease_ends_at IS NOT NULL FROM job WHERE kind = 'same_sweep'`).Scan(&held); err != nil || held {
 		t.Errorf("a rule saved while a sweep is under way waits for the night: %v %v", held, err)
 	}
+	// A sweep can begin before the rule it is for is in memory.
+	e.drain(t)
+	must(e.DB().Exec(`UPDATE _same_rule SET swept_at = NULL WHERE is_active = 1; UPDATE job SET run_at = '2000-01-01T00:00:00Z' WHERE kind = 'same_sweep'`))(t)
+	e.drain(t)
+	var unswept int
+	if err := e.DB().QueryRow(`SELECT count(*) FROM _same_rule WHERE is_active = 1 AND swept_at IS NULL`).Scan(&unswept); err != nil || unswept != 0 {
+		t.Errorf("rules not in memory yet are left until the night: %d %v", unswept, err)
+	}
 	must(e.Create(ctx, ben, "account", map[string]any{"name": "Acme East", "website": "acme.example"}))(t)
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "x", Action: "merge", Parts: []base.SamePart{{Fields: []string{"name"}, How: "company"}}})), 400, "sure enough")
 	refused(t, second(e.SaveSameRule(ctx, ana, 0, base.SameRuleSpec{Object: "account", Name: "y", Action: "ask", Parts: []base.SamePart{{Fields: []string{"annual_revenue"}, How: "phone"}}})), 400, "can't be compared")
