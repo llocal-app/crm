@@ -237,7 +237,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		}
 	}
 	for _, m := range r.Summary.Made {
-		if o := c.ByName[m.Object]; o != nil && o.RemovedAt == "" && (m.Field == "" || o.byName[m.Field] != nil && o.byName[m.Field].RemovedAt == "") {
+		if o := c.ByName[m.Object]; m.Value == "" && o != nil && o.RemovedAt == "" && (m.Field == "" || o.byName[m.Field] != nil && o.byName[m.Field].RemovedAt == "") {
 			undid.Made = append(undid.Made, m)
 		}
 	}
@@ -380,6 +380,8 @@ func (e *Engine) unmake(ctx context.Context, r *ImportRun) error {
 		var err error
 		stage, staged := strings.CutPrefix(m.Field, stageMade)
 		switch f := o.byName[m.Field]; {
+		case m.Value != "":
+			err = e.unchoose(ctx, o, f, m)
 		case staged:
 			err = e.unstage(ctx, o, c.stageNamed(o.Name, stage))
 		case m.Field == "" && e.Exists(ctx, e.db, `SELECT 1 FROM record WHERE object_id = ?`, o.ID) == sql.ErrNoRows:
@@ -438,6 +440,56 @@ func (e *Engine) unstage(ctx context.Context, o *Object, st *Stage) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM stage WHERE id = ?`, st.ID)
 		return st.Pipeline.Name, map[string]any{"was": st.Name}, err
 	})
+}
+
+// unchoose takes a choice away that a move brought, where nothing here says it, or gives one its own name back.
+func (e *Engine) unchoose(ctx context.Context, o *Object, f *Field, m Made) error {
+	if f == nil {
+		return nil
+	}
+	at := slices.IndexFunc(f.Values, func(x Value) bool { return x.Value == m.Value })
+	if at < 0 || f.Values[at].Label != m.Label {
+		return nil
+	}
+	now, query, args := slices.Clone(f.Values), `DELETE FROM _picklist_value WHERE field_id = ? AND value = ?`, []any{f.ID, m.Value}
+	if m.Was != nil {
+		now[at] = *m.Was
+		query, args = `UPDATE _picklist_value SET label = ?, color = ?, meaning = nullif(?, '') WHERE field_id = ? AND value = ?`, append([]any{m.Was.Label, m.Was.Color, m.Was.Meaning}, args...)
+	} else if said, err := e.choiceSaid(ctx, f, f.Values[at]); err != nil || said {
+		return err
+	} else {
+		now = slices.Delete(now, at, at+1)
+	}
+	return e.ChangeAs(ctx, importer(), "field", "changed", func(tx *sql.Tx, _ *Catalog) (string, any, error) {
+		_, err := tx.ExecContext(ctx, query, args...)
+		return o.Name + "." + f.Name, map[string]any{"was": f.Values, "now": now}, err
+	})
+}
+
+// choiceSaid is whether a record holds a choice, or Setup says it somewhere.
+func (e *Engine) choiceSaid(ctx context.Context, f *Field, one Value) (bool, error) {
+	err := e.Exists(ctx, e.db, fmt.Sprintf(`SELECT 1 FROM %s WHERE instr(';' || %s || ';', ';' || ? || ';')`, Ident(f.Object.Table), Ident(f.Column)), one.Value)
+	if err != sql.ErrNoRows || one.Default {
+		return true, Ignore(err, sql.ErrNoRows)
+	}
+	for _, part := range e.setupTables {
+		// What was done here once is no use of it.
+		if part.Table == "setup_audit" {
+			continue
+		}
+		rows, err := Table(ctx, e.db, `SELECT * FROM `+Ident(part.Table))
+		if err != nil {
+			return false, err
+		}
+		for _, row := range rows {
+			for _, said := range row {
+				if text, is := said.(string); is && strings.Contains(text, one.Value) {
+					return true, nil
+				}
+			}
+		}
+	}
+	return false, nil
 }
 
 func (w *Work) put(o *Object, record int64, values map[string]any) error {
