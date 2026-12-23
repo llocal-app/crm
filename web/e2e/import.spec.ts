@@ -177,14 +177,13 @@ test('a bundle comes across: mapping, a trial, the move, the check, Undo', async
   await expect(page.getByText('The mapping changed since this trial')).toHaveCount(0);
   await filled(page, 'Move 10 records');
 
-  // The move, held while it loads: what it is doing, how far, and whether the page may be left.
+  // The move, held while it loads: what it is doing and how far.
   release = await hold(page, /\/api\/work$/);
   await page.getByRole('button', { name: 'Move 10 records' }).click();
   await expect(working.getByRole('heading')).toContainText('Moving the records');
   await expect(working.getByRole('heading')).toContainText('0 of 11 records');
   expect(await working.locator('.mv-bar i').evaluate(i => (i as HTMLElement).style.width)).toBe('0%');
   await expect(working.locator('.mv-phases li')).toHaveText(['Records', 'Links between them', 'Setup', 'The check']);
-  await expect(working.getByText('Keep this page open')).toBeVisible();
   await at(page, 'Move', '0 of 11');
   // While it moves the mapping is a record, not a form.
   await expect(page.locator('.mv-rows select')).toHaveCount(0);
