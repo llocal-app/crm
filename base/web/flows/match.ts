@@ -2,11 +2,12 @@ import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { Api, Filter } from '../api';
 import { t } from '../i18n';
-import { Glyph } from '../marks/marks';
+import { Glyph, Late } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { own, ownCondition } from './kinds';
 import { FlowPicks } from './picks';
 import { FlowWhere } from './source';
+import type { Said } from './step';
 import { joins, spliced } from './tree';
 import { people } from './whom';
 import { Words, comparing, matches } from './words';
@@ -15,7 +16,7 @@ const fresh: Record<string, Filter> = { related: { field: '', op: 'some', value:
 
 @Component({
   selector: 'app-flow-match',
-  imports: [FlowWhere, Glyph, NgComponentOutlet, Pop, Words],
+  imports: [FlowWhere, Glyph, Late, NgComponentOutlet, Pop, Words],
   host: { class: 'fs-match' },
   template: `
     @for (f of all(); track $index; let i = $index) {
@@ -49,20 +50,30 @@ const fresh: Record<string, Filter> = { related: { field: '', op: 'some', value:
             @default {<ng-container *ngComponentOutlet="ownCondition(sort)!.part; inputs: { filter: f, put: putting(i) }" />}
           }
         } @else {
-          <div class="fs-mh"><app-words [words]="said(f)" /><span class="grow"></span><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.match.drop', 'Drop this condition')" (click)="changed.emit(spliced(all(), i, 1))"><app-i m="close" [s]="14" [b]="true" /></button></div>
+          <div class="fs-mh"><app-words [words]="inWords(f)" /><span class="grow"></span><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.match.drop', 'Drop this condition')" (click)="changed.emit(spliced(all(), i, 1))"><app-i m="close" [s]="14" [b]="true" /></button></div>
         }
+        @for (e of wrongAt(i); track e) {<app-late>{{ e }}</app-late>}
       </div>
     }
-    <button type="button" class="btn quiet sm fs-more" #b aria-haspopup="menu" (click)="menu.toggle(b)"><app-i m="add" [s]="14" [b]="true" />{{ t('flow.match.more', 'Another kind of condition') }}</button>
+    <ng-content select="[last]" />
+    <div class="fs-kinds"><ng-content />
+      @for (k of beside(); track k) {<button type="button" class="btn quiet sm" (click)="add(k)"><app-i m="search" [s]="14" />{{ sayOf(k) }}</button>}
+      <button type="button" class="btn quiet sm" #b aria-haspopup="menu" (click)="menu.toggle(b)"><app-i m="add" [s]="14" [b]="true" />{{ t('flow.match.more', 'Another kind of condition') }}</button></div>
     <app-pop #menu role="menu" [label]="t('flow.match.more', 'Another kind of condition')">
       @for (k of sorts(); track k) {<button type="button" role="menuitem" (click)="add(k)">{{ sayOf(k) }}</button>}
+      @if (formula()) {<button type="button" role="menuitem" (click)="written.emit()">{{ t('flow.match.formula', 'A formula') }}</button>}
     </app-pop>
   `,
 })
 export class FlowMatch {
   readonly object = input<string>();
   readonly all = input<Filter[]>([]);
+  readonly said = input<Said>({});
+  /** Whether a formula is offered, after the rest. */
+  readonly formula = input(false);
   readonly changed = output<Filter[]>();
+  readonly added = output();
+  readonly written = output();
   private readonly api = inject(Api);
   private readonly picking = inject(FlowPicks);
   protected readonly t = t;
@@ -73,7 +84,9 @@ export class FlowMatch {
   protected readonly quantities: [string, string][] = [['some', t('flow.match.q_some', 'Some of')], ['all', t('flow.match.q_all', 'All of')], ['none', t('flow.match.q_none', 'None of')]];
   protected readonly ways: [string, string][] = [['in_team', t('flow.match.in_team', 'is in the team')], ['has_role', t('flow.match.has_role', 'holds the role')], ['is', t('flow.match.is', 'is the record’s')], ['is_not', t('flow.match.is_not', 'is not the record’s')]];
   protected readonly related = computed(() => joins(this.api, this.object() ?? ''));
-  protected readonly sorts = computed(() => [...(this.object() ? ['related', 'person', 'files', 'values'] : ['person', 'values']), ...Object.entries(own().conditions ?? {}).filter(([, c]) => c.many !== 'only' && (!c.on || c.on.includes(this.object() ?? ''))).map(([name]) => name)].filter(k => !own().without?.includes('if ' + k)));
+  private readonly own = computed(() => Object.entries(own().conditions ?? {}).filter(([, c]) => c.many !== 'only' && (!c.on || c.on.includes(this.object() ?? ''))));
+  protected readonly beside = computed(() => this.own().filter(([name, c]) => c.beside && !this.all().some(f => f.field === name)).map(([name]) => name));
+  protected readonly sorts = computed(() => [...this.own().filter(([, c]) => !c.beside).map(([name]) => name), ...(this.object() ? ['related', 'person', 'files', 'values'] : ['person', 'values'])].filter(k => !own().without?.includes('if ' + k)));
   protected readonly ownCondition = ownCondition;
   protected sayOf(k: string) { return ownCondition(k)?.add() ?? { related: t('flow.match.related', 'Related records'), person: t('flow.match.person_label', 'Whoever set it off'), files: t('flow.match.files_label', 'Files'), values: t('flow.match.values', 'Two values') }[k]; }
   protected sortOf(f: Filter) { return ownCondition(f.field) ? f.field : f.field === '@person' ? 'person' : f.field === '@files' ? 'files' : ['some', 'all', 'none'].includes(f.op) ? 'related' : f.field.includes('{{') || !f.field ? 'values' : undefined; }
@@ -84,8 +97,12 @@ export class FlowMatch {
     if (f.op === 'has_role') return (a?.roles ?? []).map(r => [r.name, r.title]);
     return [['owner_id', this.api.field(this.object() ?? '', 'owner_id')?.label ?? ''], ...people(this.api, this.object())];
   }
-  protected said(f: Filter) { return matches(this.api, this.object(), [f], this.picking.names()); }
+  protected wrongAt(i: number) { return Object.entries(this.said()).filter(([k]) => k === `${i}` || k.startsWith(`${i}.`)).map(([, e]) => e.text); }
+  protected inWords(f: Filter) { return matches(this.api, this.object(), [f], this.picking.names()); }
   protected put(i: number, patch: Partial<Filter>) { this.changed.emit(this.all().map((f, n) => (n === i ? { ...f, ...patch } : f))); }
   protected putting(i: number) { return (patch: Partial<Filter>) => this.put(i, patch); }
-  protected add(k: string) { this.changed.emit([...this.all(), fresh[k] ?? { field: k, op: '=', ...ownCondition(k)!.fresh }]); }
+  protected add(k: string) {
+    this.added.emit();
+    this.changed.emit([...this.all(), fresh[k] ?? { field: k, op: '=', ...ownCondition(k)!.fresh }]);
+  }
 }

@@ -6,7 +6,7 @@ import { FlowPlace } from './place';
 import { Channels, Choice, own, ownCondition, ownStep, ownTrigger } from './kinds';
 import { Names, slackName } from './words';
 
-export interface Picks extends Partial<Channels> { access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]>; places?: Choice[]; held?: Choice[] }
+export interface Picks extends Partial<Channels> { mails?: { people: boolean; outside: boolean }; access?: AccessSettings; webhooks: Webhook[]; own: Record<string, Choice[]>; places?: Choice[]; held?: Choice[] }
 
 @Service()
 export class FlowPicks {
@@ -28,9 +28,12 @@ export class FlowPicks {
     };
   });
 
+  /** What is set up in another tab is here once this one is looked at again. */
+  loadOnReturn() { addEventListener('focus', () => this.load(), { once: true }); }
   load() {
     const got = (more: Partial<Picks>) => this.picks.update(p => ({ ...p, ...more })), none = () => {};
     this.place.access().then(access => got({ access }), none);
+    this.setup.mails('flow').then(mails => got({ mails }), none);
     if (!this.place.here() || this.api.admin()) this.setup.webhooks().then(webhooks => got({ webhooks }), none);
     runInInjectionContext(this.injector, () => {
       for (const [name, its] of [...Object.entries(own().steps), ...Object.entries(own().triggers), ...Object.entries(own().conditions ?? {})]) its.load?.().then(all => got({ own: { ...this.picks().own, [name]: all } }), none);

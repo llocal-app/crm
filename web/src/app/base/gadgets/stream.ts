@@ -1,7 +1,7 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Field } from '../api';
-import { called, moment } from '../format';
+import { called, doer, moment } from '../format';
 import { parts, slot, t } from '../i18n';
 import { ValueOf } from '../list/value';
 import { Face } from '../marks/marks';
@@ -17,8 +17,8 @@ export interface Happening { at: string; by?: number; 'by.name'?: string; throug
     <ol class="gd-stream">
       @for (h of data(); track $index) {
         <li>
-          <app-face [name]="h['by.name'] || h.through" size="sm" />
-          <p><span class="gd-l">@for (p of line(h); track $index) {@if (p.slot === 'who') {<b>{{ h['by.name'] || h.through || t('stream.someone', 'Someone') }}</b>} @else if (p.slot === 'record') {<a [routerLink]="['/o', h.object, h.record]">{{ called(h.name) }}</a>} @else {{{ p.text }}}}</span>
+          <app-face [name]="h['by.name'] || doer(h.through)" size="sm" />
+          <p><span class="gd-l">@for (p of line(h); track $index) {@if (p.slot === 'who') {<b>{{ h['by.name'] || doer(h.through) || t('stream.someone', 'Someone') }}</b>} @else if (p.slot === 'record') {<a [routerLink]="['/o', h.object, h.record]">{{ called(h.name) }}</a>} @else {{{ p.text }}}}</span>
             @if (h.said) {<q>{{ h.said }}</q>}
             @for (c of shown(h); track c.field.name) {<span class="gd-turn"><span class="meta">{{ c.field.label }}</span>@if (c.told) {<app-value [object]="h.object" [field]="c.field" [rec]="c.now" [bare]="false" [plain]="true" />}</span>}
           </p>
@@ -32,6 +32,7 @@ export class StreamBody {
   readonly data = input.required<Happening[]>();
   protected readonly t = t;
   protected readonly called = called;
+  protected readonly doer = doer;
   protected readonly moment = moment;
   private readonly api = inject(Api);
   protected line(h: Happening) {

@@ -35,6 +35,7 @@ type Run struct {
 	StartedAt string         `json:"started_at"`
 	EndedAt   *string        `json:"ended_at"`
 	Steps     []Done         `json:"steps"`
+	Inner     []int          `json:"inner_steps,omitempty"` // those it did for each of several records
 	Trigger   string         `json:"trigger"`
 	Cause     map[string]any `json:"cause"`
 	Changed   []string       `json:"changed"`
@@ -43,7 +44,7 @@ type Run struct {
 
 const RunsSQL = `SELECT r.id, v.flow_id, f.name, v.number, r.record_id, o.name, r.state, r.outcome, r.worked_ms, r.step, v.steps, r.wake_at,
 	(SELECT id FROM approval WHERE flow_run_id = r.id AND state = 'pending'), r.depth, r.error, r.started_at, r.ended_at, r.steps_done,
-	v.trigger_kind, r.cause, (SELECT json_group_array(key) FROM json_each(r.changed)), coalesce(u.name, r.cause->>'by_name')
+	(SELECT json_group_array(step) FROM (SELECT DISTINCT step FROM flow_line WHERE flow_run_id = r.id)), v.trigger_kind, r.cause, (SELECT json_group_array(key) FROM json_each(r.changed)), coalesce(u.name, r.cause->>'by_name')
 	FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id LEFT JOIN record rec ON rec.id = r.record_id LEFT JOIN _object o ON o.id = rec.object_id
 	LEFT JOIN _user u ON u.id = r.started_by`
 
@@ -57,7 +58,7 @@ func (e *Engine) Runs(ctx context.Context, v *Viewer, flow, before int64, limit 
 	if before <= 0 {
 		before = 1 << 62
 	}
-	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? ORDER BY r.id DESC LIMIT %d`, limit), flow, before)
+	return e.RunsOf(ctx, v, RunsSQL+fmt.Sprintf(` WHERE v.flow_id = ? AND r.id < ? AND r.outcome <> '%s' ORDER BY r.id DESC LIMIT %d`, unmet, limit), flow, before)
 }
 
 func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
@@ -76,15 +77,15 @@ func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...an
 	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var r Run
 		var object sql.NullString
-		var steps, done, cause, changed string
+		var steps, done, inner, cause, changed string
 		if err := rows.Scan(&r.ID, &r.Flow, &r.FlowName, &r.Version, &r.Record, &object, &r.State, &r.Outcome, &r.Worked, &r.Next, &steps, &r.WakeAt, &r.Approval, &r.Depth, &r.Error,
-			&r.StartedAt, &r.EndedAt, &done, &r.Trigger, &cause, &changed, &r.By); err != nil {
+			&r.StartedAt, &r.EndedAt, &done, &inner, &r.Trigger, &cause, &changed, &r.By); err != nil {
 			return err
 		}
 		r.Object = object.String
 		out = append(out, r)
 		last := &out[len(out)-1]
-		return errors.Join(counted(steps, &last.Count), json.Unmarshal([]byte(done), &last.Steps), json.Unmarshal([]byte(cause), &last.Cause), json.Unmarshal([]byte(changed), &last.Changed))
+		return errors.Join(counted(steps, &last.Count), json.Unmarshal([]byte(done), &last.Steps), json.Unmarshal([]byte(inner), &last.Inner), json.Unmarshal([]byte(cause), &last.Cause), json.Unmarshal([]byte(changed), &last.Changed))
 	})
 	if err != nil {
 		return nil, err

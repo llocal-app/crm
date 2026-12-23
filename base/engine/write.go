@@ -58,6 +58,7 @@ type Work struct {
 	merging bool
 	Filling int64
 	Heard   []int64
+	unmets  int
 }
 
 type stale struct {
@@ -96,6 +97,7 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
+	e.hurry()
 	return nil
 }
 

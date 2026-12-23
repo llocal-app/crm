@@ -77,6 +77,9 @@ func (a *App) connectionRoutes(on shared) {
 	on.Delete("/api/setup/mail/outside/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.StopLetters(r.Context(), v, ID(r))
 	}))
+	on.Get("/api/mails/{purpose}", a.As(func(_ *engine.Viewer, r *http.Request) (any, error) {
+		return a.E.Mails(r.Context(), r.PathValue("purpose"))
+	}))
 	on.Post("/api/asks", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Ask  string

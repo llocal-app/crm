@@ -14,6 +14,8 @@ export interface Facts {
   label?: Said;
   exact?: boolean;
   bare?: boolean;
+  /** Called by its key as well as its title. */
+  keyed?: boolean;
   person?: boolean;
   path?: { field: string; at: string; won: Said; lost: { value: string; reason: string; word: Said; act: Said; form: Said; ask: (name: string) => string } };
   total?: { field: string; glyph: Meaning; why: Said };
@@ -39,6 +41,8 @@ export interface Manifest {
   mine: Page[];
   /** What the bell calls the notices it keeps apart from those for the person themselves, where the app has such. */
   apart?: Said;
+  /** Where someone chooses what they are told of. */
+  hears?: { link: string[]; query?: Params };
   setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;

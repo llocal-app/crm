@@ -34,14 +34,20 @@ export class FlowDraft {
   readonly startChoices = computed(() => this.picks().own[this.spec()!.trigger] ?? []);
   readonly tree = computed(() => rowsOf(this.api, this.spec()?.steps ?? [], this.spec()?.object));
   readonly words = computed(() => this.tree().all.map(r => does(this.api, this.scope(r), r.step, this.names(), false, r)));
-  readonly unfinished = computed(() => this.tree().all.flatMap(r => { const text = this.lack(r); return text ? [{ at: r.i, text }] : []; }));
+  readonly unfinished = computed<{ at: Open; text: string }[]>(() => {
+    const s = this.spec(), lacks = (at: Open, w: Pick<Way, 'if' | 'match'>) => asks(this.api, s?.object, w, this.names()).filter(x => x.k === 'need').slice(0, 1).map(x => ({ at, text: at === 'if' ? t('flow.page.if_needs', 'Its If still needs {what}', { what: x.v }) : t('flow.page.stop_needs', 'Its Stop when still needs {what}', { what: x.v }) }));
+    return s ? [...lacks('if', { if: s.criteria, match: s.match }), ...lacks('stop', { if: s.stop_when, match: s.stop_match }), ...this.tree().all.flatMap(r => { const text = this.lack(r); return text ? [{ at: r.i, text }] : []; })] : [];
+  });
 
   scope(r: Row): FlowSpec { return { ...this.spec()!, object: r.object }; }
   wayWords(r: Row, w: Way): Word[] {
     const words = asks(this.api, r.object, w, this.names());
     return words.length ? words : [need(t('flow.say_condition', 'Write the condition'))];
   }
-  lacking(r: Row): Word | undefined { return (r.step.do === 'if' ? r.ways!.filter(b => !isElse(b.way)).flatMap(b => this.wayWords(r, b.way)) : this.words()[r.i])?.find(w => w.k === 'need'); }
+  lacking(r: Row): Word | undefined {
+    if (r.step.off) return undefined;
+    return [...(r.step.do === 'if' ? r.ways!.filter(b => !isElse(b.way)).flatMap(b => this.wayWords(r, b.way)) : this.words()[r.i] ?? []), ...asks(this.api, r.object, r.step, this.names())].find(w => w.k === 'need');
+  }
   lack(r: Row): string {
     const x = this.lacking(r), n = r.i + 1;
     return !x ? '' : x.noun ? t('flow.page.step_needs', 'Step {n} still needs {what}', { n, what: x.v }) : t('flow.page.step_say', 'Step {n}: {what, lower}', { n, what: x.v });
@@ -82,19 +88,29 @@ export class FlowDraft {
     this.open.set(null);
   }
 
+  /** Saves the flow with the step at a place passed over, until an Admin has answered. The page sets it. */
+  hold!: (place: string) => Promise<number>;
   // again is what was refused, for once an Admin has allowed it.
   refused(e: unknown, again: () => void): string {
     const out: Said = {}, of = refusal(e), lines = of.lines;
     for (const l of lines) {
       const [, place, pos] = /^(.*?)(?::(\d+))?$/.exec(l.field)!;
-      out[place] ??= { text: l.text, pos: pos ? +pos : undefined, asks: of.ask ? { of, flow: this.spec()!.id ?? 0, again } : undefined };
+      out[place] ??= { text: l.text, pos: pos ? +pos : undefined, asks: of.ask ? { of, flow: this.spec()!.id ?? 0, again, hold: place.startsWith('steps.') ? () => this.hold(place) : undefined } : undefined };
     }
     this.said.set(out);
-    const first = Object.keys(out)[0] ?? '', step = /^steps\.(\d+)(?:\.ways\.(\d+))?/.exec(first);
-    const when = first.startsWith('trigger') || ['object', 'runs', 'run_by', 'run_by_teams'].includes(first), terms = ['as_person', 'about', 'within', 'holds'].includes(first) || first.startsWith('roles');
+    setTimeout(() => document.querySelector('.fs .late, .fw-name.invalid')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    const first = Object.keys(out)[0] ?? '';
+    return this.show(first) || first === 'name' || first === 'steps' ? '' : lines.map(l => l.text).join(' ');
+  }
+  /** Opens the part of it a place is in. */
+  show(place: string): boolean {
+    const step = /^steps\.(\d+)(?:\.ways\.(\d+))?/.exec(place);
+    const when = place.startsWith('trigger') || ['object', 'runs', 'run_by', 'run_by_teams'].includes(place), terms = ['as_person', 'about', 'within', 'holds'].includes(place) || place.startsWith('roles');
+    const at: Open = step ? +step[1] : place === 'criteria' || place.startsWith('match') ? 'if' : place.startsWith('stop_') ? 'stop' : when ? 'when' : terms ? 'terms' : null;
+    if (at === null) return false;
     this.way.set(+(step?.[2] ?? 0));
-    this.open.set(step ? +step[1] : first === 'criteria' || first.startsWith('match') ? 'if' : first === 'stop_when' ? 'stop' : when ? 'when' : terms ? 'terms' : this.open());
-    return !first || (!step && !when && !terms && !/^(criteria|match|stop_when|name|steps)/.test(first)) ? lines.map(l => l.text).join(' ') : '';
+    this.open.set(at);
+    return true;
   }
 
   check(place: string, text: string, rule: boolean, object = this.spec()!.object!) {
@@ -117,8 +133,8 @@ export function clean(s: FlowSpec): FlowSpec {
   });
   return {
     id: s.id, name: s.name.trim(), object: s.object || undefined, trigger: s.trigger, trigger_detail: Object.fromEntries(Object.entries(s.trigger_detail ?? {}).filter(([, v]) => kept(v))), criteria: s.criteria ?? '', steps: (s.steps ?? []).map(tidy),
-    runs: s.runs && s.runs !== 'each' ? s.runs : undefined, stop_when: s.stop_when?.trim() ? s.stop_when : undefined, run_by: s.run_by?.length ? s.run_by : undefined,
+    runs: s.runs && s.runs !== 'each' ? s.runs : undefined, stop_when: s.stop_when?.trim() ? s.stop_when : undefined, stop_match: s.stop_match?.length ? s.stop_match : undefined, run_by: s.run_by?.length ? s.run_by : undefined,
     match: s.match?.length ? s.match : undefined, as_person: s.as_person || undefined, roles: s.roles?.length ? s.roles : undefined, alone: s.alone || undefined, run_by_teams: s.run_by_teams?.length ? s.run_by_teams : undefined,
-    within: s.within?.length ? s.within : undefined, holds: s.holds?.length ? s.holds : undefined, about: s.about?.trim() || undefined,
+    within: s.within?.length ? s.within : undefined, holds: s.holds?.length ? s.holds : undefined, about: s.about?.trim() || undefined, ready: s.ready,
   };
 }

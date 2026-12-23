@@ -67,6 +67,7 @@ type Object struct {
 	Custom        bool       `json:"is_custom,omitempty"`
 	RemovedAt     string     `json:"removed_at,omitempty"`
 	NameField     string     `json:"name_field,omitempty"`
+	TitleField    string     `json:"title_field,omitempty"` // what tells one from another where its name is a number or a key
 	Parent        string     `json:"parent_field,omitempty"`
 	Fields        []*Field   `json:"fields"`
 	Sections      []*Section `json:"sections,omitempty"`
@@ -291,9 +292,20 @@ func (e *Engine) Load(ctx context.Context) error {
 	// One at a time: a load that began before a change must not put its older reading over the change's own.
 	e.loads.Lock()
 	defer e.loads.Unlock()
-	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
-	db := e.db
+	c, err := e.read(ctx, e.db)
+	if err == nil {
+		e.catalog.Store(c)
+	}
+	return err
+}
 
+// read is the catalog as it stands there, in a change not yet made too.
+func (e *Engine) read(ctx context.Context, q Queryer) (*Catalog, error) {
+	c := &Catalog{ByName: map[string]*Object{}, ByID: map[int64]*Object{}, FieldByID: map[int64]*Field{}, StageByID: map[int64]*Stage{}, words: &e.words, landings: e.landings, sheet: e.sheet, setupTables: e.setupTables}
+	return c, e.fill(ctx, q, c)
+}
+
+func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
@@ -564,6 +576,9 @@ func (e *Engine) Load(ctx context.Context) error {
 	}
 	for _, o := range c.Objects {
 		o.over, o.title = o.byName[e.traits[o.Name].Over], o.byName[e.traits[o.Name].Title]
+		if o.title != nil {
+			o.TitleField = o.title.Name
+		}
 		slices.SortStableFunc(o.Related, func(a, b Related) int {
 			return cmp.Compare(cmp.Or(place[c.ByName[a.Object]], 1000), cmp.Or(place[c.ByName[b.Object]], 1000))
 		})
@@ -623,7 +638,6 @@ func (e *Engine) Load(ctx context.Context) error {
 			return err
 		}
 	}
-	e.catalog.Store(c)
 	return nil
 }
 
