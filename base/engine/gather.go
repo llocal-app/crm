@@ -14,10 +14,12 @@ import (
 
 // Gathering has what someone is told of one record within a while leave as one letter. It is written as it leaves, for
 // what they may still see and still want. A kind AtOnce takes along whatever waited. Write gives nil for nothing left to say.
+// Shown is one of a made-up record, for whoever asks for a test.
 type Gathering struct {
 	Wait   time.Duration
 	AtOnce []string
 	Write  func(ctx context.Context, v *Viewer, notices []Notice, answers bool) (*Letter, error)
+	Shown  func(ctx context.Context, v *Viewer) (*Letter, error)
 }
 
 func (e *Engine) Gathers(g Gathering) { e.notices.gathering = &g }
@@ -140,6 +142,9 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 	if err := e.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM outbox WHERE state = 'waiting'), (SELECT count(*) FROM outbox WHERE state = 'sent' AND sent_at > ?)`, e.Now().Add(-24*time.Hour).UTC().Format(Stamp)).Scan(&m.Waiting, &m.Sent); err != nil {
 		return nil, err
 	}
+	if m.By == "practice" {
+		m.Sent = 0
+	}
 	return m, Each(ctx, e.db, `SELECT id, (SELECT group_concat(value, ', ') FROM json_each(to_addresses)), subject, error, created_at FROM outbox WHERE state = 'failed' AND item_id IS NULL ORDER BY id DESC LIMIT 50`, nil, func(rows *sql.Rows) error {
 		var f FailedMail
 		err := rows.Scan(&f.ID, &f.To, &f.Subject, &f.Error, &f.At)
@@ -155,6 +160,13 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 	}
 	body := i18n.T("mail.test_body", "This is the test you asked {app} for. Letters arrive as this one did.")
 	o := &Outgoing{Purpose: "notice", Mail: Message{To: []string{v.Email}, Headers: map[string]string{}, Subject: i18n.T("mail.test", "{app} can send mail").String(), Text: body.String()}, files: "[]"}
+	if g := e.notices.gathering; g != nil && g.Shown != nil {
+		l, err := g.Shown(ctx, v)
+		if err != nil {
+			return err
+		}
+		o.Mail.Subject, o.Mail.Text, o.Mail.HTML = l.Subject, l.Body, l.HTML
+	}
 	road, box, err := e.sender(ctx, o)
 	if err != nil {
 		return err
@@ -163,6 +175,9 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 	}
 	if err = e.dress(ctx, o, box); err == nil {
 		_, err = road.Send(ctx, o.Mail)
+	}
+	if err == nil && (box == nil || box.System != "standin") {
+		_, err = e.db.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, state, send_at, sent_at, created_at) VALUES ('notice', ?, json_array(?), ?, ?, 'sent', ?5, ?5, ?5)`, v.ID, v.Email, o.Mail.Subject, o.Mail.Text, e.Stamp())
 	}
 	if err != nil && !TurnedDown(err) {
 		err = Refusing(502, i18n.T("mail.test_failed", "It could not be sent: {why}", "why", err.Error()))

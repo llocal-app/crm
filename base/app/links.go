@@ -174,6 +174,14 @@ func plain(v any) string {
 }
 
 func (a *App) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any, error) {
+	route := chi.RouteContext(r.Context()).RoutePattern()
+	if a.long[r.Method+" "+route] && v.Machine == "" {
+		short, err := shortened(out, r.URL.Query().Get("rest"))
+		if err != nil {
+			return nil, err
+		}
+		out = short
+	}
 	raw, err := json.Marshal(out)
 	if err != nil {
 		return nil, err
@@ -186,7 +194,7 @@ func (a *App) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any
 	if _, has := answer["url"]; has {
 		return out, nil
 	}
-	page, err := a.pageFor(r, v, chi.RouteContext(r.Context()).RoutePattern(), sent, answer)
+	page, err := a.pageFor(r, v, route, sent, answer)
 	if err != nil || page == "" {
 		return out, err
 	}

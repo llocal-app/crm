@@ -695,8 +695,10 @@ func (e *Engine) RemoveSameRule(ctx context.Context, v *Viewer, id int64) error 
 	return e.LoadSame(ctx)
 }
 
+// wake has the sweep look again now. One under way loses its lease, or it would end by putting itself off until the night.
 func (e *Engine) wake(w *Work) error {
-	return w.Exec(`INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about) DO UPDATE SET run_at = min(run_at, excluded.run_at), failed_at = NULL`, w.Now)
+	return w.Exec(`INSERT INTO job (kind, about, run_at) VALUES ('same_sweep', '', ?) ON CONFLICT (kind, about)
+		DO UPDATE SET run_at = min(run_at, excluded.run_at), lease_ends_at = NULL, failed_at = NULL`, w.Now)
 }
 
 type SameGroup struct {

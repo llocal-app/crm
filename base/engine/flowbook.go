@@ -435,7 +435,7 @@ func (e *Engine) wind(ctx context.Context, q Queryer, f *flow) error {
 	if !clocked(f.trigger) {
 		return nil
 	}
-	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
+	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, lease_ends_at = NULL, failed_at = NULL, tries = 0, progress = ?3`,
 		fmt.Sprint(f.id), e.Stamp(), fmt.Sprintf(`{"at": %d}`, f.times.Last(e.Now(), e.Catalog().zone).Unix()))
 	return err
 }

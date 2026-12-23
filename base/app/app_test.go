@@ -109,6 +109,14 @@ func TestAnAppOfBoats(t *testing.T) {
 		})
 		a.Alias("search", "find_boats")
 		a.Get("/api/tides", a.As(func(v *engine.Viewer, _ *http.Request) (any, error) { return map[string]string{"for": v.Name}, nil }))
+		a.Get("/api/moorings", a.As(func(*engine.Viewer, *http.Request) (any, error) {
+			free, taken := make([]string, 900), []int{1, 2}
+			for i := range free {
+				free[i] = fmt.Sprintf("buoy %03d %s", i, strings.Repeat("~", 60))
+			}
+			return map[string]any{"free": free, "taken": taken, "of": "Harbor"}, nil
+		}))
+		a.Tool("GET /api/moorings", kit.Tool{Name: "list_moorings", Title: "List the moorings", Description: "Every mooring."})
 	})
 	ask, mcp := a.ask, func(tool string, arguments map[string]any) string { return a.tool(ada, tool, arguments) }
 	flow := ask(ada, "POST", "/api/setup/flows", map[string]any{"name": "Berth new boats", "object": "boat", "trigger": "made", "steps": []map[string]any{{"do": "set", "values": map[string]any{"berth": "A1"}}}})
@@ -142,6 +150,11 @@ func TestAnAppOfBoats(t *testing.T) {
 		{"they open in the app", fmt.Sprint(ask(bo, "GET", "/api/catalog", nil)["me"]), "home_app:harbor"},
 		{"an agent describes the app", mcp("describe_harbor", map[string]any{"object": "boat"}), "berth"},
 		{"by an old name too", mcp("find_boats", map[string]any{"q": "tern"}), "Tern"},
+		{"a list too long for one answer is begun", mcp("list_moorings", nil), "buoy 000"},
+		{"with what else there is", mcp("list_moorings", nil), "\"of\\\":\\\"Harbor\\\""},
+		{"and where it goes on", mcp("list_moorings", nil), "free:42"},
+		{"which is read from there to the end", mcp("list_moorings", map[string]any{"rest": "free:880"}), "buoy 899"},
+		{"and nowhere else", mcp("list_moorings", map[string]any{"rest": "free:900"}), "as it gave it"},
 		{"and is told where to look", mcp("find_records", map[string]any{"object": "boat"}), "https://harbor.example.llocal.app/o/boat"},
 	} {
 		if !strings.Contains(c.got, c.want) {
