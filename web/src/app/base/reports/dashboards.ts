@@ -487,7 +487,7 @@ export class Dashboards {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
-  protected readonly words = app.dashboards ?? { create: () => t('dash.new', 'New dashboard'), add: () => t('dash.add_tile', 'Add a tile') };
+  protected readonly words = own('*')?.boarded ?? { create: () => t('dash.new', 'New dashboard'), add: () => t('dash.add_tile', 'Add a tile') };
   protected create() { return this.make(t('dash.new', 'New dashboard'), [], own('*')?.period); }
   protected copy() { return this.make(t('dash.copy_of', 'Copy of {name}', { name: this.board()!.name }), this.placed(), this.board()!.period); }
   protected async remove() {
