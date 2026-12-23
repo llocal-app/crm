@@ -2,6 +2,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { Component, Type, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Field, Rec } from '../api';
+import { valueDashes } from '../marks/path';
 import { Doc, plain } from '../editor/doc';
 import { Rating, Slider, scale } from '../form/scale';
 import { age, called, daysTo, list, num, stalled, until, when } from '../format';
@@ -35,7 +36,7 @@ export const deadline = /^(close|due|expiration|end)_date$|_due_at$/;
       @case ('face') { <span class="who"><app-face [name]="named()" size="sm" [team]="f.lookup === 'team'" />@if (!bare()) {{{ named() }}}</span> }
       @case ('lookup') { <a class="lkv" [routerLink]="['/o', target(), v]">{{ named() }}</a> }
       @case ('stage') { <span class="stage"><app-stage [n]="api.dashes(v)" [label]="stageName()" /><span class="meta">{{ stageName() }}</span></span> }
-      @case ('path') { <span class="stage"><app-stage [n]="api.valueDashes(object(), v)" [label]="label()" /><span class="meta">{{ label() }}</span></span> }
+      @case ('path') { <span class="stage"><app-stage [n]="valueDashes(api, object(), v)" [label]="label()" /><span class="meta">{{ label() }}</span></span> }
       @case ('status') { <app-status [tone]="api.tone(v)">{{ stageName() }}</app-status> }
       @case ('currency') {{{ api.money(v, facts()?.exact) }}}
       @case ('likely') { <app-likely [p]="v" /> }
@@ -65,6 +66,7 @@ export class ValueOf {
   readonly bare = input(false);
   readonly plain = input(false);
   protected readonly api = inject(Api);
+  protected readonly valueDashes = valueDashes;
   protected readonly when = when;
   protected readonly until = until;
   protected readonly age = age;

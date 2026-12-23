@@ -19,6 +19,7 @@ add('notice', 'booking', {
   },
 });
 add('notice', 'wrote', { glyph: 'mail', line: () => parts('bell.wrote', '{record} wrote to you', both), under: n => (n.body ? { text: n.body } : undefined) });
+add('notice', 'same_issue', { glyph: 'link', line: () => parts('bell.same_issue', 'The issue for {record} was closed as the same as another', both), under: n => (typeof n.says === 'string' ? { text: n.says } : undefined) });
 add('notice', 'mailbox', { glyph: 'mail', line: n => parts('bell.mailbox', '{address} must be connected again', { address: n.body ?? '' }), opens: { link: ['/connections'] } });
 add('notice', 'passwords_off', { glyph: 'mail', line: n => parts('bell.passwords_off', 'An Admin switched mailboxes by password off: {address} stopped', { address: n.body ?? '' }), opens: { link: ['/connections'] } });
 add('notice', 'from_another', { glyph: 'mail', line: n => parts('bell.from_another', 'Gmail puts another address in place of {address}', { address: n.body ?? '' }), opens: { link: ['/connections'] } });

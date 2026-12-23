@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Toasts } from '../../ui';
 import { again } from '../again';
 import { Api, Need, Rec, Stage, refusal } from '../api';
+import { lostValue, valueDashes } from '../marks/path';
 import { Dialog, RecordForm } from '../form/form';
 import { InputOf } from '../form/input';
 import { age, brief, called, dayTime, daysTo, lower, pct, since, span, timeOf, today, until, when } from '../format';
@@ -137,7 +138,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
                 <app-pop #stagesPop role="menu">
                   <p class="cmenu-h">{{ t('record.move_to', 'Move to') }}</p>
                   @for (st of steps(); track st.key) {
-                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<app-stage [n]="api.dashes(st.stage.id)" />} @else {<app-stage [n]="api.valueDashes(object(), st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<app-i m="done" [s]="16" class="cur" />}</button>
+                    <button type="button" role="menuitem" [class.on]="st.state === 'now' && !ended()" [attr.aria-current]="st.state === 'now' && !ended() ? 'true' : null" [disabled]="st.state === 'now' && !ended()" (click)="stagesPop.close(); go(st)">@if (st.stage) {<app-stage [n]="api.dashes(st.stage.id)" />} @else {<app-stage [n]="valueDashes(api, object(), st.value!)" />}{{ st.name }}@if (st.state === 'now' && !ended()) {<app-i m="done" [s]="16" class="cur" />}</button>
                   }
                   @if (!ended()) {<button type="button" role="menuitem" (click)="stagesPop.close(false); startClose(); closer.show(pm)"><app-stage [n]="0" />{{ endWord() }}</button>}
                 </app-pop>
@@ -291,6 +292,7 @@ export class RecordPage implements RecordView {
   readonly object = input.required<string>();
   readonly id = input.required<string>();
   protected readonly api = inject(Api);
+  protected readonly valueDashes = valueDashes;
   private readonly records = inject(RecordApi);
   private readonly shell = inject(Shell);
   private readonly router = inject(Router);
@@ -365,7 +367,7 @@ export class RecordPage implements RecordView {
   protected readonly stageField = computed(() => this.o()?.fields.find(f => f.type === 'stage'));
   protected readonly pipe = computed(() => this.api.cat()?.pipelines.find(p => p.object === this.object() && p.stages.some(st => st.id === this.rec()?.['stage_id'])) ?? this.api.pipeline(this.object()));
   protected readonly isPath = computed(() => this.api.isPath(this.pipe()));
-  protected readonly mark = computed(() => (this.isPath() ? this.api.dashes(this.rec()?.[this.stageField()!.name]) : this.api.valueDashes(this.object(), this.valueNow())));
+  protected readonly mark = computed(() => (this.isPath() ? this.api.dashes(this.rec()?.[this.stageField()!.name]) : valueDashes(this.api, this.object(), this.valueNow())));
   private readonly stageNow = computed(() => (this.stageField() && this.rec() ? this.api.stage(this.rec()![this.stageField()!.name]) : undefined));
   protected readonly status = computed(() => (this.isPath() ? undefined : this.stageNow()));
   protected readonly statusList = computed(() => (this.pipe()?.stages ?? []).filter(st => st.is_active));
@@ -408,7 +410,7 @@ export class RecordPage implements RecordView {
   protected readonly pipelines = computed(() => (this.api.cat()?.pipelines ?? []).filter(p => p.object === this.object() && p.is_active).length);
   private readonly valueNow = computed(() => String(this.rec()?.[this.facts()?.field ?? ''] ?? ''));
   protected readonly converted = computed(() => !!this.facts() && !!this.rec()?.[this.facts()!.at]);
-  private readonly lost = computed(() => !!this.facts() && this.valueNow() === this.api.lostValue(this.object()));
+  private readonly lost = computed(() => !!this.facts() && this.valueNow() === lostValue(this.api, this.object()));
   readonly ended = computed(() => (this.facts() ? this.converted() || this.lost() : ['won', 'lost'].includes(this.stageNow()?.category ?? '')));
   protected readonly won = computed(() => (this.facts() ? this.converted() : this.stageNow()?.category === 'won'));
   protected readonly stageName = computed(() => (this.facts() ? (this.converted() ? this.facts()!.won() : this.valueWord(this.valueNow())) : (this.stageNow()?.name ?? '')));
@@ -431,7 +433,7 @@ export class RecordPage implements RecordView {
     if (!this.rec()) return [];
     const ended = this.ended(), state = (i: number, at: number) => (ended || i < at ? 'done' : i === at ? 'now' : 'next');
     if (this.facts()) {
-      const open = (this.api.field(this.object(), this.facts()!.field)?.values ?? []).filter(v => v.is_active && v.meaning !== 'converted' && v.value !== this.api.lostValue(this.object()));
+      const open = (this.api.field(this.object(), this.facts()!.field)?.values ?? []).filter(v => v.is_active && v.meaning !== 'converted' && v.value !== lostValue(this.api, this.object()));
       const at = open.findIndex(v => v.value === this.valueNow()), days = this.valueDays();
       return open.map((v, i) => ({ key: v.value, name: v.label, value: v.value, state: state(i, at), days: days.has(v.value) && (i <= at || ended) ? Math.round(days.get(v.value)!) : undefined }));
     }
@@ -645,7 +647,7 @@ export class RecordPage implements RecordView {
   protected async close(as: Closed) {
     const id = this.rec()!['id'] as number;
     if (!as.stage) {
-      const needs = await this.setValue(this.api.lostValue(this.object())!, as.values);
+      const needs = await this.setValue(lostValue(this.api, this.object())!, as.values);
       if (needs.length) return this.closing.set(needs);
     } else if (!(await this.move(as.stage, as.values))) {
       this.closing.set(this.refused());

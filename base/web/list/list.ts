@@ -698,7 +698,7 @@ export class List {
     const ids = [...this.selected()], before = this.rows();
     this.rows.update(rows => rows.map(r => (this.selected().has(r['id']) ? { ...r, ...values, ...Object.fromEntries(Object.entries(this.held()).filter(([k]) => k.includes('.'))) } : r)));
     try {
-      await this.api.bulk(this.object(), ids, { values });
+      await this.lists.bulk(this.object(), ids, { values });
       this.selected.set(this.none);
       await this.load(true);
       const o = this.o()!, gone = ids.filter(id => !this.rows().some(r => r['id'] === id)), to = this.held()['owner_id.name'];
@@ -722,7 +722,7 @@ export class List {
     this.rows.update(rows => rows.filter(r => !this.selected().has(r['id'])));
     this.selected.set(this.none);
     try {
-      await this.api.bulk(this.object(), ids, { delete: true });
+      await this.lists.bulk(this.object(), ids, { delete: true });
       this.toasts.show(t('list.deleted', '{n, plural, one {Deleted # {one, lower}} other {Deleted # {many, lower}}}', { n: ids.length, one: o.label, many: o.plural_label }), { undo: async () => { await Promise.all(ids.map(id => this.api.restore(id))); this.load(true); } });
       this.load(true);
     } catch (e) {

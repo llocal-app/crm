@@ -319,6 +319,9 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	} else if err != sql.ErrNoRows {
 		return nil, err
 	}
+	if err := e.movedNow(ctx, tx, name+":"+account, `started_by IS NOT ?2 OR state IN ('loading', 'checking') AND is_dry_run = 0`, v.ID); err != nil {
+		return nil, err
+	}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, started_at, started_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
 		name, name+":"+account, conn, label, e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
 		return nil, err
@@ -329,7 +332,19 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
+}
+
+// movedNow refuses a move of a source while another of it is on, since each would make what neither has found here yet.
+func (e *Engine) movedNow(ctx context.Context, q Queryer, source, where string, arg int64) error {
+	var kind, account, who string
+	err := q.QueryRowContext(ctx, `SELECT kind, file_name, coalesce((SELECT name FROM _user WHERE id = started_by), '') FROM import_run
+		WHERE source = ?1 AND source <> '' AND state IN ('receiving', 'mapping', 'ready', 'loading', 'checking') AND (`+where+`) ORDER BY id DESC LIMIT 1`, source, arg).Scan(&kind, &account, &who)
+	if err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
+	return Refusing(409, i18n.T("pull.by_another", "{who} is moving {place} from {system} already. Go on with that move under Import, or cancel it there.", "who", who, "place", account, "system", e.VendorName(kind)))
 }
 
 // carryOn has a pull that failed go on from the page it was at.
@@ -340,6 +355,7 @@ func (e *Engine) carryOn(ctx context.Context, id int64) (*ImportRun, error) {
 	if err := e.Queue(ctx, e.db, "import_pull", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 
@@ -388,6 +404,7 @@ func (e *Engine) PullAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun
 	if err := e.Queue(ctx, e.db, "import_pull", fmt.Sprint(next), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(next)
 	return e.RunOf(ctx, next)
 }
 
@@ -687,6 +704,9 @@ func (p *Pulling) Told(survey any) error { return json.Unmarshal(p.r.Summary.Sur
 func (p *Pulling) Chosen(name string) string { return p.r.Summary.Chosen[name] }
 
 // GoOn has a pull that waits carry on, with what the person chose.
+// overtaken refuses what a page sends that was opened before somebody else answered.
+var overtaken = i18n.T("import.answered", "Somebody has answered since this page was opened. It shows how that stands now.")
+
 func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[string]string) (*ImportRun, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -696,7 +716,7 @@ func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[strin
 		return nil, err
 	}
 	if !r.Held {
-		return nil, Refusing(409, i18n.T("pull.not_held", "This pull isn’t waiting for anyone."))
+		return nil, Refusing(409, overtaken)
 	}
 	raw, _ := json.Marshal(chosen)
 	tx, err := e.db.BeginTx(ctx, nil)
@@ -704,8 +724,10 @@ func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[strin
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `UPDATE import_run SET summary = json_set(summary, '$.held', json('false'), '$.chosen', json(?)) WHERE id = ?`, string(raw), id); err != nil {
+	if took, err := tx.ExecContext(ctx, `UPDATE import_run SET summary = json_set(summary, '$.held', json('false'), '$.chosen', json(?)) WHERE id = ? AND summary ->> '$.held'`, string(raw), id); err != nil {
 		return nil, err
+	} else if n, _ := took.RowsAffected(); n == 0 {
+		return nil, Refusing(409, overtaken)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE import_pull SET is_done = 1 WHERE import_run_id = ? AND object = ?`, id, hold); err != nil {
 		return nil, err
@@ -716,6 +738,7 @@ func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[strin
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 

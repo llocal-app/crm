@@ -27,6 +27,8 @@ type Undid struct {
 	Touched  int64    `json:"touched,omitempty"`
 	Made     []Made   `json:"made,omitempty"`
 	Setup    int64    `json:"setup,omitempty"`
+	// Stays is what Kept is of, where what stays stays whole.
+	Stays []Stays `json:"stays,omitempty"`
 }
 
 // undoneWith are a run and those of its source that were undone before it: what they left, since this one rested on it, goes now.
@@ -61,6 +63,7 @@ func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	if err := e.Queue(ctx, e.db, "import_undo", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 
@@ -88,9 +91,17 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if done, err := e.putBack(ctx, j, id, until); err != nil || !done {
 		return err
 	}
+	var rest *resting
+	if e.undoneWhole && r.Kind != "sample" {
+		if rest, err = e.rests(ctx, id); err != nil {
+			return err
+		}
+	}
+	kept := rest.kept()
 	for time.Now().Before(until) {
 		var conversations []int64
-		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id = ? LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
+		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id IN (`+undoneWith+`)
+			AND NOT EXISTS (SELECT 1 FROM conversation_link l WHERE l.conversation_id = i.conversation_id AND l.record_id IN (SELECT value FROM json_each(?2))) LIMIT 200`, []any{id, kept}, func(rows *sql.Rows) error {
 			var c int64
 			err := rows.Scan(&c)
 			conversations = append(conversations, c)
@@ -102,7 +113,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 			}
 			break
 		}
-		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id = ?)`, Ints(conversations)), id)
+		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id IN (%s))`, Ints(conversations), undoneWith), id)
 		if err != nil {
 			return err
 		}
@@ -115,19 +126,13 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if time.Now().After(until) {
 		return nil
 	}
-	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id = ? AND file_id IS NOT NULL)`, id)
+	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id IN (`+undoneWith+`) AND file_id IS NOT NULL) AND record_id NOT IN (SELECT value FROM json_each(?2))`, id, kept)
 	if err != nil {
 		return err
 	}
 	n, _ := res.RowsAffected()
 	j.Progress["files"] += n
 	c := e.Catalog()
-	var rest *resting
-	if e.undoneWhole && r.Kind != "sample" {
-		if rest, err = e.rests(ctx, id); err != nil {
-			return err
-		}
-	}
 	for time.Now().Before(until) {
 		var ids []int64
 		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id IN (`+undoneWith+`) AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
@@ -206,8 +211,11 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		return nil
 	}
 	undid := &Undid{Removed: j.Progress["removed"], Items: j.Progress["items"], Files: j.Progress["files"], Kept: j.Progress["kept"], Restored: j.Progress["restored"], Touched: j.Progress["touched"], At: e.Stamp()}
+	if rest != nil {
+		undid.Stays = rest.left()
+	}
 	err = Each(ctx, e.db, `SELECT r.id, r.object_id, coalesce(r.name, ''), r.updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY r.id LIMIT 20`,
+		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY 4 DESC, r.id LIMIT 20`,
 		[]any{id}, func(rows *sql.Rows) error {
 			var s Stayed
 			var object int64

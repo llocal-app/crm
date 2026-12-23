@@ -3162,7 +3162,7 @@ CREATE TABLE bond (
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
   ref         INTEGER NOT NULL,
-  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress, done, out (done, and where it was meant to go) or dropped (over, not done)
+  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress, done, out (done, and where it was meant to go), dropped (over, not done) or same (closed as the same as one that isn't over)
   is_over     INTEGER NOT NULL DEFAULT 0 CHECK (is_over IN (0, 1)),
   moved_at    TEXT NOT NULL CHECK (moved_at IS strftime('%Y-%m-%dT%H:%M:%SZ', moved_at)),   -- since when
   ends        TEXT NOT NULL DEFAULT '[]',   -- JSON: each time it was over, and how: [{"at", "tone"}]

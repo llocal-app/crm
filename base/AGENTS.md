@@ -222,7 +222,8 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
 - `e.Bonds(Bond{Object, App, Kind, Count, Stands, By, May, Heard, Said})`: which of the two may be bound. `App` is the other's slug and
   `Kind` its name for the record. `May` is who binds and parts them; `Heard` follows from what is told of one, in the write that takes
   it in; `Said` puts what was written there on the record here, and says which note that made.
-- A linked record stands `todo`, `progress`, `done`, `out` (done, and where it was meant to go) or `dropped` (over, not done).
+- `e.Unsaid("chore", "outcome", means)` is what a choice of a field means where nothing says, as one that came in by a move.
+- A linked record stands `todo`, `progress`, `done`, `out` (done, and where it was meant to go), `dropped` (over, not done) or `same` (closed as the same as one that isn't over).
   `define.Stands("mending", "Mending", …)`, named as a bond's `Stands`, is a field that says it on ours for lists and flows, and `By` a
   lookup of who bound them last. A field a bond names is in the catalog only while that app is linked.
 - `define.Bound("chores_open", "Open chores")`, named as a bond's `Count`, is a field that counts those not over, for each reader of
@@ -239,7 +240,7 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   there. Only someone who may open the other app saves or switches on a flow that does either. What a call set off carries its
   cause (`kit.Cause`), so two apps that set each other off stop. A step of the app's own that acts there says so with `Across`, and
   `Fits` asks the other app at save what it would need. It asks for what it made with `e.AskBound` ahead of its write and binds it with
-  `w.KeepMade` in it; `e.BindMade` does both for somebody present. `e.ReadyOn` is a ready-made flow that is on from the start, for
+  `w.KeepMade` in it; the app that makes it does so through `w.MakeFor`, so that a step tried again is given the one it made; `e.BindMade` does both for somebody present. `e.ReadyOn` is a ready-made flow that is on from the start, for
   one that only a linked app sets off.
 - `a.Across("POST /api/boats", "Make a boat", args)` offers a route to other apps' flows, its needed fields first.
 - What is about a bond asks `v.Present()`: a flow, a key and a linked app with nobody behind it read none.

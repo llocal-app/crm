@@ -204,7 +204,7 @@ func (a *App) importTools(on shared) {
 			"has their records here (to 0: kept under their name until they join; is_team: a team there, matched when a team of its name is here). problem on a line is what must be " +
 			"fixed before loading, and nearest, for each stage there with none here, the stage here nearest it (a value of + makes it a new stage); adds are the picklist values it " +
 			"will add; no_match says a field is left out because nothing here is like it, and note second with by that another field there fills it. People are matched by email, " +
-			"then by name (matched_by); a record with no owner there is the mover's. Also what it moves by kind (of: records, " +
+			"then by name (matched_by); a record with no owner there has none here, or is the mover's where every record has an owner. Also what it moves by kind (of: records, " +
 			"activities, files), what the mapping has made in Setup (made), the disk it will take against what is free, whether a schedule runs {app}'s work (runs_by_itself: if not, it " +
 			"advances only while a page of {app} is open in a browser), and what does not move (automations, reports) to rebuild.",
 		Input: Args(run)})
@@ -213,7 +213,7 @@ func (a *App) importTools(on shared) {
 			"It is kept for the source's next run. A trial is of the mapping it ran with: saving another puts the import back to be tried. Ask the person first: it changes Setup, and what " +
 			"it makes there stays if the move is undone. Answers the mapping with its problems worked out again.",
 		Input: Args(run, "objects objects: each {source, to, make?, label?, duplicates?: update, skip or add, fill?: replace to write the file's values over what records already here have (else only what they lack is filled), defaults?: {field: a value for those that lack one}, fields: [{source, to, make?, values?: {there: here}}]}",
-			"users objects: each {source, to: a person's id here, or 0 to keep their name until they join}")})
+			"users objects: each {source, to: a person's id here, or 0 to keep their name until they join}", "as_of? string: as import_status gave it, so that what somebody else answered since is not lost")})
 	on.Tool("POST /api/setup/imports/{id}/look", kit.Tool{Name: "look_at_mapping", Title: "Look at a mapping before keeping it",
 		Description: "For an Admin: works out a mapping as map_import takes it without keeping it or making anything: what it moves by kind, each line's problem, what a stage " +
 			"or every record needs that nothing fills (needs), how many records of each object are here already (here). An object with suggest true has its fields matched afresh.",
@@ -222,9 +222,9 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: the records a person in the other system had in an import, by name, the first hundred: what handing their records to someone here hands.",
 		Input:       Args(run, "person string: their id there, a user's source in the mapping")})
 	on.Tool("PUT /api/setup/imports/{id}/owners", kit.Tool{Name: "hand_waiting_records", Title: "Hand a person's records to someone here",
-		Description: "For an Admin: a person in the other system who isn't here (the mapping's users with to 0, or the check's people not matched) has their records handed " +
-			"to a person here: the mapping keeps it for the next pull, and once moved, what waited under their name is that person's now. Ask the person first.",
-		Input: Args(run, "person string: their id there, a user's source in the mapping", "to integer: the person here")})
+		Description: "For an Admin: says who somebody in the other system is here, where no email does: the mapping's users with to 0, those with like (somebody here has that name) and those " +
+			"matched_by name, who may be somebody else. Before the move it is how their records will come, to 0 for nobody here; once moved, what waited under their name is that person's now. Ask the person first.",
+		Input: Args(run, "person string: their id there, a user's source in the mapping", "to integer: the person here, or before the move 0 for nobody")})
 	on.Tool("GET /api/setup/imports/{id}/rows", kit.Tool{Name: "import_rows", Title: "List what came across",
 		Description: "For an Admin: an object's rows of an import in the file's order, a hundred at a time: each with its id there, its name, how it landed (made, updated, " +
 			"unchanged, merged, skipped, refused) and the record it is here.",
@@ -255,7 +255,7 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: stops an import, or its trial, after the slice of work it is in. What came stays, and it carries on from there when its stuck_job is retried in Setup's Work, or undo_import takes it all away.",
 		Input:       Args(run)})
 	on.Tool("PUT /api/setup/imports/{id}/days", kit.Tool{Name: "read_days", Title: "Say how a sheet's days are written",
-		Description: "For an Admin: of a spreadsheet whose days could be read either way (a field of its mapping says is_unsure), reads 5/12/2026 as the 5th of December (day_first true) or as May the 12th. It is read again, then mapped and tried as before.",
+		Description: "For an Admin: of a spreadsheet whose days could be read either way (a field of its mapping says is_unsure, and start_import refuses until this is said: ask the person, never guess), reads 5/12/2026 as the 5th of December (day_first true) or as May the 12th. It is read again, then mapped and tried as before.",
 		Input:       Args(run, "day_first boolean: the day stands before the month")})
 	on.Tool("GET /api/setup/imports/{id}/report", kit.Tool{Name: "import_report", Title: "Read an import's check",
 		Description: "For an Admin: an import's check, the trial's until the move has loaded. Its line says it at a glance (\"12,418 of 12,431 records came across. 13 need a look.\"; activities, files and setup are counted apart); then " +
@@ -269,6 +269,12 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin, within 14 days of the move: removes what it made (records, items, files), as work done a slice at a time. Records a person changed or wrote " +
 			"on since, and records something that stays points at, are left and counted. Records that were here before are put back as they were, unless changed here again since; " +
 			setup + ". It cannot itself be undone: ask the person first.", Input: Args(run)})
+	if a.E.UndoesWhole() {
+		on.Get("/api/setup/imports/{id}/undo", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.UndoLeaves(r.Context(), v, ID(r)) }))
+		on.Tool("GET /api/setup/imports/{id}/undo", kit.Tool{Name: "undo_leaves", Title: "See what undoing an import would leave",
+			Description: "For an Admin: how many records of each object undo_import would leave, since somebody changed them or wrote on them here, or something of the company's own rests on them. " +
+				"Read it to the person as you ask whether to undo.", Input: Args(run)})
+	}
 	on.Tool("POST /api/setup/sample", kit.Tool{Name: "load_sample_data", Title: "Load the sample data",
 		Description: "For an Admin, while {app} has nothing in it yet: a small made-up company to try it with, " +
 			"dated around today, every record tagged Sample, all of it the person's. While it is in, an import or a pull is refused until " +
