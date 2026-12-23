@@ -465,6 +465,7 @@
   "chart.more": "{n, number} more",
   "chart.of": "of {target}",
   "chart.of_before": "Of those that reached the stage before",
+  "chart.others": "{n, number} others",
   "chart.pace_line": "quota pace",
   "chart.reached": "Reached",
   "chart.reached_it": "{stage}: {n} reached it",

@@ -118,6 +118,7 @@ button.ch-v{cursor:pointer;border-radius:6px}
 .ch-plot .lt{font-weight:650}
 .ch-plot:has(.hit){cursor:pointer}
 .ch-ring{display:flex;align-items:center;gap:var(--space-5)}
+.ch-ring:has(li:nth-child(9)){align-items:start}
 .ch-ring svg{flex:none;width:136px;height:136px}
 .ch-ring .ct{font:650 17px var(--font);fill:var(--ink)}
 .ch-ring .cn{font:500 10px var(--font);fill:var(--ink-mute)}

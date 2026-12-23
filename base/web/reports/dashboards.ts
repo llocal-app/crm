@@ -51,7 +51,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
         <button type="button" class="db-name" #nb aria-haspopup="menu" [attr.aria-label]="t('dash.named', 'Dashboard: {name}', { name: board()?.name ?? '' })" (click)="names.toggle(nb)"><h1>{{ board()?.name ?? t('route.dashboards', 'Dashboards') }}</h1><app-i m="opens" [s]="14" [b]="true" /></button>
         <app-pop #names role="menu">
           @for (b of ordered(); track b.id) {<a role="menuitem" [class.on]="b.id === board()?.id" [routerLink]="['/dashboards', b.id]" queryParamsHandling="preserve"><app-i [m]="b.is_starred ? 'starred' : b.is_start ? 'home' : 'dashboard'" [s]="18" />{{ b.name }}</a>}
-          <hr /><button type="button" role="menuitem" (click)="create()"><app-i m="add" [s]="18" />{{ t('dash.new', 'New dashboard') }}</button>
+          <hr /><button type="button" role="menuitem" (click)="create()"><app-i m="add" [s]="18" />{{ words.create() }}</button>
         </app-pop>
         @if (board(); as b) {<app-star kind="dashboard" [id]="b.id" [name]="b.name" [starred]="!!b.is_starred" (changed)="starred(b, $event)" />
         @if (b.may_change && !api.cat()?.alone) {<app-share kind="dashboard" [id]="b.id" [standing]="b" [ready]="!!b.template" (changed)="reshared($event)" />}}
@@ -81,6 +81,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
             </app-pop>
           }
           @if (board()?.may_change) {<button type="button" class="btn" (click)="edit()">{{ t('common.edit', 'Edit') }}</button>}
+          <button type="button" class="btn hide-phone" (click)="create()">{{ words.create() }}</button>
         </div>
       }
     </header>
@@ -101,7 +102,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
             <div class="state-a"><a class="btn primary" routerLink="/dashboards">{{ t('dash.another', 'Open another') }}</a></div></div>
         } @else if (!tiles().length && !editing()) {
           <div class="card state"><app-i m="dashboard" [s]="24" /><p>{{ t('dash.nothing_on', 'Nothing on it yet') }}</p>
-            <div class="state-a">@if (board()?.may_change) {<button type="button" class="btn primary" (click)="edit(true)"><app-i m="add" [s]="18" />{{ t('dash.add_tile', 'Add a tile') }}</button>} @else {<a class="btn primary" routerLink="/reports">{{ t('route.reports', 'Reports') }}</a>}</div></div>
+            <div class="state-a">@if (board()?.may_change) {<button type="button" class="btn primary" (click)="edit(true)"><app-i m="add" [s]="18" />{{ words.add() }}</button>} @else {<a class="btn primary" routerLink="/reports">{{ t('route.reports', 'Reports') }}</a>}</div></div>
         }
         @if (!editing() && empties().size > 1) {
           <p class="db-empty"><app-i m="dashboard" [s]="18" /><span>{{ nothing() }}</span>@if (period() !== 'this_quarter') {<button type="button" class="btn sm" (click)="go({ p: 'this_quarter' })">{{ t('dash.this_quarter', 'This quarter') }}</button>}</p>
@@ -141,13 +142,13 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
             </section>
             }
           }
-          @if (editing()) {<button type="button" class="card db-add" (click)="adding.set(true)"><app-i m="add" [s]="20" [b]="true" />{{ t('dash.add_tile', 'Add a tile') }}</button>}
+          @if (editing()) {<button type="button" class="card db-add" (click)="adding.set(true)"><app-i m="add" [s]="20" [b]="true" />{{ words.add() }}</button>}
         </div>
         <p class="sr-only" role="status">{{ moved() }}</p>
       }
     }
 
-    <ui-dialog [heading]="t('dash.add_tile', 'Add a tile')" [open]="adding()" (closed)="adding.set(false)">
+    <ui-dialog [heading]="words.add()" [open]="adding()" (closed)="adding.set(false)">
       @if (adding() && offered(); as o) {<div class="dialog-body"><app-gallery [gadgets]="o.gadgets" [kinds]="o.kinds" [reports]="o.reports" [pictured]="pictured" (gadget)="put({ gadget: $event })" (kind)="put({ kind: $event })" (report)="put({ report: $event })" /></div>}
     </ui-dialog>
     <ui-dialog [heading]="drill() ? title(drill()!.tile) + ' · ' + drill()!.picked.label : ''" [open]="!!drill()" (closed)="drill.set(undefined)">
@@ -486,6 +487,7 @@ export class Dashboards {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
+  protected readonly words = app.dashboards ?? { create: () => t('dash.new', 'New dashboard'), add: () => t('dash.add_tile', 'Add a tile') };
   protected create() { return this.make(t('dash.new', 'New dashboard'), [], own('*')?.period); }
   protected copy() { return this.make(t('dash.copy_of', 'Copy of {name}', { name: this.board()!.name }), this.placed(), this.board()!.period); }
   protected async remove() {

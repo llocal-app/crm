@@ -84,10 +84,12 @@ test('the slice in English, in Polish by choice and by the browser, in the pseud
         await expect(cell.locator('.cell-edit input')).toBeFocused({ timeout: 1000 });
       }).toPass({ timeout: 30_000 });
       await page.keyboard.press('ControlOrMeta+a');
-      await page.keyboard.type('50000');
+      // A comma is where Polish puts the point.
+      await page.keyboard.type('50000,5');
       const answered = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith(path));
       await page.keyboard.press('Enter');
       expect((await answered).headers()['x-said']).toBeTruthy();
+      expect((await answered).request().postDataJSON().values.amount).toBe(5_000_050);
       await expect(page.locator('ui-toasts')).toContainText('Zatwierdza: Tom Lindqvist');
       await shot(page, '32-pl-refused', false);
     } finally {

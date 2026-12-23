@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Toasts } from '../../ui';
 import { Api, Field, refusal } from '../api';
 import { hourOf } from '../format';
+import { Typed } from '../form/typed';
 import { parts, slot, t } from '../i18n';
 import { Face, Glyph, Info, Late } from '../marks/marks';
 import { FlowInput, FlowSpec, SetupApi } from '../setup/api';
@@ -15,7 +16,7 @@ import { Every, Times, dayName, detailed, simple } from './times';
 
 @Component({
   selector: 'app-flow-start',
-  imports: [Choose, Face, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, ShownOnce],
+  imports: [Choose, Face, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, ShownOnce, Typed],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -53,7 +54,7 @@ import { Every, Times, dayName, detailed, simple } from './times';
           @case ('date_near') {
             <div class="fs-two">
               <div class="field"><label for="fw-d">{{ t('flow.page.date', 'Date') }}</label><select id="fw-d" [class.invalid]="draft.badAt('trigger_detail.field')" (change)="draft.detail({ field: $any($event.target).value })"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (x of dates(); track x.name) {<option [value]="x.name" [selected]="s.trigger_detail.field === x.name">{{ x.label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.field' }" /></div>
-              <div class="field"><span class="field-label">{{ t('access.how_far', 'How far') }}</span><div class="fs-row"><input type="number" min="0" max="365" class="fs-n" [attr.aria-label]="t('flow.page.days', 'Days')" [value]="abs(s.trigger_detail.days ?? 0)" (input)="draft.detail({ days: +$any($event.target).value * ((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) })" />
+              <div class="field"><span class="field-label">{{ t('access.how_far', 'How far') }}</span><div class="fs-row"><input type="number" min="0" max="365" class="fs-n" [attr.aria-label]="t('flow.page.days', 'Days')" [typed]="abs(s.trigger_detail.days ?? 0)" (input)="draft.detail({ days: +$any($event.target).value * ((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) })" />
                 <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.page.side', 'Before or after')">@for (b of sides(); track b[0]) {<button type="button" role="radio" [attr.aria-checked]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" [class.on]="((s.trigger_detail.days ?? 0) < 0 ? -1 : 1) === b[0]" (click)="draft.detail({ days: abs(s.trigger_detail.days ?? 0) * +b[0] || +b[0] })">{{ b[1] }}</button>}</div></div><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger_detail.days' }" /></div>
             </div>
             <div class="field"><label for="fw-h">{{ t('flow.page.at', 'At') }}</label><select id="fw-h" class="fs-h" (change)="draft.detail({ hour: +$any($event.target).value })">@for (h of hours; track h) {<option [value]="h" [selected]="(s.trigger_detail.hour ?? 0) === h">{{ hour(h) }}</option>}</select></div>
@@ -98,8 +99,8 @@ import { Every, Times, dayName, detailed, simple } from './times';
                 <input id="fw-wd" #wd [placeholder]="t('flow.word_eg', 'A word, then Enter')" (keydown.enter)="$event.preventDefault(); addWord(wd)" (keydown.,)="$event.preventDefault(); addWord(wd)" (blur)="addWord(wd)" /></div></div>
             <div class="field"><span class="field-label" id="fw-al">{{ t('flow.at_least_label', 'How many') }}<app-info [text]="like.counted()" /></span>
               <div class="fs-row fs-many" role="group" aria-labelledby="fw-al">@for (p of atLeast(); track $index) {
-                @if (p.slot === 'n') {<input type="number" min="1" max="100" class="fs-n" [attr.aria-label]="t('flow.at_least', 'At least')" [value]="s.trigger_detail.at_least ?? ''" [class.invalid]="draft.badAt('trigger_detail.at_least')" (input)="draft.detail({ at_least: +$any($event.target).value || undefined, days: +$any($event.target).value ? s.trigger_detail.days || 7 : undefined })" />}
-                @else if (p.slot === 'days') {<input type="number" min="1" max="365" class="fs-n" [attr.aria-label]="t('flow.in_days', 'in days')" [disabled]="!s.trigger_detail.at_least" [value]="s.trigger_detail.days ?? ''" (input)="draft.detail({ days: +$any($event.target).value || undefined })" />}
+                @if (p.slot === 'n') {<input type="number" min="1" max="100" class="fs-n" [attr.aria-label]="t('flow.at_least', 'At least')" [typed]="s.trigger_detail.at_least ?? ''" [class.invalid]="draft.badAt('trigger_detail.at_least')" (input)="draft.detail({ at_least: +$any($event.target).value || undefined, days: +$any($event.target).value ? s.trigger_detail.days || 7 : undefined })" />}
+                @else if (p.slot === 'days') {<input type="number" min="1" max="365" class="fs-n" [attr.aria-label]="t('flow.in_days', 'in days')" [disabled]="!s.trigger_detail.at_least" [typed]="s.trigger_detail.days ?? ''" (input)="draft.detail({ days: +$any($event.target).value || undefined })" />}
                 @else {<span class="meta">{{ p.text }}</span>}
               }</div></div>
           }

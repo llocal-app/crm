@@ -465,6 +465,7 @@
   "chart.more": "Jeszcze {n, number}",
   "chart.of": "z {target}",
   "chart.of_before": "Z tych, które dotarły do poprzedniego etapu",
+  "chart.others": "{n, plural, one {# inny} few {# inne} other {# innych}}",
   "chart.pace_line": "tempo do limitu",
   "chart.reached": "Dotarło",
   "chart.reached_it": "{stage}: dotarło {n}",

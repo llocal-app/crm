@@ -111,6 +111,7 @@ export class Write {
   readonly first = input(false);
   readonly invalid = input(false);
   readonly changed = output<Doc>();
+  readonly opened = output();
   private readonly http = inject(HttpClient);
   private readonly names = inject(Names);
   private readonly toasts = inject(Toasts);
@@ -226,6 +227,7 @@ export class Write {
     this.last = this.value();
     this.state.set(this.view.state);
     if (this.first()) this.focus();
+    this.opened.emit();
   }
   private taking?: Taking;
   private plugins: Plugin[] = [];

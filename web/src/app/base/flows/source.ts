@@ -1,6 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
 import { Api, Filter } from '../api';
+import { Typed } from '../form/typed';
 import { t } from '../i18n';
 import { FilterAdd } from '../list/filters';
 import { Glyph, Late } from '../marks/marks';
@@ -35,7 +36,7 @@ export class FlowWhere {
 
 @Component({
   selector: 'app-flow-source',
-  imports: [FlowWhere, Glyph, Late, NgComponentOutlet],
+  imports: [FlowWhere, Glyph, Late, NgComponentOutlet, Typed],
   host: { style: 'display:contents' },
   template: `
     @let s = step();
@@ -51,7 +52,7 @@ export class FlowWhere {
     @if (many()) {
       <div class="fs-row">
         <div class="field"><label [for]="id() + 'srt'">{{ t('flow.source.sort', 'In order of') }}</label><select [id]="id() + 'srt'" (change)="patch.emit({ sort: $any($event.target).value || undefined })"><option value="">{{ t('flow.source.name', 'Name') }}</option>@for (f of sorts(); track f.name) {<option [value]="f.name" [selected]="s.sort === f.name">{{ f.label }}</option><option [value]="'-' + f.name" [selected]="s.sort === '-' + f.name">{{ t('flow.source.down', '{field}, highest first', { field: f.label }) }}</option>}</select></div>
-        <div class="field"><label [for]="id() + 'mst'">{{ t('flow.source.most', 'At most') }}</label><input [id]="id() + 'mst'" type="number" min="1" max="1000" class="fs-n" [placeholder]="s.do === 'each' ? '1000' : '100'" [value]="s.most || ''" (input)="patch.emit({ most: +$any($event.target).value || undefined })" /></div>
+        <div class="field"><label [for]="id() + 'mst'">{{ t('flow.source.most', 'At most') }}</label><input [id]="id() + 'mst'" type="number" min="1" max="1000" class="fs-n" [placeholder]="s.do === 'each' ? '1000' : '100'" [typed]="s.most || ''" (input)="patch.emit({ most: +$any($event.target).value || undefined })" /></div>
       </div>
     }
   `,

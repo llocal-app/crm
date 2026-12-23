@@ -43,6 +43,8 @@ export interface Manifest {
   mine: Page[];
   /** What the bell calls the notices it keeps apart from those for the person themselves, where the app has such. */
   apart?: Said;
+  /** What making a dashboard and putting something on it are called, where not as they usually are. */
+  dashboards?: { create: Said; add: Said };
   /** Where someone chooses what they are told of. */
   hears?: { link: string[]; query?: Params };
   setup: (string | [string, Said, Meaning?])[];
