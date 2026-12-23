@@ -15,7 +15,7 @@ export interface Field {
   problem?: string;
   /** The one record it belongs to, and what it is called there, where another place has one of its name. */
   place?: { id: number; name: string }; short?: string;
-  is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
+  is_bound?: boolean; is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
@@ -41,7 +41,9 @@ export interface Catalog {
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
   keys?: string;
+  linked?: Sibling[];
 }
+export interface Sibling { slug: string; name: string; address: string }
 export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fields?: string[]; q?: string; after?: string; limit?: number }
 export interface Page { records: Rec[]; next?: string }
 export interface Group { value: any; label: string; count: number; sums?: Record<string, number | null>; records?: Rec[]; next?: string }
@@ -63,6 +65,9 @@ export interface Notice { id: number; kind: string; record_id: number | null; re
 export interface FlowNews { id: number; name: string; page: string; did: 'failed' | 'broken' | 'held' | 'stopped'; step?: number; why: string; said?: { key: string; args?: Record<string, any> } }
 export interface Wish { what: 'flow' | 'places' | 'letters'; address?: string; flow_id?: number; flow?: string; place?: string }
 
+
+/** The apps linked to this one, as its host says: with none, nothing of them is drawn. */
+export const linkedApps = signal<Sibling[]>([]);
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
 const worded = (all: Obj[], at?: number): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.short && f.place?.id === at ? f.short : f.label) })) }));
@@ -104,6 +109,7 @@ export class Api {
     const language = this.catalog.hasValue() && this.catalog.value().me.language;
     if (language) untracked(() => useLanguage(language));
   });
+  private readonly joined = effect(() => linkedApps.set(this.cat()?.linked ?? []));
   readonly who = httpResource<{ id: string; email: string; name: string }>(() => (this.browser ? '/_llocal/me' : undefined));
   /** The record whose own fields go by their short names, as whoever is in it knows them. */
   readonly at = signal<number | undefined>(undefined);
@@ -208,13 +214,7 @@ export class Api {
   take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
   bulk(object: string, ids: number[], change: { values?: Rec; delete?: boolean }) { return firstValueFrom(this.http.post<{ held?: string[] } | null>(`/api/records/${object}/bulk`, { ids, ...change })).then(r => held(r && { held: r.held?.join(' ') })); }
 
-  bin() { return firstValueFrom(this.http.get<Rec[]>('/api/bin')); }
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
-  async saveView(object: string, view: Partial<View>) {
-    const saved = await firstValueFrom(this.http.post<{ id: number }>(`/api/views/${object}`, view));
-    this.catalog.reload();
-    return saved.id;
-  }
   starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<Found>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
@@ -243,23 +243,13 @@ export class Api {
   }
   private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem(`${app.id}.recent`) ?? '[]') : []; }
 
-  async loadSample() {
-    await firstValueFrom(this.http.post('/api/setup/sample', {}));
-    this.catalog.reload();
-  }
-  async removeSample() {
-    const run = await firstValueFrom(this.http.delete<{ is_undoing?: boolean }>('/api/setup/sample'));
-    this.recent.set([]);
-    localStorage.removeItem(`${app.id}.recent`);
-    this.catalog.reload();
-    return !run.is_undoing;
-  }
-
   private readonly heard = new Set<(object: string, id?: number) => void>();
   onChange(hear: (object: string, id?: number) => void) {
     this.heard.add(hear);
     return () => this.heard.delete(hear);
   }
+
+  stir() { this.heard.forEach(h => h('*')); }
 
   private listen() {
     let events: EventSource | undefined;
@@ -270,13 +260,14 @@ export class Api {
         this.offline.set(false);
         if (opened) {
           this.catalog.reload();
-          this.heard.forEach(h => h('*'));
+          this.stir();
         }
         opened = true;
       };
       events.onerror = () => this.offline.set(!navigator.onLine || events?.readyState === EventSource.CLOSED);
       events.onmessage = e => {
-        const [object, id] = String(e.data).split(' ');
+        // "bond 5 issue 7" is of the issue 7, told only to those who read what moved on in the linked app.
+        const [object, id] = String(e.data).replace(/^bond \d+ /, '').split(' ');
         if (object === 'catalog') this.catalog.reload();
         else this.heard.forEach(h => h(object, id ? Number(id) : undefined));
       };

@@ -1,9 +1,10 @@
 import { Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Params, Router, RouterLink } from '@angular/router';
-import { Api, Notice, refusal } from '../api';
+import { Api, Notice, linkedApps, refusal } from '../api';
 import { again } from '../again';
 import { Approvals } from '../record/approvals';
 import { called, daysTo, first, flowNamed, when } from '../format';
+import { Sight } from '../linked/sight';
 import { Args, Part, parts, slot, t } from '../i18n';
 import { app } from '../manifest';
 import { Count, Face, Glyph, Late, Meaning, Tile } from '../marks/marks';
@@ -26,13 +27,14 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
 
 @Component({
   selector: 'app-bell',
-  imports: [State, Approvals, Count, Face, Glyph, Late, Pop, RouterLink, SameBell, SameUndo, Tile],
+  imports: [State, Approvals, Count, Face, Glyph, Late, Pop, RouterLink, SameBell, SameUndo, Sight, Tile],
   styleUrl: './bell.css',
   encapsulation: ViewEncapsulation.None,
   template: `
     <button type="button" class="tool bell" #bb [attr.aria-label]="t('bell.label', '{n, plural, =0 {Notifications} other {Notifications, # unread}}', { n: unread() })" [title]="t('bell.title', 'Notifications')" aria-haspopup="dialog" [attr.aria-expanded]="panel.open()" (click)="toggle(bb)">
       <app-i m="bell" />@if (unread()) {<app-count [n]="unread() > 99 ? '99+' : unread()" tone="new" />}
     </button>
+    @if (linkedApps().length) {<app-sight />}
     <app-pop #panel look="pop bellpop" [role]="'dialog'" [label]="t('bell.title', 'Notifications')" align="right" (closed)="shut()">
       <div class="bp-h">
         <h2>{{ t('bell.title', 'Notifications') }}</h2>
@@ -94,6 +96,7 @@ export class Bell {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   protected readonly when = when;
+  protected readonly linkedApps = linkedApps;
   protected readonly t = t;
   protected readonly facts = app.objects;
   protected readonly called = called;
@@ -187,6 +190,7 @@ export class Bell {
     }
     if (n.teller) return parts('bell.teller', '{on, select, yes {{flow} tells you of {record}} other {{flow} tells you}}', { on: n.record_id ? 'yes' : 'no', flow: flowNamed(n.teller), record: slot('record') });
     if (kind) return kind.line(n, n.also);
+    if (n.kind === 'said') return parts('bell.said', '{who} wrote on {record}', { who: n.body?.split('\n')[0] ?? '', record: slot('record') });
     if (hook) return parts('bell.hook_paused', '{name} is paused: its calls failed for a day', { name: hook.hook });
     if (n.kind === 'flow' && !n.record_id) return parts('bell.flow', 'A flow tells you');
     return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
@@ -202,6 +206,7 @@ export class Bell {
     const kind = partOf('notice', n.kind), said = n.flow?.said;
     if (n.flow) return { text: said ? t(said.key, n.flow.why, said.args) : n.flow.why };
     if (n.ask) return n.ask.place ? { text: n.ask.place } : undefined;
+    if (n.kind === 'said') return { text: n.body!.split('\n').slice(1).join(' ') };
     return kind && !n.teller ? kind.under?.(n, n.also) : n.body && !this.hook(n) ? { text: n.body } : undefined;
   }
   /** What one of several says by itself. */

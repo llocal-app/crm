@@ -40,7 +40,11 @@ type StepKind struct {
 	Makes   string
 	Vouch   func(ctx context.Context, q Queryer, own any) error
 	Outside func(Step) func(*Doing) (string, error)
-	Do      func(*Doing) error
+	// Across is the linked app a step acts in, which whoever saves it must be able to open, and Fits asks there, as them, whether
+	// it can do what it says: what is wrong, by the step's own names.
+	Across func(own any) string
+	Fits   func(ctx context.Context, v *Viewer, own any) ([]FieldError, error)
+	Do     func(*Doing) error
 }
 
 type stepKinds struct {
@@ -63,6 +67,7 @@ type Trigger struct {
 	Names   map[string]string // as a step's: which of Own's fields are ids, and of which table
 	Check   func(*Checking)
 	Changes bool
+	App     string // the linked app that tells of it
 }
 
 func (e *Engine) Trigger(name string, t Trigger) {

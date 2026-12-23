@@ -940,6 +940,9 @@ func (w *Work) Delete(object string, id int64) error {
 		level = next
 	}
 	w.Events = append(w.Events, Event{o.Name, id})
+	if err := w.relayGone(id); err != nil {
+		return err
+	}
 	if err := w.started(&Change{Object: o, ID: id, Old: old, Values: old, Event: "deleted"}); err != nil {
 		return err
 	}
@@ -982,6 +985,9 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 			return Refusing(403, i18n.T("record.cant_restore_any", "You can't restore {plural}.", "plural", strings.ToLower(o.Plural)))
 		}
 		if err := w.hangs(o, row); err != nil {
+			return err
+		}
+		if err := w.relay("changed", `r.id = ? OR r.deleted_with_id = ?`, id, id); err != nil {
 			return err
 		}
 		back := map[*Object][]int64{}
@@ -1104,7 +1110,9 @@ func (w *Work) workedOn(o *Object, id int64, values map[string]any) error {
 }
 
 type Past struct {
+	ID     int64  `json:"id"`
 	Event  string `json:"event"`
+	App    string `json:"app,omitempty"` // a bond's: BoundTo has its name, by the line's id
 	Field  string `json:"field,omitempty"`
 	Label  string `json:"label,omitempty"`
 	Old    any    `json:"old_value"`
@@ -1133,12 +1141,15 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 	}
 	c := e.Catalog()
 	past, to := []Past{}, newPointed()
-	err := Each(ctx, e.db, `SELECT h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, `+wrote("h")+`, h.through
+	err := Each(ctx, e.db, `SELECT h.id, h.event, h.field_id, h.old_value, h.new_value, h.changed_at, h.changed_by, `+wrote("h")+`, h.through
 		FROM field_history h LEFT JOIN _user u ON u.id = h.changed_by WHERE h.record_id = ?`+e.present(c, c.ByName[object], "h.record_id", "h.field_id")+` ORDER BY h.changed_at DESC, h.id DESC LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
 		var p Past
 		var field sql.NullInt64
-		if err := rows.Scan(&p.Event, &field, &p.Old, &p.New, &p.At, &p.By, &p.ByName, &p.Via); err != nil {
+		if err := rows.Scan(&p.ID, &p.Event, &field, &p.Old, &p.New, &p.At, &p.By, &p.ByName, &p.Via); err != nil {
 			return err
+		}
+		if p.Event == "bond" {
+			p.Old, p.App = nil, e.bondApp(p.Old)
 		}
 		if f := c.FieldByID[field.Int64]; f != nil {
 			if e.Access.Field(v, f) == "hidden" {

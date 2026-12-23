@@ -2374,9 +2374,11 @@ func Cut(s string, n int) string {
 	return s
 }
 
-func Clip(s string) string {
-	if utf8.RuneCountInString(s) > 40 {
-		return string([]rune(s)[:40]) + "…"
+func Clip(s string) string { return ClipTo(s, 40) }
+
+func ClipTo(s string, most int) string {
+	if utf8.RuneCountInString(s) > most {
+		return string([]rune(s)[:most]) + "…"
 	}
 	return s
 }

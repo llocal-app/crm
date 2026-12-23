@@ -1,4 +1,5 @@
 import type { Type } from '@angular/core';
+import { linkedApps } from '../api';
 import type { Api, Filter, Obj } from '../api';
 import type { Said } from '../manifest';
 import type { Meaning } from '../marks/marks-shell';
@@ -14,8 +15,9 @@ declare module '../parts' {
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
-export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
+/** `app` is the linked app a step acts in, or a start is told of by: offered while that is linked, the start to a flow of the whole company. */
+export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
+export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
 export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
@@ -61,7 +63,7 @@ export function wayOf(s: Step, on = ''): OwnSource | undefined {
 }
 
 export type Group = 'records' | 'people' | 'ways' | 'values';
-export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; old?: boolean }
+export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; app?: string; old?: boolean }
 export const groups = (): [Group, string][] => [['records', t('flow.group.records', 'Records')], ['people', t('flow.group.people', 'People')], ['ways', t('flow.group.ways', 'Ways and waits')], ['values', t('flow.group.values', 'Values')]];
 
 export const kinds = (): StepKind[] => {
@@ -74,6 +76,7 @@ export const kinds = (): StepKind[] => {
     { do: 'unlink', group: 'records', verb: t('flow.verb.unlink', 'Unlink'), glyph: 'apart', add: t('flow.add.unlink', 'Unlink it') }, { do: 'delete', group: 'records', verb: t('flow.verb.delete', 'Delete'), glyph: 'delete', add: t('flow.add.delete', 'Delete it') },
     { do: 'wait', group: 'ways', verb: t('flow.verb.wait', 'Wait'), glyph: 'wait', add: t('flow.verb.wait', 'Wait') },
     { do: 'ask', group: 'ways', verb: t('flow.verb.ask', 'Ask'), glyph: 'ask', add: t('flow.add.ask', 'Ask for approval') }, { do: 'call', group: 'values', verb: t('flow.verb.call', 'Call'), glyph: 'out', add: t('flow.add.call', 'Call an address') },
+    { do: 'elsewhere', group: 'values', verb: t('flow.verb.elsewhere', 'Do'), glyph: 'out', add: t('flow.add.elsewhere', 'Do in another app') },
     { do: 'branch', group: 'ways', verb: t('flow.branch', 'If'), glyph: 'if', add: '', old: true }, { do: 'if', group: 'ways', verb: t('flow.branch', 'If'), glyph: 'if', add: t('flow.branch', 'If') },
     { do: 'each', group: 'ways', verb: t('flow.verb.each', 'For each'), glyph: 'repeats', add: t('flow.verb.each', 'For each') },
     { do: 'find', group: 'values', verb: t('flow.verb.find', 'Look up'), glyph: 'search', add: t('flow.add.find', 'Look records up') }, { do: 'keep', group: 'values', verb: t('flow.verb.keep', 'Keep'), glyph: 'chart-number', add: t('flow.add.keep', 'Keep a value') },
@@ -83,13 +86,13 @@ export const kinds = (): StepKind[] => {
     const same = all.findIndex(x => x.do === name);
     if (same >= 0) all.splice(same, 1);
     const at = all.findIndex(x => x.do === k.before);
-    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, group: k.group ?? all.at(at)!.group });
+    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, app: k.app, group: k.group ?? all.at(at)!.group });
   }
   return all.filter(x => !own().without?.includes(x.do));
 };
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
-export const triggers = (object: string | undefined): [string, string][] => {
+export const triggers = (object: string | undefined, kept = false): [string, string][] => {
   const clock: [string, string] = ['time_of_day', object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable')], called: [string, string] = ['called', object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called')];
   if (!object) return [clock, called];
   const all: [string, string][] = [
@@ -98,7 +101,7 @@ export const triggers = (object: string | undefined): [string, string][] => {
     ['assigned', t('flow.on.assigned', 'is assigned')], ['linked', t('flow.on.linked', 'is linked')], ['unlinked', t('flow.on.unlinked', 'is unlinked')], clock, called,
     ['deleted', t('flow.on_deleted', 'is deleted')], ['restored', t('flow.on_restored', 'is restored')], ['any_change', t('flow.on_any', 'is made, changed, deleted or restored')],
   ];
-  for (const [name, k] of Object.entries(own().triggers)) if (!k.on || k.on.includes(object)) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
+  for (const [name, k] of Object.entries(own().triggers)) if ((!k.on || k.on.includes(object)) && (!k.app || !kept && linkedApps().some(a => a.slug === k.app))) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
   return all.filter(([name]) => !own().without?.includes('on ' + name));
 };
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);

@@ -34,16 +34,16 @@ func TestSampleData(t *testing.T) {
 	if c.get(ana, "GET", "/api/catalog", nil)["sample"] != run["id"] {
 		t.Error("the catalog doesn't say sample data is in")
 	}
-	for object, want := range map[string]int{"account": 10, "contact": 13, "lead": 6, "opportunity": 24, "case": 10, "task": 7, "event": 3} {
+	for object, want := range map[string]int{"account": 10, "contact": 13, "lead": 6, "opportunity": 24, "case": 12, "task": 7, "event": 3} {
 		if got := c.get(ana, "GET", "/api/records/"+object+"?totals=id", nil)["count"]; got != float64(want) {
 			t.Errorf("%s: %v of %d", object, got, want)
 		}
 	}
 	marked := count(`SELECT count(*) FROM record_tag rt JOIN tag g ON g.id = rt.tag_id WHERE g.name = 'Sample'`)
-	if all := count(`SELECT count(*) FROM external_ref WHERE import_run_id = ?`, run["id"]); marked != all || all != 73 {
+	if all := count(`SELECT count(*) FROM external_ref WHERE import_run_id = ?`, run["id"]); marked != all || all != 75 {
 		t.Errorf("%d records are marked Sample, of %d", marked, all)
 	}
-	if mine := count(`SELECT count(*) FROM record WHERE id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) AND owner_id = ?`, run["id"], userID(c, ana)); mine != 73 {
+	if mine := count(`SELECT count(*) FROM record WHERE id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) AND owner_id = ?`, run["id"], userID(c, ana)); mine != 75 {
 		t.Errorf("%d of the sample's records are Ana's", mine)
 	}
 
@@ -79,7 +79,7 @@ func TestSampleData(t *testing.T) {
 			t.Errorf("%s draws nothing:\n%s", template, got)
 		}
 	}
-	if n := count(`SELECT count(*) FROM support_case WHERE first_reply_minutes BETWEEN 1 AND 180`); n != 7 {
+	if n := count(`SELECT count(*) FROM support_case WHERE first_reply_minutes BETWEEN 1 AND 180`); n != 8 {
 		t.Errorf("%d of the sample's answered cases took a believable time to answer", n)
 	}
 
@@ -102,7 +102,7 @@ func TestSampleData(t *testing.T) {
 	task := c.get(ana, "POST", "/api/records/task", map[string]any{"values": map[string]any{"subject": "Ask Granite Works about a chiller", "what_id": deal}})
 
 	out := c.get(ana, "DELETE", "/api/setup/sample", nil)
-	if out["state"] != "undone" || out["undo"].(map[string]any)["removed"] != float64(73) || out["undo"].(map[string]any)["kept"] != float64(0) {
+	if out["state"] != "undone" || out["undo"].(map[string]any)["removed"] != float64(75) || out["undo"].(map[string]any)["kept"] != float64(0) {
 		t.Errorf("the sample, removed: %v", out)
 	}
 	if c.get(ana, "GET", "/api/catalog", nil)["sample"] != float64(0) {

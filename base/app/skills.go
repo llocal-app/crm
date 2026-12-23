@@ -92,7 +92,9 @@ func (a *App) skillRoutes(on shared) {
 	}
 	on.Get("/skills", a.skillIndex)
 	on.Get("/skills/*", a.skillFile)
-	on.Get("/skills/integrations.md", func(w http.ResponseWriter, r *http.Request) { serveSkill(w, "integrations.md", a.Guide) })
+	if a.Guide != nil {
+		on.Get("/skills/integrations.md", func(w http.ResponseWriter, r *http.Request) { serveSkill(w, "integrations.md", a.Guide) })
+	}
 	on.Get("/api/setup/agent", a.As(a.checklist))
 	on.Get("/api/skills", a.As(a.readSkill))
 	on.Tool("GET /api/setup/agent", kit.Tool{Name: "setup_checklist", Title: "Read the setup checklist",
@@ -111,8 +113,10 @@ func (a *App) skillIndex(w http.ResponseWriter, r *http.Request) {
 	for _, s := range a.SkillList() {
 		fmt.Fprintf(&b, "- %s: %s/skills/%s\n  %s\n", s.Name, at, s.Name, s.Description)
 	}
-	fmt.Fprintf(&b, "\nThe guide to webhooks out and in, keys and the API: %s/skills/integrations.md\n", at)
-	fmt.Fprintf(&b, "\nA skill's other files are under its address, as its SKILL.md names them (references/…, manifests/…), and each is a zip at its address with .zip.\nAll of them, as one Claude plugin: %s/skills/%sskills.zip\n", at, a.prefix())
+	if a.Guide != nil {
+		fmt.Fprintf(&b, "\nThe guide to webhooks out and in, keys and the API: %s/skills/integrations.md\n", at)
+	}
+	fmt.Fprintf(&b, "\nA skill's other files are under its address, as its SKILL.md names them (references/…, manifests/…), and each is a zip at its address with .zip.\nAll of them, as one plugin: %s/skills/%sskills.zip\n", at, a.prefix())
 	serveSkill(w, "index.md", []byte(b.String()))
 }
 
@@ -203,7 +207,7 @@ func (a *App) steps(ctx context.Context, v *engine.Viewer) ([]Step, error) {
 func (a *App) Moving(ctx context.Context, v *engine.Viewer, skills ...string) (Step, error) {
 	step := Step{Key: "data", Skills: skills}
 	runs, err := a.E.Imports(ctx, v)
-	if i := slices.IndexFunc(runs, func(run *engine.ImportRun) bool { return run.State == "done" && !run.DryRun }); i >= 0 {
+	if i := slices.IndexFunc(runs, func(run *engine.ImportRun) bool { return run.State == "done" && !run.DryRun && run.Kind != "sample" }); i >= 0 {
 		step.Done, step.By, step.At = true, runs[i].Kind, runs[i].FinishedAt
 	}
 	return step, err

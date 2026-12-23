@@ -211,6 +211,42 @@ them as lines (`web/flows/lines.ts`), each value picked from what its field may 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
 and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's owner. `{{…}}` is read by `values/`, dates by `days/`.
 
+## Linked apps
+
+An app may be linked to others by its host: `e.Siblings` is the way to them, which `app.Start` fills from the kit, and an app
+with none draws nothing of it. A record bound to one of another app's is a **bond**, and each app keeps its own half
+(`engine/bond.go`, `sql/bonds.sql`): their ids and how the other's stands, never a word of it.
+
+- `e.Introduces("boat", Introduction{Reads, Says, Notes})`: how a record is told of to a linked app, from the fields its reader may
+  see. Its words are given to a screen as they are asked for, as that person, and kept nowhere.
+- `e.Bonds(Bond{Object, App, Kind, Count, Stands, By, May, Heard, Said})`: which of the two may be bound. `App` is the other's slug and
+  `Kind` its name for the record. `May` is who binds and parts them; `Heard` follows from what is told of one, in the write that takes
+  it in; `Said` puts what was written there on the record here, and says which note that made.
+- A linked record stands `todo`, `progress`, `done`, `out` (done, and where it was meant to go) or `dropped` (over, not done).
+  `define.Stands("mending", "Mending", …)`, named as a bond's `Stands`, is a field that says it on ours for lists and flows, and `By` a
+  lookup of who bound them last. A field a bond names is in the catalog only while that app is linked.
+- `define.Bound("chores_open", "Open chores")`, named as a bond's `Count`, is a field that counts those not over, for each reader of
+  those they may read there. It is worked out in the builder, so it orders, filters and totals. It is nothing for a flow, a key or a
+  formula. Who may read which, `e.Sight` asks the other app as each person, while they have the app open.
+- Bound, parted, deleted there and back are lines of the record's history (`field_history`, event `bond`), whose other record is named
+  only to who may read it now. A note that crossed is marked on both sides (`bond_item`).
+- That a bound record was bound or parted is live news to whoever reads ours, who sees that something is there. That it moved on is
+  only for those who read it: its event is `bond 5 boat` with the boat's id, and a screen hears of the boat.
+- `w.Relay("shipped", ids…)` tells the other app of something that happened to a record, by a word its `Heard` knows. A change of
+  what `Reads` names, a record binned, brought back or merged (`w.Rebind` where an app merges by itself) is told by itself.
+- `Note.Passes` says a note on what is bound to the record too. `e.MayPass` asks first whether its writer sees any of it.
+- A trigger with `App` starts on what that app tells, and the step `elsewhere` uses one of its tools, as this app with nobody
+  there. Only someone who may open the other app saves or switches on a flow that does either. What a call set off carries its
+  cause (`kit.Cause`), so two apps that set each other off stop. A step of the app's own that acts there says so with `Across`, and
+  `Fits` asks the other app at save what it would need. It asks for what it made with `e.AskBound` ahead of its write and binds it with
+  `w.KeepMade` in it; `e.BindMade` does both for somebody present. `e.ReadyOn` is a ready-made flow that is on from the start, for
+  one that only a linked app sets off.
+- `a.Across("POST /api/boats", "Make a boat", args)` offers a route to other apps' flows, its needed fields first.
+- What is about a bond asks `v.Present()`: a flow, a key and a linked app with nobody behind it read none.
+- `app/linked.go` has the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
+  whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.
+- `Demo.Linked` pairs records of the sample with those of a linked app's sample.
+
 ## Mail
 
 - A mailbox is connected with `Connect` and `Connected` through the company's own app (`SaveApp`), or
@@ -406,6 +442,9 @@ that needs it, so the first load carries none.
 `same`, `setup`, `flows`, `agent` and `move` are for the whole app, and each needs its `'*'`. An app without `same` merges nothing:
 its server says `a.Without("/api/same", "POST /api/records/{object}/{id}/merge")`, and its manifest leaves out `duplicates`.
 
+A box a secret is pasted into is `<input (appSecret)="…">` (`marks/secret.ts`), never a plain password box: an agent that reads the
+page would read what is in one.
+
 ## An app's server
 
 ```go
@@ -423,8 +462,9 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
-- `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
-- `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
+- `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did, the most of its route first;
+- `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`; the tools on those that change something are
+  what a linked app's flows may use, in the roles `llocal.json` gives as `link_roles`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
 - `a.SettingWords`, what its settings are called in the sheet of the audit trail;

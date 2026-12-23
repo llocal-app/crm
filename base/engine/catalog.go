@@ -120,6 +120,7 @@ type Field struct {
 	Searchable  bool    `json:"is_searchable,omitempty"`
 	IsName      bool    `json:"is_name,omitempty"`
 	ReadOnly    bool    `json:"is_read_only,omitempty"`
+	Bound       bool    `json:"is_bound,omitempty"`
 	Custom      bool    `json:"is_custom,omitempty"`
 	RemovedAt   string  `json:"removed_at,omitempty"`
 	Values      []Value `json:"values,omitempty"`
@@ -145,6 +146,8 @@ type Field struct {
 	valuesOf         int64
 	roles            map[string]string
 	reads            []*Field
+	bond             *Bond
+	linked           string // the app it is there for, while that is linked
 	readers, editors map[string]bool
 }
 
@@ -382,6 +385,14 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 			f.Lookup = f.Target.Name
 		}
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
+		for _, b := range e.bonds {
+			if f.Object.Name != b.Object || !slices.Contains([]string{b.Count, b.Stands, b.By}, f.Name) {
+				continue
+			}
+			if f.linked = b.App; f.Name != b.By {
+				f.bond, f.Bound, f.Formula = b, true, ""
+			}
+		}
 		if f.Type == "stage" {
 			f.Target = c.stage
 		} else if f.Type == "multi_lookup" {
@@ -429,7 +440,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 			f := c.FieldByID[Num(r["id"])]
 			own := f.Object == o || f.Object == o.base && (f.onlyFor == 0 || f.onlyFor == o.ID)
 			shared := f.Object == record && o.Stored() && (o.Kind == "record" || !strings.HasPrefix(f.Name, "owner_"))
-			if f.RemovedAt != "" || !own && !shared {
+			if f.RemovedAt != "" || !own && !shared || f.linked != "" && e.sibling(f.linked) == nil {
 				continue
 			}
 			o.Fields, o.byName[f.Name] = append(o.Fields, f), f
@@ -578,7 +589,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 					}
 				}
 			}
-			if f.Type == "formula" && f.parsed == nil && f.Broken == "" {
+			if f.Type == "formula" && f.parsed == nil && f.Broken == "" && f.bond == nil {
 				if f.parsed, err = Parse(f.Formula, formulas, Place{Object: o.Name, Gives: gives[f.FormulaType], User: true}); err != nil {
 					f.Broken = err.Error()
 				}

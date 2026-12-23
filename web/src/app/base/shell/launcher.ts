@@ -14,7 +14,7 @@ declare module '../parts' {
   interface Places { launch: { is: Type<unknown>; reads: string[] }; commands: () => () => Command[] }
 }
 
-interface Row { does?: Command; place?: Place; hit?: Hit }
+interface Row { does?: Command; place?: Place; hit?: Hit; away?: string }
 
 @Component({
   selector: 'app-launcher',
@@ -67,7 +67,9 @@ export class Launcher {
   private readonly doRows = computed(() => this.does().map(does => ({ does }) as Row));
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));
   private readonly hitRows = computed(() => this.hits().map(hit => ({ hit }) as Row));
-  readonly rows = computed(() => [...this.doRows(), ...this.placeRows(), ...this.hitRows()]);
+  /** What other apps answer to what is typed, once they have. */
+  readonly elsewhere = signal<Row[] | undefined>([]);
+  readonly rows = computed(() => [...this.doRows(), ...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
   private asked = 0;
   private supplied?: Promise<void>;
 
@@ -124,6 +126,7 @@ export class Launcher {
 
   protected async typed(q: string) {
     this.entered = undefined;
+    if (q !== this.q()) this.elsewhere.set(undefined);
     this.q.set(q);
     this.open.set(true);
     this.at.set(0);
@@ -152,14 +155,17 @@ export class Launcher {
     }
   }
 
-  private entered?: Event;
-  private enter(e: Event) {
+  entered?: Event;
+  enter(e: Event) {
     this.entered = undefined;
     const row = this.rows()[this.at()];
+    // With nothing here, what the other apps answer is waited for: a key of theirs goes to its record.
+    if (!row && this.q().trim() && !this.elsewhere()) return void (this.entered = e);
     row ? this.go(e, row) : this.q().trim() && this.all(e);
   }
 
   go(e: Event, row: Row) {
+    if (row.away) return location.assign(row.away);
     if (row.place?.kind === 'people') return e.type === 'click' ? undefined : void window.open(this.shell.address(row.place)!, '_blank');
     e.preventDefault();
     this.typed('');
