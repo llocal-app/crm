@@ -41,7 +41,7 @@ func (s *Select) audience(c string) string {
 	if me == 0 {
 		return c + ".audience IS NULL"
 	}
-	return fmt.Sprintf(`(%[1]s.audience IS NULL OR EXISTS (SELECT 1 FROM item ai WHERE ai.conversation_id = %[1]s.id AND ai.created_by = %[2]d)
+	return fmt.Sprintf(`(%[1]s.audience IS NULL OR EXISTS (SELECT 1 FROM item ai WHERE ai.conversation_id = %[1]s.id AND ai.answers_id IS NULL AND ai.created_by = %[2]d)
 		OR EXISTS (SELECT 1 FROM conversation_link al WHERE al.conversation_id = %[1]s.id AND al.reason IN ('put', 'source') AND %[3]s))`, c, me, s.keptFor(c+".audience", "al.record_id"))
 }
 

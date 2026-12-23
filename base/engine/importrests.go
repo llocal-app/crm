@@ -54,7 +54,7 @@ func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
 	if err != nil {
 		return nil, err
 	}
-	worked, err := idsIn(ctx, e.db, `SELECT id FROM record r WHERE id IN `+came+` AND (updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
+	worked, err := idsIn(ctx, e.db, `SELECT id FROM record r WHERE id IN `+came+` AND (updated_by IS NOT NULL OR `+writtenOn("r.id")+`
 		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL AND id NOT IN (SELECT file_id FROM import_made WHERE file_id IS NOT NULL)))`)
 	if err != nil {
 		return nil, err

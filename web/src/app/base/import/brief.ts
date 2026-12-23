@@ -235,7 +235,7 @@ export class MoveBrief extends SetupMove {
   protected readonly seen = computed(() => { const ch = this.check(); return ch && own().seen?.(ch); });
   protected readonly fresh = computed<[string, string][]>(() => {
     const field = t('brief.fresh.field', 'field'), stage = t('brief.fresh.status', 'status');
-    if (this.run()?.state === 'done') return (this.plan()?.made ?? []).map(m => [m.field?.startsWith('stage:') ? stage : field, m.label]);
+    if (this.run()?.state === 'done') return (this.plan()?.made ?? []).map(m => [m.value ? this.api.field(m.object, m.field!)?.label ?? field : m.field?.startsWith('stage:') ? stage : field, m.label]);
     const out: [string, string][] = [];
     for (const om of this.map()?.objects ?? []) for (const fm of om.fields) {
       if (fm.make && fm.to) out.push([field, fm.label || fm.source]);

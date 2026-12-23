@@ -54,6 +54,10 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 			if form != "" {
 				one["through"] = form
 			}
+			if mine && system == "imap" {
+				// It has no web page: its files are read through here.
+				one["reads"] = true
+			}
 			var attached []int64
 			json.Unmarshal([]byte(files), &attached)
 			if len(attached) > 0 {

@@ -215,8 +215,20 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
+- `ConnectByPassword` connects any mailbox by its address and a password, once its IMAP and SMTP servers both took it
+  (`engine/imap.go`, `imapbox.go`, `smtp.go`; `servers.go` finds them). It only looks: nothing there is marked, moved or
+  deleted. A server is dialled at a public address alone, on 993, 465 or 587, over TLS; every answer has a size and a time
+  it may take, a mailbox as a whole too. A password counts as refused from before it is given, one is tried at a time, and
+  refused, not again until there is another; a host that says there were too many is left alone. An address that was somebody
+  else's here is passed on by an Admin alone. `e.SharedMail` has an app take no mailbox of a person's own. `e.Owns` has an app say no to an
+  address, `AllowPasswords` switches the whole road off, and the form is `web/mail/password.ts`. Its mail is trusted as
+  someone's answer only where the provider's own verdict is known (`Login.verdict`). An address there may have a server of
+  its own (`WriteAs`). `mailtest` stands in for a host in tests, `cmd/mailhost` on a laptop, through `<NAME>_HOSTS`.
 - A mailbox writes as each address in `mailbox_address` (a connection's `sends_as`), which Gmail is asked for at every pass. A letter
   goes from its row's `from_address`, else a personal mailbox's default or a shared one's own, with the name beside it.
+- A connection that ends, by whatever hand, stops its mailboxes and drops their keys (`connection_ended`), and somebody who
+  leaves takes their own with them (`user_left`).
+- An address header is read with `ParseAddress` and `ParseAddresses`, never `net/mail` alone: a long one costs its square.
 - A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
@@ -309,6 +321,8 @@ In an app's engine:
 - `e.KeptTo(engine.Teams, engine.Roles(titles))` lets a note be kept to a team or a role the writer is
   in, or to an `Audience` of the app's own, the same as things are shared with; `Among` is told the record the note
   is on, and `Offered` leaves out what its writer may not keep to. Every road reads the one rule in `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
+- a note `Answers` another: it is one more item of the same conversation, one level deep, so its readers are that note's. A `Spoken` says
+  whose it is a reply to, a timeline has them as `replies`, and a `TalkKind` whose `replies` is true has the button for one;
 - a write that takes words takes a `Prose`, and `w.Reads(prose)` gives its plain words and its document.
   `w.Note` does all of it; a kind of item an app writes itself calls `w.Takes(item, reading, …)` after.
 

@@ -331,7 +331,7 @@ export class MoveMap {
     return d === 'skip' ? t('move.map.dup.skip', 'Leave it as it is') : d === 'add' ? t('move.map.dup.add', 'Add another') : t('move.map.dup.update', 'Update it');
   }
   protected madeObject(to: string) { return !!to && !!this.plan().made?.some(x => x.object === to && !x.field); }
-  protected madeField(l: Line) { return !!this.plan().made?.some(x => x.object === l.om.to && x.field === l.fm.to); }
+  protected madeField(l: Line) { return !!this.plan().made?.some(x => x.object === l.om.to && x.field === l.fm.to && !x.value); }
   protected fieldLabel(l: Line) { return this.targets(l.om).find(f => f.name === l.fm.to)?.label ?? this.api.field(l.om.to, l.fm.to)?.label ?? l.fm.to; }
   protected stages(object: string) { return (this.api.cat()?.pipelines ?? []).filter(p => p.object === object).flatMap(p => p.stages.filter(s => s.is_active)); }
   protected stageOf(object: string, name: string) { return this.stages(object).find(s => s.name.toLowerCase() === name.toLowerCase()); }

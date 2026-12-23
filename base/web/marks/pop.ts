@@ -88,7 +88,10 @@ export class Pop {
   private padded?: { box: HTMLElement; was: string };
 
   private readonly escape = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && !this.el().nativeElement.contains(document.activeElement)) this.close();
+    if (e.key !== 'Escape' || this.el().nativeElement.contains(document.activeElement)) return;
+    // The dialog it is in stays open.
+    e.preventDefault();
+    this.close();
   };
   private readonly outside = (e: Event) => {
     const t = e.target as Node;

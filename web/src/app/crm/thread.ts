@@ -66,6 +66,7 @@ export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!l
                   <!-- Each file it came with by name; they stay at the provider, so a press opens the original there. -->
                   @for (a of m.mail.attached ?? []; track $index) {
                     @if (m.url) {<a class="chip" [href]="m.url" target="_blank" rel="noopener noreferrer" [title]="opens(m)"><app-file [name]="a.name" /><span class="ml-n">{{ a.name }}</span><span class="meta">{{ size(a.size) }}</span></a>}
+                    @else if (m.mail.reads) {<a class="chip" [href]="'/api/mail/' + m.id + '/files/' + $index" download rel="noopener"><app-file [name]="a.name" /><span class="ml-n">{{ a.name }}</span><span class="meta">{{ size(a.size) }}</span></a>}
                     @else {<span class="chip"><app-file [name]="a.name" /><span class="ml-n">{{ a.name }}</span><span class="meta">{{ size(a.size) }}</span></span>}
                   } @empty {<span class="chip"><app-i m="attach" [s]="14" />Has attachments</span>}
                   @if (m.mail.is_mine) {<button type="button" class="btn quiet sm" (click)="save(m)">Save to record</button>}
@@ -77,7 +78,7 @@ export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!l
                 @switch (state(m)) {
                   @case ('sent') {<span class="th-ok"><app-i m="done" [s]="14" [b]="true" />Sent</span>}
                   @case ('practice') {<span class="th-prac"><span class="chip ml-prac">{{ practiceWord() }}</span>{{ keptNobody() }}</span>}
-                  @case ('sending') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Sending</span>}
+                  @case ('sending') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Sending</span>@if (m.mail.error) {<span class="meta">{{ m.mail.error }}</span>}}
                   @case ('failed') {<app-late [title]="m.mail.error">Not sent</app-late>@if (m.mail.error) {<span class="meta">{{ m.mail.error }}</span>}}
                   @case ('bounced') {<app-late>Bounced</app-late><span class="meta">Check the address</span>}
                 }
@@ -170,7 +171,7 @@ export class Thread {
   }
   protected readonly linked = linked;
   protected readonly unlinked = unlinked;
-  protected opens(m: Msg) { return ({ google: 'Open in Gmail', microsoft: 'Open in Outlook' } as Record<string, string>)[m.mail.system] ?? ''; }
+  protected opens(m: Msg) { return ({ google: 'Open in Gmail', imap: 'Open in Gmail', microsoft: 'Open in Outlook' } as Record<string, string>)[m.mail.system] ?? ''; }
 
   /** A reply to any message of the thread: to who wrote it, or for one of ours to whom it went. */
   protected reply(m: Msg) {

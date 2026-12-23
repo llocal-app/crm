@@ -113,7 +113,7 @@ export interface MachineKey { id: number; name: string; role: string; hint: stri
 
 export interface Kinds { records: number; activities: number; files: number }
 export interface ImportTally { rows: number; staged: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; of: Kinds; done: Kinds }
-export interface Made { object: string; field?: string; label: string }
+export interface Made { object: string; field?: string; label: string; value?: string }
 export const plainName = (name: string) => {
   const s = name.replace(/__c$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
   return s.charAt(0).toUpperCase() + s.slice(1);

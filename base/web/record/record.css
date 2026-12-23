@@ -555,8 +555,11 @@ span.tl-out{color:var(--ink-soft)}
 .tl-by{flex:none;margin-inline-start:auto;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .tl-t .tl-by+time{margin-inline-start:0}
 .tl-when{display:inline-flex;flex:none;margin-inline-start:auto}
-@media (hover:hover){.tl-when:hover time{color:var(--accent-ink)}.tl-react{opacity:0}.tl-i:hover .tl-react,.tl-react:focus-visible,.tl-react[aria-expanded=true]{opacity:1}}
+@media (hover:hover){.tl-when:hover time{color:var(--accent-ink)}.tl-react{opacity:0}.tl-i:hover:not(:has(.tl-i:hover))>.tl-t .tl-react,.tl-react:focus-visible,.tl-react[aria-expanded=true]{opacity:1}}
 .tl-i.linked .tl-b{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
+.tl-re{grid-column:2;margin-top:var(--space-4)}
+.tl-re>.tl-i{padding-bottom:var(--space-3)}
+.tl-re>.tl-i.end{padding-bottom:0}
 .tl-rs{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .tl-r{position:relative;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);cursor:pointer}
 .tl-r.on{background:var(--accent-tint);box-shadow:inset 0 0 0 1px var(--accent-line);color:var(--accent-ink)}

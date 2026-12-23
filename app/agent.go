@@ -21,13 +21,24 @@ func (a *api) checklist() {
 		if err != nil {
 			return nil, err
 		}
-		mail := app.Step{Key: "mail", Skills: []string{"crm-connect-google", "crm-connect-microsoft"}}
+		mail := app.Step{Key: "mail", Skills: []string{"crm-connect-google", "crm-connect-microsoft", "crm-connect-mailbox"}}
 		chat := app.Step{Key: "chat", Skills: []string{"crm-connect-slack", "crm-connect-microsoft"}}
 		zoom := app.Step{Key: "zoom", Skills: []string{"crm-connect-zoom"}}
 		for _, x := range apps {
 			into := map[string]*app.Step{"google": &mail, "microsoft": &mail, "slack": &chat, "zoom": &zoom}[x.Kind]
 			if x.State == "ready" && !into.Done {
 				into.Done, into.By, into.At = true, x.Kind, x.TestedAt
+			}
+		}
+		if !mail.Done {
+			mine, err := a.e.Engine.Connections(ctx, v)
+			if err != nil {
+				return nil, err
+			}
+			for _, c := range mine {
+				if c.System == "imap" && c.State == "connected" {
+					mail.Done, mail.By, mail.At = true, c.System, &c.ConnectedAt
+				}
 			}
 		}
 		if len(channels) > 0 && !chat.Done {

@@ -85,11 +85,10 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await page.getByRole('button', { name: 'Pull again' }).click();
   await page.waitForURL(/\/setup\/import\/905$/);
   await expect(pulling.getByText('Reading what is there')).toBeVisible();
-  // A page that can no longer look says so, with a way to look again, rather than seeming to read on.
+  // A page that can no longer look says so, and asks again by itself.
   await page.unroute(/\/api\/setup\/imports\/905$/);
   await page.route(/\/api\/setup\/imports\/905$/, r => r.abort());
-  await expect(page.getByRole('alert').getByRole('heading')).toHaveText('This move didn’t load', { timeout: 10_000 });
-  await expect(page.getByRole('alert').getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(pulling.getByText('No answer just now. This page asks again by itself.')).toBeVisible({ timeout: 20_000 });
   await whole(page, '26-pull-unreachable');
   await page.unroute(/\/api\/setup\/imports\/905$/);
   // A key Zendesk no longer takes can't pull again: connecting again with a new one is the one way on, as its sentence says.
@@ -196,7 +195,7 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await expect(counted.locator('li', { hasText: 'Files' })).toContainText('1 was refused: each is listed below with why.');
   await expect(counted.locator('li', { has: page.locator('b', { hasText: /^Accounts$/ }) })).toContainText('from Organizations');
   await expect(counted.locator('li', { has: page.locator('b', { hasText: /^Accounts$/ }) })).toContainText('3 joined');
-  await expect(page.getByRole('region', { name: 'Needs a look' }).locator('li', { hasText: 'video.mp4' })).toContainText('It is over 25 MB, the most the CRM keeps, so it didn’t come. It is still in Zendesk.');
+  await expect(page.getByRole('region', { name: 'Needs a look' }).locator('li', { hasText: 'video.mp4' })).toContainText('It is over 25 MB, the most a move brings, so it didn’t come. It is still in Zendesk.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('From Zendesk, Dec 6');
   // Until the switch: what to do meanwhile is said on the page; Finish waits its turn.
   const until = page.getByRole('region', { name: 'Until the day you switch' });

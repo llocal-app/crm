@@ -52,7 +52,7 @@ test('saving a changed view: as a new one for only me, then updating it, then fo
 
 test('rows stay under the hand that changes them', async ({ page }) => {
   const name = unique('Held'), row = (n: string) => rows(page).filter({ hasText: `${name} ${n}` });
-  for (const n of ['A', 'B', 'C']) expect((await page.request.post('/api/records/account', { data: { values: { name: `${name} ${n}` } } })).ok()).toBe(true);
+  for (const n of ['A', 'B', 'C']) expect((await page.request.post('/api/records/account', { data: { values: { name: `${name} ${n}`, industry: 'Hospitality' } } })).ok()).toBe(true);
   await page.goto(`/o/account?scope=all&q=${name}&cols=name,phone&s=name&f=${encodeURIComponent(JSON.stringify([{ field: 'phone', op: 'blank' }]))}`);
   await expect(page.locator('.dt tfoot')).toContainText('3 accounts');
   const stood = await row('B').boundingBox();
