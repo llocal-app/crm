@@ -190,9 +190,6 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			return err
 		}
 		said := Nullable(strings.TrimSpace(comment))
-		if kind.Valid {
-			said = nil
-		}
 		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, new_value, changed_at, changed_by, through) VALUES (?, 'approval', ?, ?, ?, ?, ?)`,
 			record, answer, said, w.Now, v.ID, w.Through()); err != nil {
 			return err
