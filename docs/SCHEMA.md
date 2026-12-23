@@ -2348,6 +2348,8 @@ CREATE TABLE mailbox_address (            -- what a mailbox may write as: its ow
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),   -- what a new letter goes from
   PRIMARY KEY (mailbox_id, address)
 ) STRICT, WITHOUT ROWID;
+CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox
+  BEGIN INSERT INTO mailbox_address (mailbox_id, address, is_default) VALUES (NEW.id, NEW.address, 1); END;
 
 CREATE TABLE sync_failure (
   id             INTEGER PRIMARY KEY,
