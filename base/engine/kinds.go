@@ -121,7 +121,10 @@ func (f *Field) places() int {
 }
 
 func (f *Field) decimal(v any) json.Number {
-	if x, ok := v.(float64); ok {
+	switch x := v.(type) {
+	case json.Number:
+		return x
+	case float64:
 		v = int64(math.Round(x))
 	}
 	text := new(big.Rat).SetFrac(big.NewInt(Num(v)), power(f.places())).FloatString(f.places())
