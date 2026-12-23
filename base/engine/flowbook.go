@@ -32,6 +32,7 @@ type Flow struct {
 	LastError *string       `json:"last_run_error"`
 	FailedDay int           `json:"failed_last_day"`
 	Running   int           `json:"waiting_runs"`
+	Labels    []string      `json:"labels,omitempty"`
 	Broken    []Problem     `json:"broken,omitempty"` // why one that is on can't run any more
 	Versions  []FlowVersion `json:"versions,omitempty"`
 }
@@ -51,16 +52,16 @@ const flowsSQL = `SELECT f.id, f.name, f.within, o.name, f.template, f.is_active
 	(SELECT coalesce(nullif(r.outcome, ''), r.state) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
 	(SELECT coalesce(nullif(json_extract(r.steps_done, '$[#-1].fix'), ''), nullif(r.error, '')) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
 	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state = 'failed' AND r.ended_at > ?),
-	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state IN ('running', 'waiting'))
+	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state IN ('running', 'waiting')), f.labels
 	FROM flow f LEFT JOIN _object o ON o.id = f.object_id`
 
 func scanFlow(rows *sql.Rows) (Flow, error) {
 	var f Flow
 	var object sql.NullString
-	var within string
-	err := rows.Scan(&f.ID, &f.Name, &within, &object, &f.Template, &f.On, &f.Live, &f.Latest, &f.Trigger, &f.LastRunAt, &f.LastState, &f.LastError, &f.FailedDay, &f.Running)
+	var within, labels string
+	err := rows.Scan(&f.ID, &f.Name, &within, &object, &f.Template, &f.On, &f.Live, &f.Latest, &f.Trigger, &f.LastRunAt, &f.LastState, &f.LastError, &f.FailedDay, &f.Running, &labels)
 	f.Object, f.Change, f.Stop = object.String, true, true
-	return f, CmpErr(err, json.Unmarshal([]byte(cmp.Or(within, "[]")), &f.Within))
+	return f, errors.Join(err, json.Unmarshal([]byte(cmp.Or(within, "[]")), &f.Within), json.Unmarshal([]byte(cmp.Or(labels, "[]")), &f.Labels))
 }
 
 // Flows are every flow, or those that reach one place: its own, and the company's by name alone.
@@ -259,10 +260,10 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		if err := e.vouch(w.Ctx, w.Tx, &spec); err != nil {
 			return err
 		}
-		if err := e.letOut(w.Ctx, w.Tx, v, spec.ID, &spec); err != nil {
+		if err := e.letOut(w.Ctx, w.Tx, v, spec.ID, &spec); err != nil && !(spec.brought && TurnedDown(err)) {
 			return err
 		}
-		if _, problems := w.e.Compile(w.Ctx, w.Tx, c, spec); len(problems) > 0 {
+		if _, problems := w.e.Compile(w.Ctx, w.Tx, c, spec); len(problems) > 0 && !(spec.brought && brings(problems)) {
 			return AllWrong(problems)
 		}
 		id = spec.ID
@@ -286,7 +287,7 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		}
 		if err := w.Exec(`INSERT INTO flow_version (flow_id, number, trigger_kind, trigger_detail, criteria, steps, runs, stop_when, run_by, terms, created_at, created_by, by_admin)
 			VALUES (?1, (SELECT coalesce(max(number), 0) + 1 FROM flow_version WHERE flow_id = ?1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			append(append([]any{id}, spec.row()...), w.Now, w.Me(), v.Admin)...); err != nil {
+			append(append([]any{id}, spec.row()...), w.Now, w.Me(), v.Admin && !spec.brought)...); err != nil {
 			return err
 		}
 		was := spec.ID

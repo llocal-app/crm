@@ -321,7 +321,7 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 		err = e.db.QueryRowContext(ctx, `SELECT f.id FROM flow f JOIN flow_version v ON v.id = f.version_id, json_tree(v.steps) s
 			WHERE f.object_id = ? AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = ?`, o.ID, hook).Scan(&flow)
 		if err == sql.ErrNoRows {
-			flow, err = e.SaveFlow(ctx, v, FlowSpec{Name: e.freeName(ctx, i18n.T("call.changes_flow", "Send {plural} to {name}", "plural", o.Plural, "name", name).String()),
+			flow, err = e.SaveFlow(ctx, v, FlowSpec{Name: e.freeName(ctx, i18n.T("call.changes_flow", "Send {plural} to {name}", "plural", o.Plural, "name", name).String(), nil),
 				Object: o.Name, Trigger: "any_change", Steps: []Step{{Do: "call", Webhook: hook}}})
 		}
 		if err != nil {
@@ -335,8 +335,8 @@ func (e *Engine) SendChanges(ctx context.Context, v *Viewer, hook int64, objects
 	return out, nil
 }
 
-func (e *Engine) freeName(ctx context.Context, name string) string {
-	for n := 2; e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE name = ?`, name) == nil; n++ {
+func (e *Engine) freeName(ctx context.Context, name string, within []int64) string {
+	for n := 2; e.Exists(ctx, e.db, `SELECT 1 FROM flow WHERE name = ? AND within = ?`, name, placed(within)) == nil; n++ {
 		name = fmt.Sprintf("%s %d", strings.TrimSuffix(name, fmt.Sprintf(" %d", n-1)), n)
 	}
 	return name

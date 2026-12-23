@@ -27,6 +27,7 @@ type FlowSpec struct {
 	Within   []int64  `json:"within,omitempty"`
 	Ready    string   `json:"ready,omitempty"` // the ready-made one it starts as, which its place then has
 	Terms
+	brought bool // from a file: kept with what is wrong with it, for whoever brought it to put right
 }
 
 type Terms struct {

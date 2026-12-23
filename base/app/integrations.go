@@ -111,6 +111,15 @@ func (a *App) integrationRoutes(on shared) {
 	on.Post("/api/setup/webhooks/{id}/start", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.StartWebhook(r.Context(), v, ID(r))
 	}))
+	on.Put("/api/setup/webhooks/{id}/headers", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Headers []engine.CallHeader `json:"headers"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.SetCallHeaders(r.Context(), v, ID(r), in.Headers)
+	}))
 	on.Post("/api/setup/webhooks/{id}/changes", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Objects []string `json:"objects"`

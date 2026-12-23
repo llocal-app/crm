@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"strconv"
 
@@ -28,6 +30,42 @@ func (a *App) flowRoutes(on shared) {
 		return a.E.Flow(r.Context(), v, id)
 	}))
 	on.Get("/api/setup/flows/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.Flow(r.Context(), v, ID(r)) }))
+	on.Get("/api/setup/flows/{id}/file", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+		f, err := a.E.FlowOut(r.Context(), v, ID(r))
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name + ".flow.json"}))
+		out := json.NewEncoder(w)
+		out.SetIndent("", "  ")
+		return out.Encode(f)
+	}))
+	on.Post("/api/setup/flows/file", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.FlowFile
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		var within []int64
+		if place := asked(r, "within"); place != 0 {
+			within = []int64{place}
+		}
+		id, err := a.E.FlowIn(r.Context(), v, in, within)
+		if err != nil {
+			return nil, err
+		}
+		return a.E.Flow(r.Context(), v, id)
+	}))
+	on.Put("/api/setup/flows/{id}/labels", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Labels []string `json:"labels"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.LabelFlow(r.Context(), v, ID(r), in.Labels)
+	}))
 	on.Post("/api/setup/flows/{id}/switch", a.As(a.switchFlow))
 	on.Post("/api/setup/flows/{id}/run", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
@@ -187,6 +225,9 @@ const flowShape = `A flow is {name, object, trigger, trigger_detail, criteria, m
 	`{{#found}}{{Name}}: {{url}} {{/}} for a line each, with .size, .first, .join(", "), and on any value .toUpperCase(), .replace("a", "b"), .plusDays(3), .format("yyyy-MM-dd") and the like. What can't be read is refused by name.`
 
 func (a *App) flowTools(on shared) {
+	on.Tool("PUT /api/setup/flows/{id}/labels", kit.Tool{Name: "label_flow", Title: "Label a flow",
+		Description: "Gives a flow the labels it is found by in the list, in place of those it had. They change nothing of what it does.",
+		Input:       Args("id integer: the flow's id, from list_flows", "labels strings: the whole list, 10 at most; empty for none")})
 	on.Tool("GET /api/setup/flows", kit.Tool{Name: "list_flows", Title: "List the flows",
 		Description: "For an Admin: every flow (an automation: when this happens, if that holds, do these steps), each with its id, name, object, trigger, whether it is switched on, " +
 			"the version that runs and the newest version, when it last ran, how its last run ended and its error, and how many runs failed in the last day. " +
