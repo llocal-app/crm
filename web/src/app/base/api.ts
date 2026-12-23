@@ -154,7 +154,6 @@ export class Api {
   pipeline(object: string): Pipeline | undefined { return this.cat()?.pipelines.find(p => p.object === object && p.is_default) ?? this.cat()?.pipelines.find(p => p.object === object); }
   stage(id: number): Stage | undefined { return this.stages().get(id)?.stage; }
   stalled(r: Rec) { return stalled(r['last_activity_at'], this.stage(r['stage_id'])?.stall_days); }
-  stallDays(object: string) { return Math.min(...(this.pipeline(object)?.stages ?? []).filter(s => s.category === 'open').map(s => s.stall_days ?? 14), 14); }
   isPath(p: Pipeline | undefined) { return !!p?.stages.some(s => s.category === 'won'); }
   dashes(id: number): readonly [number, number] | 'won' | 'lost' {
     const at = this.stages().get(id);
@@ -206,13 +205,10 @@ export class Api {
   }
   list(object: string, q: Query = {}) { return firstValueFrom(this.http.get<Page>(`/api/records/${object}`, this.params(object, q))); }
   totals(object: string, q: Query, sums: string[] = []) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(',') }))); }
-  board(object: string, q: Query, sums: string[], group: string, each = 20) { return firstValueFrom(this.http.get<Totals>(`/api/records/${object}`, this.params(object, q, { totals: sums.join(','), group, each: String(each) }))); }
   get(object: string, id: number, fields: string[] = []) { return firstValueFrom(this.http.get<Rec>(`/api/records/${object}/${id}`, { params: fields.length ? { fields: fields.join(',') } : {} })); }
   create(object: string, values: Rec) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}`, { values })); }
   change(object: string, id: number, values: Rec, was: Rec) { return firstValueFrom(this.http.patch<Rec>(`/api/records/${object}/${id}`, { values, was })).then(held); }
   remove(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}`)); }
-  take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
-  bulk(object: string, ids: number[], change: { values?: Rec; delete?: boolean }) { return firstValueFrom(this.http.post<{ held?: string[] } | null>(`/api/records/${object}/bulk`, { ids, ...change })).then(r => held(r && { held: r.held?.join(' ') })); }
 
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
   starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }

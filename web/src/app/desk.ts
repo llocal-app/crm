@@ -3,6 +3,7 @@ import { Component, ViewEncapsulation, computed, effect, inject, input, signal, 
 import { again } from './base/again';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { ListApi } from './base/list/api';
 import { Reader, RecordApi } from './base/record/api';
 import { called, first, list, since, span, when } from './base/format';
 import { plural } from './plural';
@@ -282,6 +283,7 @@ export class Desk {
   readonly view = input<string>();
   protected readonly api = inject(Api);
   private readonly records = inject(RecordApi);
+  private readonly lists = inject(ListApi);
   protected readonly shell = inject(Shell);
   private readonly desk = inject(Support);
   private readonly router = inject(Router);
@@ -529,7 +531,7 @@ export class Desk {
     let lost = '';
     for (const r of mine) {
       try {
-        await this.api.take('case', r['id']);
+        await this.records.take('case', r['id']);
         got.push(r);
       } catch (e) {
         lost ||= refusal(e).lines.map(l => l.text).join(' ');
@@ -567,7 +569,7 @@ export class Desk {
       // Given to someone else, a case may leave the agent's sight: each is asked for by itself, and answers that it was done.
       if ('owner_id' in values || 'owner_team_id' in values) for (const r of rows) await this.desk.submit(r['id'], { values: undoing ? { owner_id: r['owner_id'] ?? null, owner_team_id: r['owner_team_id'] ?? null } : values });
       else if (undoing) for (const r of rows) await this.api.change('case', r['id'], Object.fromEntries(Object.keys(values).map(k => [k, r[k] ?? null])), values);
-      else await this.api.bulk('case', rows.map(r => r['id']), { values });
+      else await this.lists.bulk('case', rows.map(r => r['id']), { values });
       this.selected.set(this.empty);
       // Many at once can be taken back, each case to what it was.
       if (!undoing && rows.length > 1) this.toasts.show(t('desk.changed', '{n, plural, one {# case} other {# cases}} changed', { n: rows.length }), { undo: () => this.change(rows, values, true) });

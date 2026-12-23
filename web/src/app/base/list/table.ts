@@ -2,6 +2,7 @@ import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, OutputEmitterRef, afterNextRender, computed, effect, inject, input, model, output, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
+import { ListApi } from './api';
 import { Toasts } from '../../ui';
 import { called, daysTo, span, stalled } from '../format';
 import { t } from '../i18n';
@@ -261,6 +262,7 @@ export class Table {
     setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`th[data-f="${f.name}"] .th-b`)?.focus());
   }
   protected readonly api = inject(Api);
+  private readonly lists = inject(ListApi);
   private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -321,7 +323,7 @@ export class Table {
   protected readonly widest = computed(() => Math.max(1, ...this.rows().map(r => +(r[this.sum().amount?.name ?? ''] ?? 0))));
   protected readonly t = t;
   protected readonly called = called;
-  protected stallSpan() { return span(this.api.stallDays(this.object().name) * 1440); }
+  protected stallSpan() { return span(this.lists.stallDays(this.object().name) * 1440); }
   protected waited(since: string) { return span((Date.now() - Date.parse(since)) / 60000); }
   protected readonly editing = signal<{ id: number; field: string } | undefined>(undefined);
   protected readonly draft = signal<Rec>({});

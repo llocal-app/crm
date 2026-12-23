@@ -1181,7 +1181,7 @@ export class CasePage {
     if (!this.may() || !this.canTake()) return;
     if (r['owner_id'] != null) return this.act(async () => (await this.desk.submit(r['id'], { values: { owner_id: me }, was: { owner_id: r['owner_id'] ?? null } })).case);
     await this.act(async () => {
-      const got = await this.api.take('case', r['id']);
+      const got = await this.records.take('case', r['id']);
       this.toasts.show(t('desk.took_one', 'You took {number}', { number: called(r['number']) }), { undo: () => this.act(async () => (await this.desk.submit(r['id'], { values: { owner_id: null }, was: { owner_id: me } })).case) });
       return got;
     });

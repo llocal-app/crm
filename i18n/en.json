@@ -682,7 +682,7 @@
   "escalate.find_hint": "A key, or words of the summary",
   "escalate.go": "Escalate",
   "escalate.issues": "Issues",
-  "escalate.let_in": "{app} can’t make issues in {project} by itself yet. In {there}, add it under that project’s Access, as a member.",
+  "escalate.let_in": "{project} isn’t open to {app} by itself yet. In {there}, add it under that project’s Access, as a member.",
   "escalate.link": "Link",
   "escalate.made": "{key} is linked to this case",
   "escalate.needed": "{project} needs {fields}",

@@ -241,7 +241,7 @@ func (e *Engine) EscalatesTo(ctx context.Context, v *base.Viewer, project, typ s
 	i := slices.IndexFunc(there.Records, func(p Takes) bool { return project == "" || p.Key == project })
 	switch {
 	case i < 0 && !v.Present():
-		return nil, base.Refusing(403, i18n.T("escalate.let_in", "{app} can’t make issues in {project} by itself yet. In {there}, add it under that project’s Access, as a member.", "project", project, "there", e.LinkedApp(tracker).Name))
+		return nil, base.Refusing(403, i18n.T("escalate.let_in", "{project} isn’t open to {app} by itself yet. In {there}, add it under that project’s Access, as a member.", "project", project, "there", e.LinkedApp(tracker).Name))
 	case len(there.Records) == 0:
 		return nil, base.Refusing(403, i18n.T("escalate.nowhere", "There’s no project there you may make an issue in."))
 	case i < 0:

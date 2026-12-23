@@ -682,7 +682,7 @@
   "escalate.find_hint": "Klucz albo słowa z tytułu",
   "escalate.go": "Przekaż dalej",
   "escalate.issues": "Zgłoszenia",
-  "escalate.let_in": "{app} nie może jeszcze samodzielnie tworzyć zgłoszeń w {project}. W {there} dodaj ją w Dostępie tego projektu jako członka.",
+  "escalate.let_in": "Projekt {project} nie jest jeszcze otwarty dla {app} bez udziału człowieka. W {there} dodaj ją w Dostępie tego projektu jako członka.",
   "escalate.link": "Połącz",
   "escalate.made": "{key} połączono z tą sprawą",
   "escalate.needed": "{project} wymaga: {fields}",

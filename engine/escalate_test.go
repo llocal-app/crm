@@ -237,7 +237,7 @@ func TestAStepTriedAgainMakesNoSecondIssue(t *testing.T) {
 	step := func(own *EscalateStep) base.FlowSpec {
 		return base.FlowSpec{Name: "Hand on", Object: "case", Trigger: "by_hand", Steps: []base.Step{{Do: "escalate", Own: own}}}
 	}
-	const letIn = "can’t make issues in PAY by itself yet. In Projects, add it under that project’s Access"
+	const letIn = "PAY isn’t open to the CRM by itself yet. In Projects, add it under that project’s Access"
 	there.shut = true
 	if _, err := e.SaveFlow(ctx, ana, step(&EscalateStep{Project: "PAY"})); err == nil || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), "steps.0.project") || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), letIn) {
 		t.Errorf("a step into a project that isn't open to the app by itself: %v", err)
