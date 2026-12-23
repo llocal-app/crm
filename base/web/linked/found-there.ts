@@ -38,6 +38,7 @@ export class FoundThere {
     effect(onCleanup => {
       const q = this.q().trim(), some = this.linked.places().length > 0;
       this.show([]);
+      if (!this.linked.known()) return this.l.elsewhere.set(undefined);
       if (!some || q.length < 2) return;
       let live = true;
       this.l.elsewhere.set(undefined);

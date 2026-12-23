@@ -61,6 +61,7 @@ export class Launcher {
   });
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));
   private readonly hitRows = computed(() => this.hits().map(hit => ({ hit }) as Row));
+  /** What other apps answer to what is typed, once they have. */
   readonly elsewhere = signal<Row[] | undefined>([]);
   readonly rows = computed(() => [...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
   private asked = 0;
@@ -116,6 +117,7 @@ export class Launcher {
 
   protected async typed(q: string) {
     this.entered = undefined;
+    if (q !== this.q()) this.elsewhere.set(undefined);
     this.q.set(q);
     this.open.set(true);
     this.at.set(0);

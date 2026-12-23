@@ -16,7 +16,7 @@ import (
 // the case itself is read and changed through /api/records/case like any record. Every read
 // here is the engine's, as the person asking.
 //
-//	GET    /api/cases/views?team=                  the queue's views with their counts: mine, unassigned, skills, open, breaching, solved; with team, of that team's cases
+//	GET    /api/cases/views?team=                  the queue's views with their counts: mine, unassigned, skills, open, breaching, fixed (its issue’s fix is out, while linked), solved; with team, of that team's cases
 //	GET    /api/cases?view=&team=&fields=&after=&limit=  a page of a view's cases, soonest to run out first, then the rest by when they changed
 //	GET    /api/cases/next?view=&team=&after=&seen=  the case after one in a view (passing over those in seen), the one before, its place and the view's count: Next, "3 of 12"
 //	GET    /api/cases/{id}/conversation?before=    a case's conversation, oldest first, a page at a time: replies, the customer's messages, notes

@@ -166,6 +166,7 @@ th.dq-p>.i{display:block;margin-inline-start:4px;color:var(--ink-mute)}
 .cpop.dq-teams button{gap:10px}
 .cpop.dq-teams .count{flex:none}
 /* What a case waits for, in amber. */
+.dq-fix{color:var(--good);font-weight:var(--weight-strong)}
 .dq-waits{color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
 .dq-o .dq-waits{margin-top:4px}
 @media (max-width:639.98px){

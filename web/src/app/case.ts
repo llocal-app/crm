@@ -39,7 +39,7 @@ interface Entry {
   when?: string; first?: boolean;
 }
 const byTime = (a: Said, b: Said) => (a.occurred_at < b.occurred_at ? -1 : a.occurred_at > b.occurred_at ? 1 : a.id - b.id);
-const views: Record<string, string> = { mine: 'Mine', unassigned: 'Unassigned', open: 'All open', breaching: 'At risk', solved: 'Recently solved' };
+const views: Record<string, string> = { mine: 'Mine', unassigned: 'Unassigned', open: 'All open', breaching: 'At risk', fixed: 'Fix is out', solved: 'Recently solved' };
 const origins: Record<string, Meaning> = { Email: 'mail', Web: 'web', Phone: 'call', Chat: 'chat' };
 /** The cases this agent handed out of their own sight, with whom each went to: coming back to one says so. */
 function handed(id: number, to?: string): string | undefined {

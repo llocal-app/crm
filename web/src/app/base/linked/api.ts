@@ -33,8 +33,10 @@ export class LinkedApi {
     }
   }
   private asked?: Promise<void>;
+  /** Whether the host has said which apps there are. */
+  readonly known = signal(false);
 
-  ask() { return (this.asked ??= firstValueFrom(this.http.get<Place[]>('/_llocal/apps')).then(all => this.places.set(all.filter(a => !a.here)), () => {})); }
+  ask() { return (this.asked ??= firstValueFrom(this.http.get<Place[]>('/_llocal/apps')).then(all => this.places.set(all.filter(a => !a.here)), () => {}).then(() => this.known.set(true))); }
   find(q: string, app = '', limit = 5) { return firstValueFrom(this.http.get<Found[]>('/_llocal/search', { params: { q, limit, ...(app && { app }) } })); }
   /** Whether the person may open an app: the host names only those to them. */
   opens(slug: string) { return this.places().some(p => p.slug === slug); }

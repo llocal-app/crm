@@ -14,7 +14,7 @@ import { Logo } from './logo';
   template: `
     @for (a of all(); track a.address) {
       @if (a.results.length || a.asleep || a.failed) {
-        <section class="rth">
+        <section class="rth" [id]="'rth-' + a.slug">
           <h2><app-logo [of]="a" />{{ a.name }}@if (a.results.length) {<app-count [n]="a.results.length" />}</h2>
           @if (a.results.length) {<div class="sheet">@for (r of a.results; track r.address) {<a [href]="r.address"><b><app-match [text]="r.title" [q]="q()" /></b><span class="meta">{{ r.kind }}{{ r.line && ' · ' + r.line }}</span><app-i m="out" [s]="14" /></a>}</div>}
           @if (a.asleep) {<button type="button" class="btn quiet sm" (click)="again(a)">{{ t('found.asleep', 'Look in {name} too', { name: a.name }) }}</button>}
@@ -31,12 +31,15 @@ export class ResultsThere {
     params: () => (this.linked.places().length && this.q().trim().length > 1 ? this.q().trim() : undefined),
     loader: ({ params }) => this.linked.find(params, '', 20).catch(() => [] as Found[]),
   });
-  protected readonly all = computed(() => this.found.value() ?? []);
+  readonly all = computed(() => this.found.value() ?? []);
   /** How many there are, and whether that is known yet. */
   readonly count = computed(() => this.all().reduce((n, a) => n + a.results.length, 0));
   readonly looking = computed(() => this.found.isLoading());
 
   constructor() { this.linked.ask(); }
+
+  /** Brings an app's answers into view: they stand after this app's own. */
+  show(a: Found) { document.getElementById('rth-' + a.slug)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 
   protected async again(a: Found) {
     const [now] = await this.linked.find(this.q().trim(), a.name, 20);

@@ -160,7 +160,7 @@ export class Support {
   setSkills(id: number, skills: number[]) { return firstValueFrom(this.http.put<Routed>(`/api/cases/${id}/skills`, { skills })); }
 
   views() { return firstValueFrom(this.http.get<CaseView[]>('/api/cases/views', { params: this.byTeam() })); }
-  queue(view: string, after = '', limit = 50) { return firstValueFrom(this.http.get<Page>('/api/cases', { params: { view, fields: caseFields.join(','), limit, ...this.byTeam(), ...(after ? { after } : {}) } })); }
+  queue(view: string, after = '', limit = 50) { return firstValueFrom(this.http.get<Page>('/api/cases', { params: { view, fields: [...caseFields, ...(this.api.field('case', 'fix') ? ['fix'] : [])].join(','), limit, ...this.byTeam(), ...(after ? { after } : {}) } })); }
   place(view: string, after: number, seen: number[] = []) { return firstValueFrom(this.http.get<Place>('/api/cases/next', { params: { view, after, ...this.byTeam(), ...(seen.length ? { seen: seen.join(',') } : {}) } })); }
   conversation(id: number, before = 0) { return firstValueFrom(this.http.get<Conversation>(`/api/cases/${id}/conversation`, { params: before ? { before } : {} })); }
   clocks(id: number) { return firstValueFrom(this.http.get<Clock[]>(`/api/cases/${id}/clocks`)); }

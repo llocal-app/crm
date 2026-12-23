@@ -1412,7 +1412,7 @@ func (e *Engine) MergeCase(ctx context.Context, v *base.Viewer, lose, keep int64
 
 // CaseView is one of the queue's views, with how many cases are in it for the viewer.
 type CaseView struct {
-	Name  string `json:"name"` // mine, unassigned, skills, open, breaching, solved
+	Name  string `json:"name"` // mine, unassigned, skills, open, breaching, fixed, solved
 	Label string `json:"label"`
 	Count int64  `json:"count"`
 }
@@ -1444,10 +1444,12 @@ func (e *Engine) queue(ctx context.Context, v *base.Viewer, view string, team in
 		q.Filters = append(q.Filters, base.Filter{Field: "owner_id", Op: "blank", Value: nil}, base.Filter{Field: "id", Op: "in", Value: ids})
 	case "open":
 	case "breaching":
+	case "fixed":
+		q.Filters = append(q.Filters, base.Filter{Field: "fix", Op: "=", Value: "out"})
 	case "solved":
 		q.Filters = []base.Filter{{Field: "solved_at", Op: "=", Value: "last_7_days"}, {Field: "merged_into_id", Op: "blank", Value: nil}}
 	default:
-		return [2]base.Query{}, refuse(400, "A view of cases is mine, unassigned, skills, open, breaching or solved.")
+		return [2]base.Query{}, refuse(400, "A view of cases is mine, unassigned, skills, open, breaching, fixed or solved.")
 	}
 	if team != 0 {
 		q.Filters = append(q.Filters, base.Filter{Field: "owner_team_id", Op: "=", Value: team})
@@ -1468,10 +1470,13 @@ func (e *Engine) queue(ctx context.Context, v *base.Viewer, view string, team in
 }
 
 // CaseViews are the queue's views with their counts, of one team's cases when team is given.
-// My skills is there for someone who holds a skill.
+// My skills is there for someone who holds a skill, and Fix is out while there is a case in it.
 func (e *Engine) CaseViews(ctx context.Context, v *base.Viewer, team int64) ([]CaseView, error) {
-	out := []CaseView{}
-	for _, view := range caseViews {
+	out, views := []CaseView{}, caseViews
+	if e.Catalog().ByName["case"].Field("fix") != nil {
+		views = slices.Insert(slices.Clone(views), len(views)-1, [2]string{"fixed", "Fix is out"})
+	}
+	for _, view := range views {
 		if view[0] == "skills" && (v == nil || e.Exists(ctx, e.DB(), `SELECT 1 FROM user_skill WHERE user_id = ?`, v.ID) != nil) {
 			continue
 		}
@@ -1489,6 +1494,9 @@ func (e *Engine) CaseViews(ctx context.Context, v *base.Viewer, team int64) ([]C
 				return nil, err
 			}
 			one.Count += t.Count
+		}
+		if view[0] == "fixed" && one.Count == 0 {
+			continue
 		}
 		out = append(out, one)
 	}

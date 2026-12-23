@@ -11,6 +11,7 @@ import { Count, Face, Glyph, Meaning, Priority, Tile } from '../marks/marks';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 import { State } from '../marks/state';
+import { Logo } from '../linked/logo';
 import { ResultsThere } from '../linked/results-there';
 import { app } from '../manifest';
 import { partOf } from '../parts';
@@ -26,7 +27,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
   selector: 'app-search',
   styleUrl: './search.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [State, Count, Face, Glyph, Match, NgComponentOutlet, Priority, ResultsThere, RouterLink, Tile, ValueOf],
+  imports: [State, Count, Face, Glyph, Logo, Match, NgComponentOutlet, Priority, ResultsThere, RouterLink, Tile, ValueOf],
   template: `
     <form class="s-field only-phone" role="search" (submit)="$event.preventDefault(); ask(sf.value)">
       <app-i m="search" [s]="18" /><input #sf type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" [value]="q()" [attr.aria-label]="t('search.field', 'Search')" [placeholder]="t('search.field', 'Search')" />
@@ -56,6 +57,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
           @for (g of found(); track g.o.name) {
             <a href="" [class.on]="only() === g.o.name" (click)="$event.preventDefault(); only.set(g.o.name)"><app-tile [object]="g.o.name" size="sm" /><span class="l">{{ g.o.plural_label }}</span><app-count [n]="g.count" /></a>
           }
+          @for (a of there.all(); track a.address) {@if (a.results.length) {<a href="" (click)="$event.preventDefault(); there.show(a)"><app-logo [of]="a" /><span class="l">{{ a.name }}</span><app-count [n]="a.results.length" /></a>}}
         </nav>
         <div class="s-main">
           @if (top(); as hit) {
