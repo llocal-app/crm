@@ -129,6 +129,10 @@ func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, si
 	case err != nil:
 		return err
 	}
+	// Some systems never say how large their files are, and a full disk stops the app for everybody.
+	if err := p.e.roomFor(int64(len(body))+256<<20, "pull"); err != nil {
+		return err
+	}
 	l.File, err = p.KeepFile(l.ID, body)
 	return err
 }

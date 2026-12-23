@@ -9,7 +9,8 @@ declare module '../parts' {
   interface Places { move: MoveKind }
 }
 
-export interface Box { key: keyof Credentials; label: Said; tip?: Said; secret?: boolean; hint?: string }
+/** Opens is a page made from what is typed in the box, as one that gives a token to the key above it. */
+export interface Box { key: keyof Credentials; label: Said; tip?: Said; secret?: boolean; hint?: string; opens?: { label: Said; at: (typed: string) => string | undefined } }
 export interface Way { make: Said; steps: () => string[]; note: Said; boxes: Box[]; opens?: { label: Said; at: (address: string) => string | undefined; anywhere?: boolean }; other?: Said }
 export interface Vendor {
   name: Said;

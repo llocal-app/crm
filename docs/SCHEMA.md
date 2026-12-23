@@ -2829,7 +2829,7 @@ CREATE INDEX flow_line_record ON flow_line (record_id) WHERE record_id IS NOT NU
   `any_change` at any of the four, a webhook subscription's flow. Each such run keeps what
   happened in `cause` (`{"event": "deleted"}`), which a call sends, and a run of `deleted` or
   `any_change` reads its record in the bin; `field_becomes` (`{"field": "status", "value": "Working"}`)
-  when a write changes the field to the value; `date_near` (`{"field": "close_date",
+  when a write changes the field to the value, or whichever way with none; `date_near` (`{"field": "close_date",
   "days": 7, "hour": 9}`: the date is seven days from today; `-2` two days past) and
   `time_of_day` (`{"hour": 7, "minute": 30}`, with or without an object) are each worked by
   a job of the flow's own (`flow_clock`), in the company's time zone; `form` (`{"form": 3}`)

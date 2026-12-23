@@ -130,22 +130,19 @@ func stepIn(at string) int {
 	return i + 1
 }
 
-// FlowsWithout are the flows that are on and couldn't run without a field.
+// FlowsWithout are the flows that use a field, whether they are on or off: those with something wrong without it that isn't now.
 func (e *Engine) FlowsWithout(ctx context.Context, v *Viewer, object, field string) ([]Named, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
 	}
-	o, err := e.Catalog().Object(object)
+	c := e.Catalog()
+	o, err := c.Object(object)
 	if err != nil {
 		return nil, err
 	}
 	out, f := []Named{}, o.byName[field]
 	if f == nil {
 		return out, nil
-	}
-	now, err := e.live(ctx)
-	if err != nil {
-		return nil, err
 	}
 	tx, err := e.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -159,11 +156,21 @@ func (e *Engine) FlowsWithout(ctx context.Context, v *Viewer, object, field stri
 	if err != nil {
 		return nil, err
 	}
-	then, err := e.liveIn(ctx, tx, without)
-	for _, id := range slices.Sorted(maps.Keys(then.broken)) {
-		if _, was := now.broken[id]; !was {
-			out = append(out, Named{id, then.broken[id].f.name})
+	flows, err := Table(ctx, tx, `SELECT f.id, f.name, coalesce(v.number, 0) AS number FROM flow f LEFT JOIN flow_version v ON v.id = f.version_id AND f.is_active ORDER BY f.name COLLATE NOCASE, f.id`)
+	if err != nil {
+		return nil, err
+	}
+	for _, one := range flows {
+		_, now, err := e.version(ctx, tx, c, Num(one["id"]), int(Num(one["number"])))
+		if err != nil {
+			return nil, err
+		}
+		_, then, err := e.version(ctx, tx, without, Num(one["id"]), int(Num(one["number"])))
+		if err != nil {
+			return nil, err
+		} else if len(then) > len(now) {
+			out = append(out, Named{Num(one["id"]), Str(one["name"])})
 		}
 	}
-	return out, err
+	return out, nil
 }

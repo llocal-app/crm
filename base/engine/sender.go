@@ -71,6 +71,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
+	sent := false
 	for _, o := range waiting {
 		if refused, err := e.refused(ctx, o); err != nil {
 			return err
@@ -100,9 +101,14 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 			j.Next = e.Now().Add(wait.After)
 			return nil
 		}
+		sent = sent || err == nil
 		if err := e.went(ctx, o, went, err); err != nil {
 			return err
 		}
+	}
+	// What was told while these went is next.
+	if sent && e.Exists(ctx, e.db, `SELECT 1 FROM outbox WHERE state = 'waiting' AND tries = 0 AND send_at <= ?`, e.Stamp()) == nil {
+		j.Next = e.Now()
 	}
 	return nil
 }
