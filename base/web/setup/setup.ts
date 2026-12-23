@@ -43,8 +43,9 @@ interface Got {
       <p class="allok"><app-i m="done" [s]="16" [b]="true" />{{ t('setup.needs_nothing', 'Nothing needs you') }}</p>
     }
     <div class="su">
-      <ng-container *ngComponentOutlet="own.leads ?? null" />
-      <section class="card su-t su-ag" [class.all]="agentDone() === g.agent?.steps?.length">
+      @for (name of own.home; track name) {@switch (name) {
+      @case ('agent') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t su-ag" [class.all]="agentDone() === g.agent?.steps?.length">
         <h2><a routerLink="/setup/agent"><app-i m="agent" [s]="18" />{{ t('agent.title', 'Bring your agent') }}</a></h2>
         <div class="su-p">
           @if (g.agent; as ag) {
@@ -57,8 +58,9 @@ interface Got {
           }
         </div>
       </section>
-
-      <section class="card su-t wide-p" [class.later]="own.later?.includes('objects')">
+      }
+      @case ('objects') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t wide-p">
         <h2><a routerLink="/setup/objects"><app-i m="objects" [s]="18" />{{ t('setup.page.objects', 'Object Manager') }}</a></h2>
         <div class="su-p">
           @if (api.cat()) {
@@ -79,9 +81,10 @@ interface Got {
           }
         </div>
       </section>
-
-      <section class="card su-t wide-p" [class.later]="own.later?.includes('flows')">
-        <h2><a routerLink="/setup/flows"><app-i m="flow" [s]="18" />{{ t('setup.page.flows', 'Flows') }}</a></h2>
+      }
+      @case ('flows') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t wide-p">
+        <h2><a routerLink="/setup/flows"><app-i m="flow" [s]="18" />{{ own.words['flows']?.() ?? t('setup.page.flows', 'Flows') }}</a></h2>
         <div class="su-p">
           @if (g.flows; as flows) {
             <span class="su-fls" role="img" [attr.aria-label]="t('setup.tile.flows_on', '{n} of {all} flows are on', { n: on(), all: flows.length })">
@@ -96,8 +99,9 @@ interface Got {
           }
         </div>
       </section>
-
-      <section class="card su-t wide-p" [class.later]="own.later?.includes('pipelines')">
+      }
+      @case ('pipelines') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t wide-p">
         <h2><a routerLink="/setup/pipelines"><app-i m="adjust" [s]="18" />{{ own.words['pipelines']?.() ?? t('setup.page.pipelines', 'Pipelines') }}</a></h2>
         <div class="su-p">
           @if (shapes(); as shapes) {
@@ -116,9 +120,10 @@ interface Got {
           }
         </div>
       </section>
-
+      }
+      @case ('access') {
       @if (api.cat() && !api.cat()!.alone) {
-        <section class="card su-t wide4">
+        <section [class.small]="own.small?.includes(name)" class="card su-t wide4">
           <h2><a routerLink="/setup/access"><app-i m="access" [s]="18" />{{ t('setup.page.access', 'Access') }}</a></h2>
           <div class="su-p">
             @if (g.access; as a) {
@@ -135,8 +140,9 @@ interface Got {
           </div>
         </section>
       }
-
-      <section class="card su-t">
+      }
+      @case ('storage') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t">
         <h2><a routerLink="/setup/storage"><app-i m="doc" [s]="18" />{{ t('setup.page.storage', 'Storage') }}</a></h2>
         <div class="su-p">
           @if (g.storage; as s) {
@@ -150,12 +156,12 @@ interface Got {
           }
         </div>
       </section>
-
-      <ng-container *ngComponentOutlet="own.tiles['storage'] ?? null" />
-
-      @if (!own.without?.includes('same')) {@defer (on idle) {<app-setup-same-tile [class.later]="own.later?.includes('same')" />}}
-
-      <section class="card su-t">
+      }
+      @case ('same') {
+      @defer (on idle) {<app-setup-same-tile />}
+      }
+      @case ('company') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t">
         <h2><a routerLink="/setup/company"><app-i m="company" [s]="18" />{{ t('setup.page.company', 'Company') }}</a></h2>
         <div class="su-p su-co">
           @if (g.company; as c) {
@@ -168,10 +174,9 @@ interface Got {
           }
         </div>
       </section>
-
-      <ng-container *ngComponentOutlet="own.tiles['company'] ?? null" />
-
-      <section class="card su-t wide4">
+      }
+      @case ('audit') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t wide4">
         <h2><a routerLink="/setup/audit"><app-i m="history" [s]="18" />{{ t('setup.page.audit', 'Audit trail') }}</a><span class="grow"></span>@if (own.erase; as e) {<a class="btn quiet sm" [routerLink]="e.link" [title]="e.why()"><app-i m="hidden" [s]="16" />{{ e.label() }}</a>}</h2>
         <div class="su-p">
           @if (g.audit; as lines) {
@@ -190,8 +195,9 @@ interface Got {
           }
         </div>
       </section>
-
-      <section class="card su-t">
+      }
+      @case ('bin') {
+      <section [class.small]="own.small?.includes(name)" class="card su-t">
         <h2><a routerLink="/setup/bin"><app-i m="bin" [s]="18" />{{ t('route.bin', 'Recycle Bin') }}</a></h2>
         <div class="su-p">
           @if (g.removed && g.bin) {
@@ -208,6 +214,9 @@ interface Got {
           }
         </div>
       </section>
+      }
+      @default {<ng-container *ngComponentOutlet="own.tiles[name]" />}
+      }}
     </div>
     <p class="su-foot"><a routerLink="/setup/about"><span class="mark"><app-i [m]="app.mark" /></span>{{ app.name }}@if (g.about?.version; as v) {<span class="meta">{{ v }}</span>}@if (g.about?.built_at; as at) {<span class="meta">{{ t('about.built', 'built {when}', { when: since(at) }) }}</span>}</a></p>
   `,
@@ -306,9 +315,9 @@ export class Setup {
     });
     this.read('work', s.work()).then(w => { if (w?.gave_up) this.read('stuck', s.gaveUp()); });
     this.read('storage', s.storage());
-    if (!this.own.without?.includes('same')) this.read('same', this.same.figures());
+    if (this.own.home.includes('same')) this.read('same', this.same.figures());
     this.read('access', s.access());
-    this.read('pipes', Promise.all([...new Set(this.api.cat()!.pipelines.map(p => p.object))].map(o => s.pipelines(o))).then(all => all.flat()));
+    if (this.own.home.includes('pipelines')) this.read('pipes', Promise.all([...new Set(this.api.cat()!.pipelines.map(p => p.object))].map(o => s.pipelines(o))).then(all => all.flat()));
     this.read('company', s.company());
     this.read('audit', s.audit());
     this.read('removed', s.removed());

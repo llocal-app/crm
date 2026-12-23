@@ -37,8 +37,11 @@
 .fwr-f{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:36px;margin-top:6px}
 .fwr-f select{flex:1;min-width:0;min-height:36px;padding-block:0;border-radius:10px}
 .fwr-f .btn{margin-left:auto;flex:none}
-.fwr.brief li{grid-template:auto / auto minmax(0,1fr) auto;align-content:center;padding-block:10px}
-.fwr.brief .fwr-f{grid-column:auto;min-height:0;margin:0}
+.fwr.brief li{grid-template:auto 1fr / minmax(0,1fr) auto;gap:10px 12px}
+.fwr.brief .fwr-f{grid-area:1 / 2;min-height:0;margin:0}
+.fwr.brief .fwr-n{grid-column:1 / -1;align-self:start}
+.fwr.brief .fw-mini i+i{margin-left:10px}
+.fwr.brief .fw-mini i+i::before{width:10px}
 .fwr-p{display:flex;align-items:flex-start;gap:6px;flex:1;color:var(--ink-soft);font-size:var(--m)}
 
 .back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin-bottom:var(--space-2);color:var(--ink-mute);font-weight:var(--weight-medium)}
@@ -302,13 +305,16 @@ input.fs-n,.fs .field input.fs-n{width:96px;flex:none}
 .wh-form .field .late{margin-top:6px}
 .fwl-clash{display:block;color:var(--warn);font-size:var(--m)}
 .fw-holds{display:flex;align-items:center;gap:6px;margin:0 var(--pad) 8px}
+.fs-on{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:0 14px 0 12px;border:1px solid var(--edge);border-radius:var(--radius);background:var(--surface);font-weight:var(--weight-medium);text-align:start;cursor:pointer}
+.fs-on.invalid{border-color:var(--bad)}
+.fs-on .i:last-child{margin-inline-start:auto}
 .fs-starts{display:flex;flex-wrap:wrap;gap:6px}
 .fs-starts .chip{min-height:34px}
 .fs-starts.invalid{border-radius:12px;box-shadow:0 0 0 1.5px var(--bad)}
 .fw-hint{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-wash);font-size:var(--m)}
 .fw-hint>app-i{color:var(--warn)}
 .fw-hint>span{flex:1 1 200px;min-width:0}
-@media (max-width:640px){.fs-starts .chip{min-height:44px}}
+@media (max-width:640px){.fs-starts .chip,.fs-on{min-height:44px}}
 .rn-key{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;padding:8px var(--pad);border-bottom:1px solid var(--rule);color:var(--ink-mute);font-size:var(--m)}
 .rn-key>span{display:inline-flex;align-items:center;gap:6px}
 .fw-else-how{margin:6px 0 0;font-size:var(--m)}

@@ -8,7 +8,7 @@ import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { RunMark } from '../marks/marks-setup';
 import { Flow, FlowSpec, Run, SetupApi, Work, runDots, runEnded } from '../setup/api';
 import { clean } from './draft';
-import { kind, own } from './kinds';
+import { kind, own, startGlyph } from './kinds';
 import { FlowsNav } from './nav';
 import { FlowPicks } from './picks';
 import { FlowPlace } from './place';
@@ -64,7 +64,7 @@ import { Word, Words, line, sentence } from './words';
         <ul class="fwr" [class.brief]="own().brief">
           @for (f of ready(); track f.template) {
             <li class="card">
-              <span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}</span>
+              @if (own().brief) {<span class="fw-mini" aria-hidden="true">@for (g of rail(f).slice(0, 5); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>} @else {<span class="fwr-i">@if (f.object) {<app-tile [object]="f.object" />} @else {<span class="su-o"><app-i m="flow" [s]="14" /></span>}</span>}
               @if (f.id) {<a class="fwr-n" [routerLink]="place.to(f.id)"><b>{{ f.name }}</b></a>} @else {<a class="fwr-n" [routerLink]="place.to('new')" [queryParams]="{ ready: f.template }"><b>{{ f.name }}</b></a>}
               @if (!own().brief) {
                 <span class="fw-mini fwr-r" [attr.aria-label]="t('flows.its_steps', 'Its steps: {steps}', { steps: steps(f) })">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="14" /></i>}</span>
@@ -179,7 +179,7 @@ export class SetupFlows {
   }
   protected rail(f: Flow): Meaning[] {
     const v = this.spec(f);
-    return v ? ['when', ...(v.criteria.trim() || v.match?.length ? ['if' as Meaning] : []), ...every(v.steps).filter(s => !s.off).slice(0, 8).map(s => kind(s.do).glyph)] : [];
+    return v ? [startGlyph(v), ...(v.criteria.trim() || v.match?.length ? ['if' as Meaning] : []), ...every(v.steps).filter(s => !s.off).slice(0, 8).map(s => kind(s.do).glyph)] : [];
   }
   protected steps(f: Flow) { return every(this.spec(f)?.steps ?? []).map(s => kind(s.do).verb).join(', '); }
   protected needsTeam(f: Flow) {
