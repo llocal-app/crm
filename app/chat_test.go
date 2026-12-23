@@ -118,7 +118,7 @@ func (f *fakeSlack) serve(w http.ResponseWriter, r *http.Request) {
 	case "chat.postMessage":
 		if f.limited > 0 {
 			f.limited--
-			w.Header().Set("Retry-After", "1")
+			w.Header().Set("Retry-After", "60")
 			w.WriteHeader(http.StatusTooManyRequests)
 			return
 		}

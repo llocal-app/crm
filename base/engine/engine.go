@@ -53,6 +53,7 @@ type Engine struct {
 	runner    sync.Mutex
 	hands     hands
 	file      string
+	texts     sync.Map // what is worked out for the next step of a run, by the run
 	going     atomic.Int64
 	Outside   func(netip.AddrPort) bool
 	Free      func() (int64, error) // what is left of the disk, in bytes

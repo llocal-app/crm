@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/llocal-app/crm/base/values"
 )
@@ -75,6 +78,43 @@ func TestNobodyWaitsForAText(t *testing.T) {
 	}
 	if got := y.said(light); got != "done:\nlight" {
 		t.Errorf("a flow with a light If: %s", got)
+	}
+	if got := y.one(`SELECT count(*) FROM flow_run WHERE outcome = 'unmet' AND error = ?`, errIf.Text); got != fmt.Sprint(12-len(asked)+1) {
+		t.Errorf("%s flows say that their If took too long, and %d were asked whole", got, len(asked)-1)
+	}
+}
+
+// A flow with much to work out has other work go first between its texts, and works none of them out twice.
+func TestOtherWorkGoesBetweenTexts(t *testing.T) {
+	y, order := newQuay(t), []string{}
+	for _, name := range []string{"one", "two", "three"} {
+		y.Fact(name, Fact{Sample: "x", Read: func(d *Doing) (any, error) { order = append(order, name); return name, nil }})
+	}
+	flow := y.on(FlowSpec{Name: "Much", Object: "boat", Trigger: "changed", Steps: []Step{{Do: "log", Message: slowly(textWork/3) + " {{three}}",
+		Match: []Filter{{slowly(textWork/3) + "{{one}}", "=", "90000one"}, {slowly(textWork/3) + "{{two}}", "=", "90000two"}}}}})
+	y.Handle("mail", func(_ context.Context, j *Job) error {
+		order, j.Next = append(order, "mail"), y.Now()
+		return nil
+	})
+	if err := y.Queue(t.Context(), y.db, "mail", "", y.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.Update(t.Context(), y.ada, "boat", y.tern, map[string]any{"length": 9}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for range 40 {
+		if _, err := y.Work(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		now := y.Now().Add(time.Second)
+		y.Now = func() time.Time { return now }
+	}
+	texts := slices.DeleteFunc(slices.Clone(order), func(what string) bool { return what == "mail" })
+	if y.said(flow) != "done:\n90000 three" || fmt.Sprint(slices.Compact(texts)) != "[one two three]" {
+		t.Errorf("%s, having worked out %v", y.said(flow), texts)
+	}
+	if all := strings.Join(slices.Compact(order), " "); !strings.Contains(all, "one mail two mail three") {
+		t.Errorf("mail waits: %s", all)
 	}
 }
 

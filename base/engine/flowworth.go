@@ -13,11 +13,12 @@ import (
 
 // What a flow writes is worked out while its step holds the app's one write, so that it says what stands then. That may take
 // momentWork, for a moment: a text that takes more is worked out first, in nobody's way, and the write begun again with it.
-// All the texts of a run may take runWork. The Ifs of flows that a write may set off have readyWork, and startWork more for
-// each of them.
+// One text may take textWork, and all of a run's runWork. The Ifs of flows that a write may set off have readyWork, and
+// startWork more for each of them.
 const (
 	momentWork = 1_000_000
 	moment     = 100 * time.Millisecond
+	textWork   = 10_000_000
 	runWork    = 50_000_000
 	readyWork  = 2_000_000
 	startWork  = 10_000
@@ -36,7 +37,19 @@ type longWork struct {
 	do  func(*Doing) (any, error)
 }
 
-var errLong = errors.New("this takes longer than a write may wait")
+// keptAhead are the texts of a run's step worked out while its write hasn't had them yet, and what they took.
+type keptAhead struct {
+	turn  int
+	texts map[string]worded
+	took  int
+}
+
+var (
+	errLong = errors.New("this takes longer than a write may wait")
+	// errLater has other work go first. What is worked out already is kept until then.
+	errLater = errors.New("the step goes on in a moment")
+	errIf    = Refusing(400, i18n.T("flow.if_worn", "What its If asks takes more work than somebody’s change may wait for, so it did nothing."))
+)
 
 // allow gives the texts to come so much work, and says what becomes of one that takes more: it is left out where nothing is said.
 func (x *exec) allow(work int, until time.Time, over func(longWork) error) {
@@ -44,7 +57,7 @@ func (x *exec) allow(work int, until time.Time, over func(longWork) error) {
 }
 
 func (x *exec) allowRun() {
-	x.allow(runWork-x.r.kept.Words, time.Time{}, func(longWork) error {
+	x.allow(min(textWork, runWork-x.r.kept.Words), time.Time{}, func(longWork) error {
 		x.r.worn = true
 		return Refusing(400, i18n.T("flow.worn", "Its texts take more work than one run of a flow may do."))
 	})
@@ -87,22 +100,34 @@ func (x *exec) workOut(ctx context.Context) error {
 		err = x.over(*l)
 	}
 	if err == nil {
-		if x.worded == nil {
-			x.worded = map[string]worded{}
-		}
 		x.worded[l.key] = worded{value, x.blank, x.r.told}
 	}
 	x.blank, x.r.told = blank, told
 	return err
 }
 
-// ready is what the flows a write may set off may take for their Ifs.
-func (w *Work) ready() *values.Allowance {
+// had gives a step what was worked out for it before other work went first.
+func (x *exec) had() {
+	x.worded = map[string]worded{}
+	if held, is := x.e.texts.LoadAndDelete(x.r.id); is {
+		if a := held.(*keptAhead); a.turn == x.r.turn {
+			x.worded, x.r.kept.Words = a.texts, a.took
+		}
+	}
+}
+
+func (x *exec) later() error {
+	x.e.texts.Store(x.r.id, &keptAhead{x.r.turn, x.worded, x.r.kept.Words})
+	return errLater
+}
+
+// allowIf is what the flows a write may set off may take for their Ifs.
+func (w *Work) allowIf(x *exec) {
 	if w.ifs == nil {
 		w.ifs = &values.Allowance{Work: readyWork}
 	}
 	w.ifs.Work, w.ifs.Spent = min(w.ifs.Work+startWork, readyWork), false
-	return w.ifs
+	x.may, x.over = w.ifs, func(longWork) error { return errIf }
 }
 
 // questions counts what is asked of the database for a text.

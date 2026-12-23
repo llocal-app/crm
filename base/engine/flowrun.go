@@ -292,22 +292,26 @@ func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
 	if held {
 		held, err = d.meets(f.spec.Match)
 	}
-	if err != nil || held || f.object == nil || clocked(f.trigger) {
+	switch {
+	case err == errIf:
+		return false, w.unmet(f, record, b, errIf.Text)
+	case err != nil || held || f.object == nil || clocked(f.trigger):
 		return held, err
 	}
-	return false, w.unmet(f, record, b)
+	return false, w.unmet(f, record, b, "")
 }
 
 const unmet = "unmet"
 
-// unmet leaves a line in the log for the last time a flow's If turned a record away: a change of many leaves the first ones'.
-func (w *Work) unmet(f *flow, record int64, b begun) error {
+// unmet leaves a line in the log for the last time a flow's If turned a record away, and why where that isn't what it asks: a
+// change of many leaves the first ones'.
+func (w *Work) unmet(f *flow, record int64, b begun, why string) error {
 	if w.unmets++; w.unmets > 200 {
 		return nil
 	}
-	return w.Exec(`INSERT INTO flow_run (flow_version_id, record_id, state, outcome, started_by, once, started_at, ended_at, cause, changed) VALUES (?1, ?2, 'done', '`+unmet+`', ?3, ?4, ?5, ?5, ?6, ?7)
-		ON CONFLICT (once) WHERE once IS NOT NULL DO UPDATE SET started_by = excluded.started_by, started_at = excluded.started_at, ended_at = excluded.ended_at, cause = excluded.cause, changed = excluded.changed`,
-		f.version, record, b.by, fmt.Sprintf("unmet:%d:%d", f.version, record), w.Now, w.cause(b.cause), b.changed)
+	return w.Exec(`INSERT INTO flow_run (flow_version_id, record_id, state, outcome, started_by, once, started_at, ended_at, cause, changed, error) VALUES (?1, ?2, 'done', '`+unmet+`', ?3, ?4, ?5, ?5, ?6, ?7, ?8)
+		ON CONFLICT (once) WHERE once IS NOT NULL DO UPDATE SET started_by = excluded.started_by, started_at = excluded.started_at, ended_at = excluded.ended_at, cause = excluded.cause, changed = excluded.changed, error = excluded.error`,
+		f.version, NullID(record), b.by, fmt.Sprintf("unmet:%d:%d", f.version, record), w.Now, w.cause(b.cause), b.changed, why)
 }
 
 // before is a flow about to start.
@@ -320,7 +324,7 @@ func (w *Work) before(f *flow, record int64, b begun) (*Doing, error) {
 	r.cause, r.changed = cause, json.RawMessage(cmp.Or(b.changed, "{}"))
 	r.starter, _ = b.by.(int64)
 	x, err := w.e.reading(w.Ctx, w.Tx, w.C, r)
-	x.may = w.ready()
+	w.allowIf(x)
 	return &Doing{exec: x, Ctx: context.WithValue(w.Ctx, joined{}, w), W: w, Q: w.Tx, on: f.object, id: record, Row: x.shown(f.object, b.values)}, err
 }
 
@@ -465,6 +469,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 	}
 	switch {
 	case r.state == "waiting" && !r.wake.Valid, r.state != "waiting" && r.state != "running":
+		e.texts.Delete(id)
 		j.Done = true
 		return nil
 	case r.state == "waiting":
@@ -507,7 +512,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		var refusal *Error
 		var wait *RateLimited
 		switch {
-		case err == errTaken:
+		case err == errTaken || err == errLater:
 			return nil
 		case r.worn:
 			j.Done = true
@@ -703,7 +708,8 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		return outcome{}, err
 	}
 	i := r.step
-	r.told, x.worded = false, map[string]worded{}
+	r.told = false
+	x.had()
 	x.allowRun()
 	defer func() { r.took = time.Since(began) }()
 	of := x.may.Work
@@ -718,7 +724,11 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	for {
 		out, err := x.step(ctx, i, began)
 		if x.long != nil {
-			if err = x.workOut(ctx); err == nil {
+			// What an outside address answered isn't asked for twice.
+			if err = x.workOut(ctx); err == nil && x.ahead == nil && time.Since(began) > Slice {
+				err = x.later()
+			}
+			if err == nil {
 				continue
 			}
 		}

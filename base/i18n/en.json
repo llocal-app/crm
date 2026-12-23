@@ -1045,6 +1045,7 @@
   "flow.if_no": "Otherwise",
   "flow.if_rejected": "If rejected",
   "flow.if_what": "Say what the If asks.",
+  "flow.if_worn": "What its If asks takes more work than somebody’s change may wait for, so it did nothing.",
   "flow.if_yes": "If it holds",
   "flow.in_days": "in days",
   "flow.in_slack": "Tell them in Slack too",

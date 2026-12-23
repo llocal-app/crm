@@ -1045,6 +1045,7 @@
   "flow.if_no": "W przeciwnym razie",
   "flow.if_rejected": "Jeśli odrzucono",
   "flow.if_what": "Powiedz, o co pyta „Jeśli”.",
+  "flow.if_worn": "To, o co pyta jego warunek, wymaga więcej pracy, niż może czekać czyjaś zmiana, więc nic nie zrobił.",
   "flow.if_yes": "Jeśli się zgadza",
   "flow.in_days": "w dniach",
   "flow.in_slack": "Powiadom ich też w Slacku",
