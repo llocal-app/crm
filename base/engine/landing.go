@@ -53,6 +53,8 @@ func (e *Engine) Unowned() { e.unowned = true }
 // UndoneWhole says that an undo takes away what a move made in Setup too, where nothing left uses it.
 func (e *Engine) UndoneWhole() { e.undoneWhole = true }
 
+func (e *Engine) UndoesWhole() bool { return e.undoneWhole }
+
 // Moved is told when everything a move brought is in.
 func (e *Engine) Moved(do func(w *Work, run *ImportRun) error) { e.moved = append(e.moved, do) }
 

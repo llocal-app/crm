@@ -16,7 +16,7 @@ import { Toasts, quote } from '../../ui';
   selector: 'app-outside-nav',
   imports: [Glyph, Info, RouterLink, RouterLinkActive],
   template: `
-    <header class="su-head"><h1>{{ t('outside.title', 'API and webhooks') }}</h1><app-info [text]="t('outside.about', 'Wire the {app} to anything outside, both ways: flows call addresses of yours, addresses here take data in, and a key lets a machine use the API.')" /><span class="grow"></span>
+    <header class="su-head"><h1>{{ t('outside.title', 'API and webhooks') }}</h1><app-info [text]="t('outside.about', 'Wire {app} to anything outside, both ways: flows call addresses of yours, addresses here take data in, and a key lets a machine use the API.')" /><span class="grow"></span>
       <a class="btn quiet" href="/skills/integrations.md" target="_blank" rel="noopener"><app-i m="knowledge" [s]="18" />{{ t('outside.guide', 'Guide') }}</a><ng-content /></header>
     <nav class="views om-tabs ox-tabs" [attr.aria-label]="t('outside.title', 'API and webhooks')">
       <a routerLink="/setup/api" routerLinkActive="on" ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ paths: 'exact', queryParams: 'ignored', matrixParams: 'ignored', fragment: 'ignored' }"><app-i m="out" [s]="16" />{{ t('outside.out', 'Calls out') }}</a>
@@ -97,7 +97,7 @@ const roleName = (roles: Role[], name: string) => roles.find(r => r.name === nam
     } @else if (adding()) {
       <form class="card wh-form" (submit)="$event.preventDefault(); save(n.value, u.value)" [attr.aria-label]="t('out.new', 'New address')">
         <div class="field"><label for="wh-n">{{ t('out.name', 'Name') }}</label><input id="wh-n" #n [placeholder]="t('out.name_eg', 'Warehouse system')" autofocus [class.invalid]="said() === 'name'" [attr.aria-invalid]="said() === 'name'" (input)="said() === 'name' && clear()" />@if (said() === 'name') {<app-late>{{ problem() }}</app-late>}</div>
-        <div class="field"><label for="wh-u">{{ t('out.address', 'Address') }}<app-info [text]="t('out.address_about', 'A web address outside this {app}, like https://hooks.example.com/{id}. A flow’s Call step sends it the record as JSON.', { id })" /></label><input id="wh-u" #u type="url" class="mono" [placeholder]="'https://'" [class.invalid]="said() === 'url'" [attr.aria-invalid]="said() === 'url'" (input)="said() === 'url' && clear()" />@if (said() === 'url') {<app-late>{{ problem() }}</app-late>}</div>
+        <div class="field"><label for="wh-u">{{ t('out.address', 'Address') }}<app-info [text]="t('out.address_about', 'A web address outside this app, like https://hooks.example.com/{id}. A flow’s Call step sends it the record as JSON.', { id })" /></label><input id="wh-u" #u type="url" class="mono" [placeholder]="'https://'" [class.invalid]="said() === 'url'" [attr.aria-invalid]="said() === 'url'" (input)="said() === 'url' && clear()" />@if (said() === 'url') {<app-late>{{ problem() }}</app-late>}</div>
         @if (problem() && said() !== 'name' && said() !== 'url') {<app-late>{{ problem() }}</app-late>}
         <div class="nf3-f"><button type="button" class="btn quiet" (click)="adding.set(false)">{{ t('out.cancel', 'Cancel') }}</button><button class="btn" [class.primary]="!problem()" [disabled]="busy()" [title]="problem()">{{ t('out.save', 'Save address') }}</button></div>
       </form>
@@ -329,7 +329,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
           <div class="seg" role="radiogroup" aria-labelledby="in-m">@for (m of modes(); track m[0]) {<button type="button" role="radio" [attr.aria-checked]="s.mode === m[0]" [class.on]="s.mode === m[0]" (click)="patch({ mode: m[0] })">{{ m[1] }}</button>}</div></div>
         <div class="ox-two">
           @if (s.mode !== 'create') {
-            <div class="field"><label for="in-k">{{ t('in.key', 'Finds the record by') }}<app-info [text]="t('in.key_about', 'What arrives says which record to change by this: an email, a field no two records share, the {app}’s own id, or the id the sending system gives it, which the address remembers.')" /></label>
+            <div class="field"><label for="in-k">{{ t('in.key', 'Finds the record by') }}<app-info [text]="t('in.key_about', 'What arrives says which record to change by this: an email, a field no two records share, {app}’s own id, or the id the sending system gives it, which the address remembers.')" /></label>
               <select id="in-k" [class.invalid]="!!bad('key_field')" (change)="keyed($any($event.target).value)"><option value="">{{ t('in.choose', 'Choose') }}</option>@for (k of keys(); track k[0]) {<option [value]="k[0]" [selected]="s.key_field === k[0]">{{ k[1] }}</option>}</select>@if (bad('key_field'); as b) {<app-late>{{ b }}</app-late>}</div>
           }
           <div class="field"><label for="in-r">{{ t('in.role', 'Writes as') }}<app-info [text]="t('in.role_about', 'The role whose access it has. What it makes is yours unless it says another owner, and its history says it came in by this address.')" /></label>
@@ -340,7 +340,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
         <div class="ox-map" role="group" [attr.aria-label]="t('in.mapping', 'Fields')">
           @for (m of s.mapping; track $index; let i = $index) {
             <div class="ox-m">
-              <select [attr.aria-label]="t('in.field', 'Field')" [class.invalid]="!!bad('mapping.' + i + '.field')" (change)="setRow(i, { field: $any($event.target).value })"><option value="">{{ t('in.choose_field', 'Field') }}</option>@if (m.field === 'id' || m.field === 'outside_id') {<option [value]="m.field" selected>{{ m.field === 'id' ? t('in.key_id', 'The {app}’s id') : t('in.key_outside', 'Its id in the sending system') }}</option>}
+              <select [attr.aria-label]="t('in.field', 'Field')" [class.invalid]="!!bad('mapping.' + i + '.field')" (change)="setRow(i, { field: $any($event.target).value })"><option value="">{{ t('in.choose_field', 'Field') }}</option>@if (m.field === 'id' || m.field === 'outside_id') {<option [value]="m.field" selected>{{ m.field === 'id' ? t('in.key_id', '{app, upper}’s id') : t('in.key_outside', 'Its id in the sending system') }}</option>}
                   @for (f of writable(); track f.name) {<option [value]="f.name" [selected]="m.field === f.name">{{ f.label }}</option>}</select>
               <app-i m="back" [s]="16" />
               @if (m.from !== undefined) {
@@ -467,7 +467,7 @@ export class SetupIn {
   protected readonly writable = computed(() => (this.object()?.fields ?? []).filter(f => !f.is_read_only && !['formula', 'rollup', 'auto_number'].includes(f.type)));
   protected readonly keys = computed<[string, string][]>(() => [
     ...(this.object()?.fields ?? []).filter(f => f.type === 'email' || f.is_unique).map(f => [f.name, f.label] as [string, string]),
-    ['id', t('in.key_id', 'The {app}’s id')], ['outside_id', t('in.key_outside', 'Its id in the sending system')],
+    ['id', t('in.key_id', '{app, upper}’s id')], ['outside_id', t('in.key_outside', 'Its id in the sending system')],
   ]);
   protected readonly paths = computed(() => {
     try {
@@ -498,7 +498,7 @@ export class SetupIn {
   protected label(object: string) { return this.api.object(object)?.label ?? object; }
   protected roleName(name: string) { return roleName(this.roles(), name); }
   protected keyName(a: Inbound) {
-    return a.key_field === 'id' ? t('in.key_id', 'The {app}’s id') : a.key_field === 'outside_id' ? t('in.key_outside', 'Its id in the sending system') : this.api.field(a.object, a.key_field ?? '')?.label ?? a.key_field ?? '';
+    return a.key_field === 'id' ? t('in.key_id', '{app, upper}’s id') : a.key_field === 'outside_id' ? t('in.key_outside', 'Its id in the sending system') : this.api.field(a.object, a.key_field ?? '')?.label ?? a.key_field ?? '';
   }
   protected hasPath(p: string) { return this.paths().some(x => x[0] === p); }
   protected bad(field: string) { return this.problems().find(p => p.field === field)?.text; }
@@ -643,7 +643,7 @@ export class SetupIn {
     } @else if (adding()) {
       <form class="card wh-form" (submit)="$event.preventDefault(); save(n.value, r.value)" [attr.aria-label]="t('apikeys.new', 'New key')">
         <div class="field"><label for="k-n">{{ t('apikeys.name', 'The machine that uses it') }}</label><input id="k-n" #n [placeholder]="t('apikeys.name_eg', 'Zapier')" autofocus [class.invalid]="said() === 'name'" (input)="said() === 'name' && problem.set('')" />@if (said() === 'name') {<app-late>{{ problem() }}</app-late>}</div>
-        <div class="field"><label for="k-r">{{ t('apikeys.role', 'Its access') }}<app-info [text]="t('apikeys.role_about', 'One of the {app}’s roles: the machine may do what it may, no more. Its records are yours unless it names another owner, and history says they came through its key.')" /></label>
+        <div class="field"><label for="k-r">{{ t('apikeys.role', 'Its access') }}<app-info [text]="t('apikeys.role_about', 'One of {app}’s roles: the machine may do what it may, no more. Its records are yours unless it names another owner, and history says they came through its key.')" /></label>
           <select id="k-r" #r>@for (x of roles(); track x.name) {<option [value]="x.name" [selected]="x.name === usual">{{ x.title }}</option>}</select></div>
         @if (problem() && said() !== 'name') {<app-late>{{ problem() }}</app-late>}
         <div class="nf3-f"><button type="button" class="btn quiet" (click)="adding.set(false)">{{ t('out.cancel', 'Cancel') }}</button><button class="btn primary" [disabled]="busy()">{{ t('apikeys.save', 'Make the key') }}</button></div>
@@ -654,7 +654,7 @@ export class SetupIn {
     } @else if (!keys()) {
       <div class="sheet" role="status" [attr.aria-label]="t('outside.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" style="width:22%"></span><span class="skel" style="width:34%"></span></div>}</div>
     } @else if (!keys()!.length && !adding() && !made()) {
-      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'A key lets a machine use the {app}’s API with one role’s access: Zapier, a warehouse system, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
+      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'A key lets a machine use {app}’s API with one role’s access: Zapier, a warehouse system, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
     } @else if (keys()!.length && !made()) {
       <ul class="sheet wh-l ox-l">
         @for (k of keys(); track k.id) {

@@ -8,7 +8,7 @@ export const zendesk: Vendor = {
       make: () => t('pull.zd.make', 'Make the key in Zendesk'),
       steps: () => [t('pull.zd.step1', 'In Zendesk Admin Center, open Apps and integrations, then APIs, then OAuth clients.'), t('pull.zd.step2', 'Make a client while signed in as an admin: its secret shows once.'),
         t('pull.zd.step3', 'Copy its identifier and secret into the boxes below.')],
-      note: () => t('pull.zd.note', 'The {app} reads Zendesk as the admin who made the client.'),
+      note: () => t('pull.zd.note', '{app, upper} reads Zendesk as the admin who made the client.'),
       boxes: [
         { key: 'address', label: () => t('pull.zd.address', 'Zendesk address'), hint: 'acme.zendesk.com' },
         { key: 'client_id', label: () => t('pull.zd.id', 'Client identifier') },
