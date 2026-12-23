@@ -21,12 +21,22 @@ Read from Google's own documents on 2026-12-06. `base/engine/connect.go`,
   belongs to; anyone else is refused with `org_internal`. It needs no verification by Google.
   A personal gmail.com account belongs to no organisation, so it can't use Internal.
   (support.google.com/cloud/answer/15549945)
+- **Personal** is the type for one person's own use: no verification, no cap, no 7-day end and no
+  warning screen. Only the Google account that made the app can connect. One page, the Personal
+  mode onboarding page, makes the project and a Web client with its redirect URI, and shows the
+  client's file once. The type is for good: an app of another type can't become Personal, nor a
+  Personal one anything else. Setup offers it first to one person with a gmail.com address.
+  (support.google.com/cloud/answer/15549945, support.google.com/cloud/answer/15544987; read through
+  a search on 2026-12-23, not on the pages, and *not walked yet* with this CRM)
 - **Testing.** An app of user type External in publishing status *Testing* is issued refresh
   tokens that expire 7 days after consent, unless it asks only for `openid`, `email` and
   `profile`; any Gmail scope keeps the 7 days. Up to 100 test users, listed on the consent
-  screen; they see an "unverified app" warning. The CRM sets `connection.expires_at` seven days
-  on for a gmail.com address and Setup says so before anyone starts.
+  screen; they see an "unverified app" warning. Where the token's answer says when it ends
+  (`refresh_token_expires_in`), the CRM keeps that as `connection.expires_at` and shows it.
   (developers.google.com/identity/protocols/oauth2, support.google.com/cloud/answer/15549945)
+- **Publish app**, under Audience, ends the 7 days for whoever connects after it, with no review:
+  the warning screen stays, and at most 100 people can ever connect. (support.google.com/cloud/answer/7454865,
+  support.google.com/cloud/answer/13464323, read as above)
 - A refresh token also stops working when the person revokes access, after six months unused,
   after a password change (with Gmail scopes), and past 100 refresh tokens per account per
   client, the oldest going first without warning.
@@ -82,7 +92,12 @@ make an External app need Google's verification; Internal needs none.
 - Send: `POST https://gmail.googleapis.com/upload/gmail/v1/users/me/messages/send?uploadType=multipart`,
   the metadata (`threadId`) then the message as `message/rfc822`. A message joins a thread when
   `threadId` is given, `References` and `In-Reply-To` follow RFC 2822, and the `Subject`
-  matches.
+  matches. Gmail sends a message under a Message-ID of its own.
+- `GET /settings/sendAs`, which `gmail.readonly` allows: the addresses the person may write as,
+  each `sendAsEmail`, `displayName`, `isPrimary`, `isDefault` and `verificationStatus` (`accepted`
+  once verified). One with a relay of its own (`smtpMsa`) goes out through that relay, which may
+  give the message a third id: so a first letter names itself in `References`, and each id it was
+  written or kept under is matched. (developers.google.com/workspace/gmail/api/reference/rest/v1/users.settings.sendAs)
 - **Limits:** 6,000 quota units a minute per user per project, 1,200,000 per project.
   `messages.list` 5, `messages.get` 20 (60 with `full` or `raw`), `history.list` 2,
   `messages.send` 100, `getProfile` 1. Too many answers **429**, or **403** with reason
@@ -108,14 +123,18 @@ make an External app need Google's verification; Internal needs none.
   `entryPointType` `video`, where a Zoom meeting added by its add-on keeps its link. Of a
   message it reads `List-Id` and `List-Unsubscribe` besides the headers a loop is known by, and
   `labelIds`: a stranger's first mail that Gmail filed under `CATEGORY_UPDATES`,
-  `CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL` or `CATEGORY_FORUMS` is not kept.
+  `CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL` or `CATEGORY_FORUMS` is not kept. `SPAM` and `TRASH`
+  are never read. A form's mail, sent by a machine or from an address of the company's own with
+  one person outside in `Reply-To`, is that person's.
 
 ## What only real accounts can prove
 
 A consent screen of type Internal accepting the scopes above without review; Gmail keeping the
 Message-ID the CRM writes or giving its own (the CRM reads back the one kept either way); the
 history and sync tokens' real lifetimes; the Meet link's `pending` state; the 7-day expiry in
-Testing mode.
+Testing mode; an app of type Personal, from its page to a mailbox still connected after a week; a
+letter written as an address at the person's own domain, through that domain's relay, signed for
+it and its answer in its thread.
 
 ## Proven against a real Google account (December 10, 2026)
 

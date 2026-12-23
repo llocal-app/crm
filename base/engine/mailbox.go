@@ -26,6 +26,7 @@ type Message struct {
 	Text, HTML       string
 	InReplyTo        string
 	References       []string
+	ReplyTo          string
 	Date             time.Time
 	Headers          map[string]string
 	Files            []Attachment
@@ -118,6 +119,11 @@ func (e *Engine) OpenBox(ctx context.Context, b *Box) (Mailbox, error) {
 func (e *Engine) Joined(step func(*Work, *Box) error) { e.boxJoined = append(e.boxJoined, step) }
 
 func (w *Work) boxJoined(b *Box) error {
+	if b.Passed {
+		if err := w.Exec(`DELETE FROM mailbox_address WHERE mailbox_id = ? AND address <> ?`, b.ID, b.Address); err != nil {
+			return err
+		}
+	}
 	for _, step := range w.e.boxJoined {
 		if err := step(w, b); err != nil {
 			return err
@@ -164,6 +170,9 @@ func (e *Engine) ReadNew(ctx context.Context, j *Job, b *Box, box Mailbox, until
 		if b.Position = next; len(got) == 0 {
 			break
 		}
+	}
+	if err := e.readAddresses(ctx, b, box); err != nil {
+		return false, e.WaitOr(ctx, j, b, err)
 	}
 	return true, nil
 }

@@ -98,7 +98,7 @@ func (e *Engine) undelivered(ctx context.Context, b *supportBox, m Message) erro
 	if f.original != "" {
 		r := base.MailRef(f.original)
 		var item int64
-		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE ref_key = ? AND ref = ? AND direction = 'out' RETURNING id`, base.RefKey(r), r).Scan(&item); err == nil {
+		if err := e.DB().QueryRowContext(ctx, `UPDATE item SET delivery = 'bounced' WHERE (ref_key = ?1 AND ref = ?2 OR first_key = ?1) AND direction = 'out' RETURNING id`, base.RefKey(r), r).Scan(&item); err == nil {
 			e.Changed(base.Event{Object: "activity", ID: item})
 		} else if err != sql.ErrNoRows {
 			return err

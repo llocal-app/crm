@@ -23,9 +23,9 @@ func (e *Engine) soon(ctx context.Context, kind, about string) error {
 	return err
 }
 
-// Practice connects a practice mailbox and calendar at the person's own address. For an
-// Admin, as a support mailbox at the stand-in is.
-func (e *Engine) Practice(ctx context.Context, v *base.Viewer) (int64, error) {
+// Practice connects a practice mailbox and calendar at the person's own address, which writes
+// as the others too. For an Admin, as a support mailbox at the stand-in is.
+func (e *Engine) Practice(ctx context.Context, v *base.Viewer, others ...string) (int64, error) {
 	if err := base.OnlyAdmin(v); err != nil {
 		return 0, err
 	}
@@ -33,13 +33,13 @@ func (e *Engine) Practice(ctx context.Context, v *base.Viewer) (int64, error) {
 	if !base.EmailForm.MatchString(address) {
 		return 0, refuse(409, "A practice mailbox takes your own address, and llocal hasn't said what it is.")
 	}
-	return e.Engine.Practice(ctx, v, "personal", address)
+	return e.Engine.Practice(ctx, v, "personal", address, others...)
 }
 
 // PracticeMail is a message made to arrive in a practice mailbox, as if someone outside had
 // written it.
 type PracticeMail struct {
-	To      string `json:"to"` // the practice mailbox it arrives in
+	To      string `json:"to"` // the practice mailbox it arrives in, by any address of its own
 	From    string `json:"from"`
 	Name    string `json:"name"`
 	Subject string `json:"subject"`
@@ -55,9 +55,9 @@ func (e *Engine) Arrive(ctx context.Context, v *base.Viewer, m PracticeMail) err
 	}
 	m.To, m.From = strings.ToLower(strings.TrimSpace(m.To)), strings.ToLower(strings.TrimSpace(m.From))
 	var box int64
-	var kind string
-	if err := e.DB().QueryRowContext(ctx, `SELECT m.id, m.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
-		WHERE m.address = ? AND g.kind = 'standin' AND m.is_active = 1 AND n.state = 'connected'`, m.To).Scan(&box, &kind); err != nil {
+	var kind, address string
+	if err := e.DB().QueryRowContext(ctx, `SELECT m.id, m.kind, m.address FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
+		WHERE a.address = ? AND g.kind = 'standin' AND m.is_active = 1 AND n.state = 'connected'`, m.To).Scan(&box, &kind, &address); err != nil {
 		return base.CmpErr(base.Ignore(err, sql.ErrNoRows), &base.Error{Status: 400, Fields: []base.FieldError{{Field: "to", Text: "Mail is made to arrive only in a practice mailbox."}}})
 	}
 	if !base.EmailForm.MatchString(m.From) || len(m.From) > 254 || len(m.Name) > 255 || len(m.Subject) > 255 || len(m.Text) > 64<<10 {
@@ -72,6 +72,6 @@ func (e *Engine) Arrive(ctx context.Context, v *base.Viewer, m PracticeMail) err
 		out.InReplyTo = strings.TrimPrefix(ref.String, "rfc822:")
 		out.References = []string{out.InReplyTo}
 	}
-	e.StandIn.Deliver(m.To, out)
+	e.StandIn.Deliver(address, out)
 	return e.soon(ctx, map[string]string{"personal": "sync_mail", "support": "fetch_mail"}[kind], fmt.Sprint(box))
 }

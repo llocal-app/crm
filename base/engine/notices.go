@@ -32,6 +32,7 @@ var noticeWords = map[string]i18n.Msg{
 	"flow":       i18n.T("notice.flow", "A flow tells you"),
 	"import":     i18n.T("notice.import", "An import finished"),
 	"failed_job": i18n.T("notice.failed_job", "Work in {app} failed"),
+	"mailbox":    i18n.T("notice.mailbox", "Your mailbox must be connected again"),
 	"merged":     i18n.T("notice.merged", "Records were merged"),
 }
 

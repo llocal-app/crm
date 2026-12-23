@@ -532,7 +532,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",
 		"SetCaseSkills", "Take", "UndoFilled", "UndoLine", "UndoRun", "TakeMatch", "RejectMatch", "StartProspect", "DraftOutreach", "ChangeOutreach", "SendOutreach", "DiscardOutreach", "SavePlaybook", "RunFlow",
-		"SetMyRules", "DecideUnfiled", "NotSales", "AnswerZoom", "ConfirmGuest", "Upsert"}
+		"SetMyRules", "KeepStrangers", "DecideUnfiled", "NotSales", "AnswerZoom", "ConfirmGuest", "Upsert"}
 	// Atomic only joins writes refused above into one; Tally and CheckRules are a job's own work, for nobody,
 	// and Tallied only names a tally the writes keep up;
 	// Submitted, Tick, WorkFor and WorkOn start and do the flows' and jobs' own work, which answers no viewer;

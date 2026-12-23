@@ -21,15 +21,15 @@ import (
 //	GET    /api/setup/connections                  the same, for Setup
 //	PUT    /api/setup/connections/{kind}           the company's app at google ({client_file}) or microsoft ({tenant, client_id}; the first save makes the certificate to upload), for an Admin
 //	PUT    /api/setup/mail                         {notice_mailbox_id, mail_days, personal_mail, sequence_daily_limit}, for an Admin
-//	POST   /api/connections/practice               a practice mailbox and calendar at the person's own address: what is written through it goes to nobody; for an Admin
+//	POST   /api/connections/practice               {others}: a practice mailbox and calendar at the person's own address, which may write as the others too: what is written through it goes to nobody; for an Admin
 //	POST   /api/connections/ask                    {about: "" | chat}: tell every Admin, once a day at most, that the person asks for mail (or Slack, Teams or Zoom) to be set up: {asked_at}
 //	POST   /api/practice/mail                      {to, from, name, subject, text, reply_to}: a message made to arrive in a practice mailbox; for an Admin
 //	POST   /api/connections/failures/{id}/retry    a failed slice of a sync read again now
 //	GET    /api/mail/offers                        senders nobody knows at known accounts' domains, offered as contacts
 //	POST   /api/mail/offers/{id}                   {take}: make the contact, or wave the offer away
-//	POST   /api/mail/draft                         {record_id, person_id, to, cc, bcc, subject, body, template_id, quote_id}: the message filled in (merge fields, signature, from), writing nothing; unfilled names the merge fields the record has nothing for; with quote_id and no words, the quote's own, its link's place marked {{Quote.Link}}
-//	POST   /api/mail/send                          the same with file_ids, reply_to, send_at and key (sent twice with one key, it goes once): logged at once, sent from the person's own mailbox; with quote_id, the quote is shared as it goes and its link put in its place
-//	DELETE /api/mail/{item}                        take back a message of one's own that hasn't gone yet: what it was, {record_id, to, cc, bcc, subject, body, file_ids, reply_to}, to write again
+//	POST   /api/mail/draft                         {record_id, person_id, from, to, cc, bcc, subject, body, template_id, quote_id, reply_to}: the message filled in (merge fields, signature, the address it goes from and in writers those it could), writing nothing; unfilled names the merge fields the record has nothing for; with quote_id and no words, the quote's own, its link's place marked {{Quote.Link}}
+//	POST   /api/mail/send                          the same with file_ids, send_at, remind_days (with no answer by then, a task) and key (sent twice with one key, it goes once): logged at once, sent from the person's own mailbox; with quote_id, the quote is shared as it goes and its link put in its place
+//	DELETE /api/mail/{item}                        take back a message of one's own that hasn't gone yet: what it was, {record_id, from, to, cc, bcc, subject, body, file_ids, reply_to, remind_days}, to write again
 //	POST   /api/mail/{item}/private                {private}: a thread from one's own mailbox read by them alone, or not
 //	POST   /api/mail/{item}/save                   {record_id}: the whole message, as an .eml file, on a record
 //	POST   /api/mail/ignore                        {address, stop}: an address's mail kept out of the CRM, or let in again
@@ -76,7 +76,13 @@ func (a *api) mailRoutes() {
 		return nil, a.e.SetMailSettings(r.Context(), v, in)
 	}))
 	a.Post("/api/connections/practice", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
-		made, err := a.e.Practice(r.Context(), v)
+		var in struct {
+			Others []string `json:"others"`
+		}
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		made, err := a.e.Practice(r.Context(), v, in.Others...)
 		return map[string]int64{"id": made}, err
 	}))
 	a.Post("/api/connections/ask", a.As(func(v *base.Viewer, r *http.Request) (any, error) {

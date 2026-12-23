@@ -4,7 +4,7 @@ import { Api, Rec, refusal } from './base/api';
 import { dayIn, dayTime, since, when } from './base/format';
 import { plural } from './plural';
 import { Dialog } from './base/form/form';
-import { Face, Glyph, Info, Late, Meaning, Share } from './base/marks/marks';
+import { Add, Face, Glyph, Info, Late, Meaning, Share } from './base/marks/marks';
 import { LinkMark } from './base/marks/marks-setup';
 import { State } from './base/marks/state';
 import { App, Box, Channel, Conn, Connections as Data, Failure, MailApi, MailSettings, MyCapture, ZoomPeople, backKey, systemName } from './mail-api';
@@ -29,12 +29,19 @@ const scoped = (scopes: string[]) => scopes.map(s => [grants.find(g => g[0].test
  * where to press and what to choose, with a button to the right page there, and what to paste.
  */
 type How = { say: string; open?: [string, string][]; paste?: 'name' | 'return' | 'scopes' | 'manifest'; fields?: [string, string][] };
+const apis = (): [string, string][] => [[t('google.open_gmail', 'Open the Gmail API'), 'https://console.cloud.google.com/apis/library/gmail.googleapis.com'], [t('google.open_calendar', 'Open the Calendar API'), 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com']];
+/** Google's app for one person alone: its Personal type, which nobody checks and which never ends. */
+const howAlone = (): How[] => [
+  { say: t('google.personal_open', 'Sign in to Google as the gmail.com address you write from: only that one can connect. On this page of Google’s, press Personal mode onboarding page.'), open: [[t('google.personal_page', 'Open Google’s page'), 'https://support.google.com/cloud/answer/15544987']] },
+  { say: t('google.personal_client', 'Application type: Web application. Under Authorized redirect URIs press Add URI and paste this. Leave “Use this client for an AI-powered agent” unticked. Press Create, then Download JSON at once: Google shows its secret only then, and puts the file in your Downloads.'), paste: 'return' },
+  { say: t('google.enable', 'In the project that made, press Enable on the Gmail API, then on the Google Calendar API.'), open: apis() },
+];
 const how: Record<string, How[]> = {
   google: [
     { say: 'Make a project for the CRM, or pick one the company keeps for it. Any name will do.', open: [['Open Google Cloud', 'https://console.cloud.google.com/projectcreate']] },
-    { say: 'Press Enable on the Gmail API, then on the Google Calendar API.', open: [['Open the Gmail API', 'https://console.cloud.google.com/apis/library/gmail.googleapis.com'], ['Open the Calendar API', 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com']] },
+    { say: 'Press Enable on the Gmail API, then on the Google Calendar API.', open: apis() },
     { say: 'Press Get started and fill in each part in turn, then press Create. A project that has a sign-in screen already: give it this name under Branding.', open: [['Open the sign-in setup', 'https://console.cloud.google.com/auth/overview']], paste: 'name',
-      fields: [['App information', 'This name, and your own address as the user support email.'], ['Audience', 'Internal when every mailbox is in the Google Workspace the project is in. With a gmail.com address Internal can’t be picked: pick External, then under Audience add each person’s address as a test user. External too when the project is in another organisation, and never Make internal then: Google would refuse the mailboxes.'],
+      fields: [['App information', 'This name, and your own address as the user support email.'], ['Audience', 'Internal when every mailbox is in the Google Workspace the project is in. For several people with gmail.com addresses pick External, and once the app is made press Publish app under Audience: until then each must connect again every 7 days. External too when the project is in another organisation, and never Make internal then: Google would refuse the mailboxes.'],
         ['Contact information', 'Your own address: Google writes there about the app.'], ['Finish', 'Tick that you agree to Google’s User Data Policy.']] },
     { say: 'Press Add or remove scopes, paste these under Manually add scopes, then Update and Save.', open: [['Open Data access', 'https://console.cloud.google.com/auth/scopes']], paste: 'scopes' },
     { say: 'Press Create client. Application type: Web application. Under Authorized redirect URIs press Add URI and paste this. Leave “Use this client for an AI-powered agent” unticked. Press Create, then Download JSON at once: Google shows its secret only then, and puts the file in your Downloads.', open: [['Open Clients', 'https://console.cloud.google.com/auth/clients/create']], paste: 'return' },
@@ -104,7 +111,7 @@ export class Stretch {
  */
 @Component({
   selector: 'app-mailbox',
-  imports: [Face, Glyph, Late, LinkMark, Share, Stretch],
+  imports: [Add, Chips, Face, Glyph, Info, Late, LinkMark, Share, Stretch],
   template: `
     @let c = conn();
     <div class="cx-box" [class.gone]="c.state === 'disconnected'">
@@ -128,8 +135,20 @@ export class Stretch {
         @if (m.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ m.error }}</p>}
         <p class="cx-facts"><span>{{ plural(m.kept_threads, 'thread') }} kept</span><span>{{ m.synced_at ? 'Checked ' + dayTime(m.synced_at) : 'Not checked yet' }}</span>
           @if (filling(m); as p) {<span class="cx-fill"><app-share [p]="p" />First sync {{ p }}%</span>}</p>
+        @if (!who() && m.kind === 'personal') {
+          @if (m.sends_as.length > 1 || c.system === 'google') {
+            <div class="cx-as" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="cx-l">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
+              @for (s of m.sends_as; track s.address) {<span class="chip" [title]="s.name">{{ s.address }}</span>}
+              @if (c.system === 'google') {<a class="addb" [href]="'https://mail.google.com/mail/?authuser=' + c.account + '#settings/accounts'" target="_blank" rel="noopener noreferrer" [title]="t('mail.write_as_about', 'In Gmail’s settings, under Send mail as. It is here a minute after.')"><app-add>{{ t('mail.write_as', 'Address, in Gmail') }}</app-add></a>}</div>
+          }
+          @if (m.free || m.strangers) {
+            <div class="cx-as"><span class="cx-l">{{ t('capture.strangers', 'Strangers’ mail') }}<app-info [text]="t('capture.strangers_about', 'Mail with someone who isn’t in the CRM. With people who are, it is kept either way.')" /></span>
+              <span class="seg" role="radiogroup" [attr.aria-label]="t('capture.strangers', 'Strangers’ mail')">@for (all of [true, false]; track all) {<button type="button" role="radio" [attr.aria-checked]="all === !m.strangers" [class.on]="all === !m.strangers" (click)="all !== !m.strangers && strangers.emit([m, all ? null : business(m)])">{{ all ? t('capture.strangers_all', 'Keep it all') : t('capture.strangers_only', 'Only to…') }}</button>}</span>
+              @if (m.strangers; as only) {<app-chips [items]="named(only)" m="mail" [add]="t('capture.add_never', 'Address or domain')" example="you@business.example" [label]="t('capture.strangers_only', 'Only to…')" [none]="t('capture.strangers_none', 'None is kept')" (changed)="strangers.emit([m, $event])" />}</div>
+          }
+        }
       }
-      @if (c.expires_at) {<p class="cx-note"><app-i m="repeats" [s]="14" />Connect again by {{ when(c.expires_at) }}: a gmail.com address lasts 7 days</p>}
+      @if (c.expires_at) {<p class="cx-note"><app-i m="repeats" [s]="14" />{{ t('google.ends', 'Connect again by {when}', { when: when(c.expires_at) }) }}<app-info [text]="t('google.ends_about', 'Google ends a sign-in after 7 days while the app is in Testing. Publish the app there, or make one of type Personal, and it stays.')" /></p>}
       @for (f of c.failures; track f.id) {<app-stretch [failure]="f" [waiting]="waits(c, f)" (retry)="retry.emit(f)" />}
       <div class="cx-acts">
         <span class="cx-tags" aria-label="Granted">@for (g of granted(c.granted); track g) {<span>{{ g }}</span>}</span>
@@ -148,11 +167,17 @@ export class Mailbox {
   readonly disconnect = output<Conn>();
   readonly again = output<Conn>();
   readonly retry = output<Failure>();
+  /** Which strangers' mail one of its mailboxes keeps, as the person changed it. */
+  readonly strangers = output<[Box, string[] | null]>();
   protected readonly api = inject(Api);
   protected readonly t = t;
   protected readonly systemName = systemName;
   protected readonly pieces = pieces;
   protected readonly granted = granted;
+  /** The domains of their own it writes from: where business mail comes. */
+  protected business(m: Box) { return [...new Set(m.sends_as.map(s => s.address.split('@')[1]))].filter(d => d !== m.address.split('@')[1]); }
+  /** A domain by its name, as it is typed: the server keeps it as *@ and the domain. */
+  protected named(only: string[]) { return only.map(o => o.replace('*@', '')); }
   protected readonly when = when;
   protected readonly dayTime = dayTime;
   protected readonly plural = plural;
@@ -262,14 +287,13 @@ abstract class Page {
       @if (said()) {<p class="card cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
       <div class="cx-mine">
         @for (c of mine(); track c.id) {
-          <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></section>
+          <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" (strangers)="strangers($event)" /></section>
         }
         @if (!live()) {
           <section class="card cx-card cx-start" aria-label="Connect my mailbox">
             <div class="cx-pic" aria-hidden="true"><app-face [name]="api.me()?.name" size="lg" /><app-link state="off" [long]="true" /><span class="cx-dest"><app-i m="mail" [s]="20" /></span></div>
             @if (data()!.systems.length) {
               <p class="cx-line">Mail and meetings with customers land on their records</p>
-              @if (gmail()) {<p class="cx-note"><app-i m="repeats" [s]="14" />A gmail.com address connects for 7 days at a time</p>}
               <div class="cx-go">@for (k of data()!.systems; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'personal')">{{ data()!.systems.length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}</div>
             } @else if (api.admin()) {
               <p class="cx-line">First, connect the CRM to your company’s Google or Microsoft&nbsp;365</p>
@@ -302,7 +326,7 @@ abstract class Page {
         <ul class="card cx-keeps" aria-label="What is kept">
           <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_outside', 'Mail and meetings with people outside the company are kept') }}<span class="cx-sub">{{ t('capture.keeps_not', 'Mail among colleagues, automatic mail and what is never captured are not.') }}</span></span></li>
           <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_held', 'A stranger’s first mail waits 14 days for you to file it') }}<a class="cx-sub" routerLink="/unfiled">{{ t('unfiled.title', 'From outside') }}</a></span></li>
-          <li><app-i m="promise" [s]="18" />A thread from your mailbox is yours to keep to yourself</li>
+          @if (!api.cat()?.alone) {<li><app-i m="promise" [s]="18" />A thread from your mailbox is yours to keep to yourself</li>}
           <li><app-i m="promise" [s]="18" /><span>{{ t('connections.nothing_added', 'Nothing is added to mail you write, and nothing is tracked') }}<span class="cx-sub">{{ t('connections.unsubscribe_line', 'A sequence’s mail ends with one line: a link to unsubscribe.') }}</span></span></li>
         </ul>
         <a class="card cx-joined-link" routerLink="/joined"><app-i m="chat" [s]="18" /><span class="grow">{{ t('connections.joined_link', 'Slack, Teams and Zoom') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
@@ -314,7 +338,6 @@ export class Connections extends Page {
   private readonly router = inject(Router);
   protected readonly mine = computed(() => (this.data()?.connections ?? []).filter(c => c.user_id === this.api.me()?.id && c.mailboxes.some(m => m.kind === 'personal')).filter((c, i, all) => c.state !== 'disconnected' || !all.some(x => x.state !== 'disconnected')).slice(0, 3));
   protected readonly live = computed(() => this.mine().some(c => c.state !== 'disconnected'));
-  protected readonly gmail = computed(() => this.api.who.hasValue() && free.test(this.api.who.value().email));
   protected readonly signature = signal('');
   /** The person's own capture rules, with the company's never list beside them. */
   protected readonly myCapture = signal<MyCapture | undefined>(undefined);
@@ -333,7 +356,7 @@ export class Connections extends Page {
       if (q.keys.length) this.router.navigate([], { queryParams: {}, replaceUrl: true });
       this.load().then(() => {
         // One press from the person's own menu: with one system to connect to and nothing connected, it starts.
-        if (start && !this.live() && this.data()?.systems.length === 1 && !this.gmail()) this.go(this.data()!.systems[0], 'personal');
+        if (start && !this.live() && this.data()?.systems.length === 1) this.go(this.data()!.systems[0], 'personal');
       });
     });
     this.mail.signature().then(s => this.signature.set(s), () => undefined);
@@ -355,6 +378,7 @@ export class Connections extends Page {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
+  protected strangers([box, only]: [Box, string[] | null]) { this.act(async () => { await this.mail.keepStrangers(box.id, only); this.mail.work(); }, only ? t('capture.strangers_saved', 'Saved. The rest left From outside.') : t('capture.strangers_back', 'Saved. Your mail is read back again.')); }
   protected saveSignature(text: string) { this.act(async () => { await this.mail.setSignature(text.trim()); this.signature.set(text.trim()); }, 'Signature saved'); }
 }
 
@@ -523,7 +547,7 @@ export class ZoomHosts {
             <div class="cx-box"><span class="cx-pair" aria-hidden="true"><app-i [m]="kindOf[a.kind]" [s]="18" /><app-link [state]="appLink(a)" /></span><div class="cx-who"><b>{{ systemName(a.kind) }}<app-info [text]="'Mail and calendar, through your company’s own app at ' + systemName(a.kind) + ', made once.'" /></b><span class="meta">Mail and calendar</span></div><span class="grow"></span>
               @switch (appLink(a)) {
                 @case ('ok') {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />Working</span>}
-                @case ('you') {<span class="cx-you"><app-face [name]="api.me()?.name" [yours]="true" />Test it</span>}
+                @case ('you') {<span class="cx-you"><app-face [name]="api.me()?.name" [yours]="true" />{{ alone() ? t('google.people_one', 'Connect your mailbox') : t('joined.test_it', 'Test it') }}</span>}
                 @case ('broken') {<app-late>Failing</app-late>}
                 @default {<span class="meta">{{ d.sealing ? 'Not set up' : 'Waits for the key' }}</span>}
               }
@@ -534,7 +558,7 @@ export class ZoomHosts {
             </p>
             @if (said() && saidIn() === 'cx-' + a.kind) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
             <div class="cx-acts">
-              @if (a.client_id && guide() !== a.kind) {<button type="button" class="btn sm" [class.primary]="nextTest() === a && !guide() && d.sealing" [disabled]="!d.sealing" (click)="go(a.kind, 'test')">Test</button>}
+              @if (a.client_id && guide() !== a.kind && !alone()) {<button type="button" class="btn sm" [class.primary]="nextTest() === a && !guide() && d.sealing" [disabled]="!d.sealing" (click)="go(a.kind, 'test')">Test</button>}
               @if (appLink(a) === 'ok' && clientPage(a); as href) {<a class="btn quiet sm" [href]="href" target="_blank" rel="noopener noreferrer" [title]="t('google.undo_about', 'Its client at Google Cloud: delete it there and every mailbox stops. Each one disconnects under Mailboxes too.')"><app-i m="out" [s]="16" />{{ t('google.undo', 'Undo at Google') }}</a>}
               <span class="grow"></span>
               @if (appLink(a) !== 'ok') {<app-agent-line [for]="a.kind" [disabled]="!d.sealing" />}
@@ -610,7 +634,7 @@ export class ZoomHosts {
         <section class="card cx-guide" [attr.aria-label]="'Set up ' + systemName(a.kind)">
           <header class="cx-gh"><h2>{{ systemName(a.kind) }}, step by step</h2><span class="grow"></span><button type="button" class="btn quiet sm icon" aria-label="Close" (click)="guide.set('')"><app-i m="close" [s]="16" [b]="true" /></button></header>
           @switch (a.kind) {
-            @case ('google') {<p class="cx-note"><app-i m="repeats" [s]="14" />Google Workspace addresses connect once. A personal gmail.com address must connect again every 7 days.</p>}
+            @case ('google') {<div class="cx-row"><span class="cx-l">{{ t('google.for', 'The app is for') }}</span><span class="seg" role="radiogroup" [attr.aria-label]="t('google.for', 'The app is for')">@for (one of [true, false]; track one) {<button type="button" role="radio" [attr.aria-checked]="one === personal()" [class.on]="one === personal()" (click)="picked.set(one)">{{ one ? t('google.for_me', 'Me alone, on gmail.com') : t('google.for_company', 'A company') }}</button>}</span></div>}
             @case ('microsoft') {<p class="cx-note"><app-i m="info" [s]="14" />Work accounts in your Microsoft 365 connect. Personal outlook.com accounts can’t.</p>}
             @case ('zoom') {@if (a.state !== 'failing') {<p class="cx-note"><app-i m="info" [s]="14" />Who came, recordings and transcripts need Zoom Pro or higher. Meeting links work on every plan.</p>}}
           }
@@ -624,7 +648,7 @@ export class ZoomHosts {
                   @switch (s.key) {
                     @case ('make') {
                       <ol class="cx-how">
-                        @for (h of how[a.kind]; track $index) {
+                        @for (h of path(a); track $index) {
                           <li><p>{{ h.say }}</p>
                             @if (h.fields) {<dl class="cx-fields">@for (f of h.fields; track f[0]) {<dt>{{ f[0] }}</dt><dd>{{ f[1] }}</dd>}</dl>}
                             @if (h.open) {<div class="cx-go">@for (o of h.open; track o[1]) {<a class="btn sm" [href]="o[1]" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ o[0] }}</a>}</div>}
@@ -702,14 +726,15 @@ export class ZoomHosts {
                         }
                       } @else {
                         <p class="meta">Sign in as yourself there once. Nothing is kept from it but that it worked.</p>
-                        @if (a.kind === 'google') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('google.consent', 'At Google, tick Select all. If Google says it hasn’t verified the app, the app is your own: press Continue.') }}</p>}
+                        @if (a.kind === 'google') {<p class="cx-note"><app-i m="info" [s]="14" />{{ consent() }}</p>}
                         <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="!a.client_id" (click)="go(a.kind, 'test')">{{ a.tested_as ? 'Test again' : 'Test' }}</button>@if (a.state === 'ready' && a.tested_as) {<span class="cx-ok"><app-i m="done" [s]="14" [b]="true" />{{ a.tested_as }}</span>}</div>
                       }
                       @if (said() && !saidIn()) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
                     }
                     @case ('people') {
-                      <p class="meta">Each person finds My mailbox in their own menu, and in the composer the first time they write.</p>
-                      <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="a.state !== 'ready'" (click)="go(a.kind, 'personal')">Connect my mailbox</button></div>
+                      @if (!alone()) {<p class="meta">Each person finds My mailbox in their own menu, and in the composer the first time they write.</p>}
+                      @else if (a.kind === 'google') {<p class="cx-note"><app-i m="info" [s]="14" />{{ consent() }}</p>}
+                      <div class="cx-go"><button type="button" class="btn" [class.primary]="i === at(a)" [disabled]="alone() ? !a.client_id : a.state !== 'ready'" (click)="go(a.kind, 'personal')">Connect my mailbox</button></div>
                     }
                   }}
                 </div>
@@ -763,9 +788,9 @@ export class ZoomHosts {
         <section class="card cx-set" aria-label="Mail settings">
           <header class="cx-gh"><h2>How mail is kept</h2></header>
           <div class="cx-row"><span class="cx-l">First sync reads back</span><span class="seg" role="radiogroup" aria-label="A first sync reads back">@for (n of [30, 90, 365]; track n) {<button type="button" role="radio" [attr.aria-checked]="s.mail_days === n" [class.on]="s.mail_days === n" (click)="setting({ mail_days: n })">{{ n }} days</button>}</span></div>
-          <div class="cx-row"><span class="cx-l">Who sees a person’s mail<app-info text="Its owner alone: a thread is its owner’s until they share it. Everyone: it is read by whoever may read the record it is on. Either way a person can make a thread private." /></span><span class="seg" role="radiogroup" aria-label="Mail from a person’s own mailbox">
+          @if (!api.cat()?.alone) {<div class="cx-row"><span class="cx-l">Who sees a person’s mail<app-info text="Its owner alone: a thread is its owner’s until they share it. Everyone: it is read by whoever may read the record it is on. Either way a person can make a thread private." /></span><span class="seg" role="radiogroup" aria-label="Mail from a person’s own mailbox">
             <button type="button" role="radio" [attr.aria-checked]="s.personal_mail !== 'shared'" [class.on]="s.personal_mail !== 'shared'" (click)="setting({ personal_mail: 'owner' })">Its owner alone</button>
-            <button type="button" role="radio" [attr.aria-checked]="s.personal_mail === 'shared'" [class.on]="s.personal_mail === 'shared'" (click)="setting({ personal_mail: 'shared' })">Everyone on the record</button></span></div>
+            <button type="button" role="radio" [attr.aria-checked]="s.personal_mail === 'shared'" [class.on]="s.personal_mail === 'shared'" (click)="setting({ personal_mail: 'shared' })">Everyone on the record</button></span></div>}
           <div class="cx-row"><span class="cx-l">{{ t('capture.title', 'Activity capture') }}<app-info [text]="t('capture.row_about', 'What is kept of mail, calendars and Zoom: the company’s domains, what is never captured, role addresses that aren’t sales.')" /></span><a class="btn sm" routerLink="/setup/capture">{{ t('capture.rules', 'Capture rules') }}</a></div>
           <div class="cx-row"><span class="cx-l">Sequence mail a day<app-info text="How many sequence mails each mailbox sends in a day, unless it has a number of its own." /></span><input class="chip chipin cx-num" type="number" inputmode="numeric" min="1" max="2000" aria-label="Sequence mail a day, each mailbox" [value]="s.sequence_daily_limit" #lim (change)="setting({ sequence_daily_limit: +lim.value })" /></div>
           <div class="cx-row"><span class="cx-l">Notices sent from<app-info text="The mailbox the CRM’s own notices and scheduled reports go out from." /></span><label class="chip pickc"><select aria-label="Notices and reports go from" #nb (change)="setting({ notice_mailbox_id: +nb.value || null })"><option value="">The first support mailbox</option>@for (m of mailboxes(); track m.id) {<option [value]="m.id" [selected]="m.id === s.notice_mailbox_id">{{ m.address }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label></div>
@@ -802,7 +827,13 @@ export class SetupConnections extends Page {
   protected readonly teams = signal<Rec[]>([]);
   protected readonly granted = granted;
   protected readonly scoped = scoped;
-  protected readonly how = how;
+  /** One person here: connecting their mailbox is the test of the app, so they sign in there once. */
+  protected readonly alone = computed(() => !!this.api.cat()?.alone);
+  protected consent() { return t('google.consent', 'At Google, tick Select all. If Google says it hasn’t verified the app, the app is your own: press Continue.'); }
+  /** Google's app is of its Personal type: offered first to one person with a gmail.com address, until they pick. */
+  protected readonly picked = signal<boolean | undefined>(undefined);
+  protected readonly personal = computed(() => this.picked() ?? (this.alone() && this.api.who.hasValue() && free.test(this.api.who.value().email)));
+  protected path(a: App) { return a.kind === 'google' && this.personal() ? howAlone() : how[a.kind]; }
   protected readonly guided = computed(() => this.data()?.apps?.find(a => a.kind === this.guide()));
   protected readonly mailApps = computed(() => (this.data()?.apps ?? []).filter(a => !this.chatty(a)));
   protected readonly chatApps = computed(() => (this.data()?.apps ?? []).filter(a => this.chatty(a)));
@@ -876,9 +907,10 @@ export class SetupConnections extends Page {
     const kept = a.has_secret && this.joined(a.kind)?.state !== 'reconnect';
     if (a.kind === 'slack') return [{ key: 'make', title: 'At Slack, make the app from its manifest', done: a.has_secret }, { key: 'secrets', title: 'Paste back its two secrets', done: kept }, { key: 'test', title: 'Test it', done: tested }];
     if (a.kind === 'zoom') return [{ key: 'make', title: 'At Zoom’s App Marketplace, build the app', done: a.has_secret }, { key: 'zoomids', title: 'Bring back its three values', done: kept }, { key: 'test', title: 'Test it', done: tested }];
+    const last = (this.alone() ? [{ key: 'people', title: t('google.people_one', 'Connect your mailbox'), done: mine && tested }] : [{ key: 'test', title: 'Test it', done: tested }, { key: 'people', title: t('google.people', 'Everyone connects their own mailbox'), done: mine }]) as Step[];
     return a.kind === 'google'
-      ? [{ key: 'make', title: 'At Google Cloud, make the app', done: !!a.client_id }, { key: 'file', title: 'Bring back its client file', done: !!a.client_id }, { key: 'test', title: 'Test it', done: tested }, { key: 'people', title: 'Everyone connects their own mailbox', done: mine }]
-      : [{ key: 'make', title: 'At Microsoft Entra, register the app', done: !!a.client_id }, { key: 'ids', title: 'Bring back its two IDs', done: !!a.client_id }, { key: 'cert', title: 'Upload the certificate there', done: tested }, { key: 'test', title: 'Test it', done: tested }, { key: 'people', title: 'Everyone connects their own mailbox', done: mine }];
+      ? [{ key: 'make', title: 'At Google Cloud, make the app', done: !!a.client_id }, { key: 'file', title: 'Bring back its client file', done: !!a.client_id }, ...last]
+      : [{ key: 'make', title: 'At Microsoft Entra, register the app', done: !!a.client_id }, { key: 'ids', title: 'Bring back its two IDs', done: !!a.client_id }, { key: 'cert', title: 'Upload the certificate there', done: tested }, ...last];
   }
   /** The step that is the Admin's to do now: the first not done. */
   protected at(a: App) {
