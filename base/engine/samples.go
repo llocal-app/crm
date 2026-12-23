@@ -33,8 +33,9 @@ type Pairing struct {
 	Link                            func(ctx context.Context, v *Viewer, here, there int64) (made int64, err error)
 }
 
-// pairedWith marks what Link made, by the app whose sample it is for.
-const pairedWith = "paired:"
+// pairedWith marks what of the sample was put together by a Link, and madeFor what that made, each by the app whose sample it is for. What
+// was made may be taken away by hand, and isn't made again.
+const pairedWith, madeFor = "paired:", "made:"
 
 const SampleTag = "Sample"
 
@@ -129,7 +130,7 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err err
 		} else if made, failed := p.Link(ctx, v, here, there[i].ID); failed != nil {
 			err = failed
 		} else {
-			_, err = e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, import_run_id) VALUES (?, ?, ?)`, p.mark(), made, run)
+			_, err = e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, import_run_id) VALUES (?1 || ?3, ?4, NULL), (?2 || ?3, ?5, ?6)`, pairedWith, madeFor, p.of(), here, made, run)
 		}
 		if err != nil {
 			return linked, err
@@ -139,11 +140,11 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err err
 	return linked, nil
 }
 
-func (p Pairing) mark() string { return pairedWith + p.App + ":" + p.Kind + ":" + p.Words }
+func (p Pairing) of() string { return p.App + ":" + p.Kind + ":" + p.Words }
 
 // unpaired is the sample's record of a pair that was never linked, or 0.
 func (e *Engine) unpaired(ctx context.Context, v *Viewer, p Pairing, run int64) (int64, error) {
-	if e.sibling(p.App) == nil || e.Exists(ctx, e.db, `SELECT 1 FROM external_ref WHERE ref = ?`, p.mark()) == nil {
+	if e.sibling(p.App) == nil || e.Exists(ctx, e.db, `SELECT 1 FROM external_ref WHERE ref = ?`, pairedWith+p.of()) == nil {
 		return 0, nil
 	}
 	found, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{e.Catalog().ByName[p.Object].title.Name, "=", p.Title}}, Limit: 20})

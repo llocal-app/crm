@@ -248,7 +248,7 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 // takenOut leaves nothing here of a sample's link to one that went as a whole, without the bin: its line, its history, and what was made
 // for the other samples' records.
 func (w *Work) takenOut(b *Bond, record, there, bond int64) error {
-	made, err := w.IDs(`SELECT record_id FROM external_ref WHERE ref LIKE ? || '%'`, pairedWith+b.App+":")
+	made, err := w.IDs(`SELECT record_id FROM external_ref WHERE ref LIKE ? || '%'`, madeFor+b.App+":")
 	if err != nil {
 		return err
 	}
@@ -260,6 +260,9 @@ func (w *Work) takenOut(b *Bond, record, there, bond int64) error {
 		if err != nil {
 			return err
 		}
+	}
+	if err := w.Exec(`DELETE FROM external_ref WHERE ref LIKE ? || '%'`, pairedWith+b.App+":"); err != nil {
+		return err
 	}
 	// Marked as gone before it is deleted, it is told of to nobody.
 	if err := CmpErr(w.Exec(`UPDATE bond SET gone_at = ? WHERE id = ?`, w.Now, bond), w.Exec(`DELETE FROM bond WHERE id = ?`, bond)); err != nil {
