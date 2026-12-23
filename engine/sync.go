@@ -272,15 +272,20 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 	var seen, ignored int
 	var thread sql.NullInt64
 	r := base.MailRef(m.ID)
-	if err := e.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
+	var written int64
+	if own := base.MailRef(m.WrittenAs); own != "" && m.From == b.Address {
+		// Gmail gave what was written here an id of its own as it sent it.
+		written = base.RefKey(own)
+	}
+	if err := e.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2 OR ref_key = ?6 AND ?6 <> 0), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
 		OR EXISTS (SELECT 1 FROM capture_gone WHERE ref IN (?2, ?3)),
 		coalesce((SELECT min(c.id) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE c.kind = 'email' AND (i.ref_key IN (SELECT value FROM json_each(?4)) OR i.first_key IN (SELECT value FROM json_each(?4)))),
-		(SELECT min(id) FROM conversation WHERE kind = 'email' AND thread_ref = ?3 AND ?3 <> ''))`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed)).Scan(&seen, &ignored, &thread); err != nil {
+		(SELECT min(id) FROM conversation WHERE kind = 'email' AND thread_ref = ?3 AND ?3 <> ''))`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed), written).Scan(&seen, &ignored, &thread); err != nil {
 		return err
 	}
 	if seen == 1 && m.Thread != "" {
 		// What was written here learns its thread at the mailbox once it is read back: an answer is found by it whatever ids it names.
-		_, err := e.DB().ExecContext(ctx, `UPDATE conversation SET thread_ref = ? WHERE kind = 'email' AND thread_ref IS NULL AND id = (SELECT conversation_id FROM item WHERE ref_key = ? AND mailbox_id = ?)`, m.Thread, base.RefKey(r), b.ID)
+		_, err := e.DB().ExecContext(ctx, `UPDATE conversation SET thread_ref = ? WHERE kind = 'email' AND thread_ref IS NULL AND id = (SELECT conversation_id FROM item WHERE ref_key IN (?, ?) AND mailbox_id = ?)`, m.Thread, base.RefKey(r), written, b.ID)
 		return err
 	}
 	if seen == 1 || ignored == 1 {

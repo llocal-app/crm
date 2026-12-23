@@ -399,6 +399,17 @@ func (e *Engine) MyRules(ctx context.Context, v *base.Viewer) (*MyCapture, error
 	})
 }
 
+// canBeOwn is no to an address that is a colleague's, a lead's or a contact's.
+func (e *Engine) canBeOwn(ctx context.Context, v *base.Viewer, address, field string) error {
+	if e.Exists(ctx, e.DB(), `SELECT 1 FROM user_address WHERE address = ? AND user_id <> ? UNION ALL SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2`, address, v.ID) == nil {
+		return base.RefusingOn(field, i18n.T("capture.colleagues", "{address} is a colleague’s.", "address", address))
+	}
+	if e.Exists(ctx, e.DB(), `SELECT 1 FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, address) == nil {
+		return base.RefusingOn(field, i18n.T("capture.a_persons", "{address} is a lead’s or a contact’s, so it can’t be yours.", "address", address))
+	}
+	return nil
+}
+
 // SetMyRules changes the person's own capture rules, each list whole.
 func (e *Engine) SetMyRules(ctx context.Context, v *base.Viewer, r MyCapture) (*MyCapture, error) {
 	if v == nil || v.ID == 0 {
@@ -415,11 +426,10 @@ func (e *Engine) SetMyRules(ctx context.Context, v *base.Viewer, r MyCapture) (*
 		case a == "":
 		case !base.EmailForm.MatchString(a):
 			return nil, base.RefusingOn("addresses", i18n.T("capture.not_address", "{address} isn’t an email address.", "address", a))
-		case e.Exists(ctx, e.DB(), `SELECT 1 FROM user_address WHERE address = ? AND user_id <> ? UNION ALL SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2`, a, v.ID) == nil:
-			return nil, base.RefusingOn("addresses", i18n.T("capture.colleagues", "{address} is a colleague’s.", "address", a))
-		case e.Exists(ctx, e.DB(), `SELECT 1 FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, a) == nil:
-			return nil, base.RefusingOn("addresses", i18n.T("capture.a_persons", "{address} is a lead’s or a contact’s, so it can’t be yours.", "address", a))
 		case !slices.Contains(addresses, a):
+			if err := e.canBeOwn(ctx, v, a, "addresses"); err != nil {
+				return nil, err
+			}
 			addresses = append(addresses, a)
 		}
 	}

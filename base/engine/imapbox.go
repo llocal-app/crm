@@ -48,6 +48,7 @@ const (
 	textMost    = 1 << 20
 	headMost    = 64 << 10
 	pieceMost   = 512 << 10
+	wholeMost   = 64 << 20 // no mail host takes a message as large
 	// A message in a folder it was only moved to is as old as it was: what came before the last look, and two days for clocks and zones, is not read again.
 	lookBack = 48 * time.Hour
 )
@@ -496,7 +497,7 @@ func (p *pieces) Read(into []byte) (int, error) {
 			}
 		}
 		p.at += len(p.held)
-		if p.last = len(p.held) < pieceMost; p.at > AnswerMost*8 {
+		if p.last = len(p.held) < pieceMost; p.at > wholeMost {
 			return 0, errTooMuch
 		}
 	}

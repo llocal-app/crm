@@ -1,6 +1,8 @@
 package app
 
 import (
+	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -57,6 +59,7 @@ func (a *api) mailRoutes() {
 	a.mailTools()
 	connections := a.As(func(v *base.Viewer, r *http.Request) (any, error) { return a.e.ConnectionsOf(r.Context(), v) })
 	a.Get("/api/connections", connections)
+	a.Get("/api/mail/{item}/files/{n}", a.Stream(a.mailFile))
 	a.Get("/api/setup/connections", connections)
 	a.Put("/api/setup/connections/{kind}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.AppSpec
@@ -268,4 +271,33 @@ func (a *api) mailRoutes() {
 	a.Post("/api/events/{id}/booking/cancel", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return nil, a.e.CancelBookingAs(r.Context(), v, app.ID(r))
 	}))
+}
+
+// A file is only ever kept by the browser, never shown in a page: a stranger may have sent it.
+func (a *api) mailFile(v *base.Viewer, w http.ResponseWriter, r *http.Request) error {
+	item, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
+	n, err := strconv.Atoi(r.PathValue("n"))
+	if err != nil {
+		n = -1
+	}
+	f, err := a.e.MailFile(r.Context(), v, item, n)
+	if err != nil {
+		return err
+	}
+	file, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Content-Type", "application/octet-stream")
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": f.Name}))
+	if _, err := io.Copy(w, file); err != nil {
+		// Half a file must not look like a whole one.
+		panic(http.ErrAbortHandler)
+	}
+	return nil
 }

@@ -52,7 +52,7 @@ const QuoteLink = "{{Quote.Link}}"
 // Drafted is a message filled in: its merge fields worked out, the signature under it.
 type Drafted struct {
 	From    string   `json:"from"`
-	System  string   `json:"system"`  // the system the mailbox it goes from is at: google, microsoft, or standin, which mails nobody
+	System  string   `json:"system"`  // the system the mailbox it goes from is at: google, microsoft, imap, or standin, which mails nobody
 	Writers []Writer `json:"writers"` // the addresses it could go from
 	To      []string `json:"to"`
 	Cc      []string `json:"cc"`
@@ -672,30 +672,58 @@ func (e *Engine) StopLogging(ctx context.Context, v *base.Viewer, address string
 	})
 }
 
-// SaveToRecord keeps the whole of a message from the person's own mailbox (its formatted
-// mail and its attachments, as one .eml file) on a record they may read.
-func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record int64) (*base.FileInfo, error) {
+// myMail is where a message from the person's own mailbox still is: that mailbox, opened, with the message's id there.
+func (e *Engine) myMail(ctx context.Context, v *base.Viewer, item int64) (mb base.Mailbox, id, subject string, err error) {
 	if v == nil || v.ID == 0 {
-		return nil, refuse(403, "Sign in to save mail.")
+		return nil, "", "", refuse(403, "Sign in to save mail.")
 	}
-	var ref, subject string
 	var box int64
-	if err := e.DB().QueryRowContext(ctx, `SELECT i.ref, coalesce(i.subject, c.subject), m.id FROM item i JOIN conversation c ON c.id = i.conversation_id JOIN mailbox m ON m.id = i.mailbox_id
-		WHERE i.id = ? AND i.ref LIKE 'rfc822:%' AND m.kind = 'personal' AND m.user_id = ?`, item, v.ID).Scan(&ref, &subject, &box); err != nil {
-		return nil, base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "Only mail from your own mailbox is saved from it."))
+	if err := e.DB().QueryRowContext(ctx, `SELECT substr(i.ref, 8), coalesce(i.subject, c.subject), m.id FROM item i JOIN conversation c ON c.id = i.conversation_id JOIN mailbox m ON m.id = i.mailbox_id
+		WHERE i.id = ? AND i.ref LIKE 'rfc822:%' AND m.kind = 'personal' AND m.user_id = ?`, item, v.ID).Scan(&id, &subject, &box); err != nil {
+		return nil, "", "", base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(404, "Only mail from your own mailbox is saved from it."))
 	}
 	b, err := e.BoxOf(ctx, box, "personal")
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	if b == nil {
-		return nil, refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
+		return nil, "", "", refuse(409, "Your mailbox isn't connected: connect it again to save its mail.")
 	}
-	mb, err := e.OpenBox(ctx, b)
+	mb, err = e.OpenBox(ctx, b)
+	return mb, id, subject, err
+}
+
+// MailFile is a file a message in the person's own mailbox came with, read there as it is opened:
+// for a mailbox with no web page to open it in.
+func (e *Engine) MailFile(ctx context.Context, v *base.Viewer, item int64, n int) (*base.Attachment, error) {
+	mb, id, _, err := e.myMail(ctx, v, item)
 	if err != nil {
 		return nil, err
 	}
-	raw, err := mb.Raw(ctx, strings.TrimPrefix(ref, "rfc822:"))
+	box, ok := mb.(interface {
+		Files(ctx context.Context, id string) ([]base.Attachment, error)
+	})
+	if !ok {
+		return nil, refuse(404, "Open this file in your mailbox.")
+	}
+	files, err := box.Files(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if n < 0 || n >= len(files) {
+		return nil, refuse(404, "The mailbox no longer has that file.")
+	}
+	return &files[n], nil
+}
+
+// SaveToRecord keeps the whole of a message from the person's own mailbox (its formatted
+// mail and its attachments, as one .eml file) on a record they may read.
+func (e *Engine) SaveToRecord(ctx context.Context, v *base.Viewer, item, record int64) (*base.FileInfo, error) {
+	mb, id, subject, err := e.myMail(ctx, v, item)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := mb.Raw(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -843,6 +871,8 @@ type Connections struct {
 	// Systems are the company's apps that are set up and tested: what a person can connect
 	// their own mailbox to.
 	Systems []string `json:"systems"`
+	// Passwords is whether a mailbox may be connected with its address and a password.
+	Passwords bool `json:"passwords"`
 	// DailyLimit is how many sequence mails a mailbox sends in a day, unless it has a number of its own.
 	DailyLimit int `json:"sequence_daily_limit"`
 	// Sends is when a new sequence sends: the company's working days and hours.

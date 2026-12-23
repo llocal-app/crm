@@ -177,7 +177,7 @@ type SupportMailbox struct {
 	Team     any    `json:"team_id"`
 	TeamName any    `json:"team_id.name"`
 	GiveOut  any    `json:"give_out"`
-	System   string `json:"system"` // google, microsoft, standin
+	System   string `json:"system"` // google, microsoft, imap, standin
 	State    string `json:"state"`  // connected, failing, reconnect, disconnected
 	Active   bool   `json:"is_active"`
 	Error    string `json:"error"`

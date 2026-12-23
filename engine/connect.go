@@ -37,6 +37,9 @@ func (e *Engine) connections() {
 		&base.System{Kind: "zoom", Name: "Zoom", Hosts: []string{"zoom.us", ".zoom.us"}, Scopes: zoomScopes, Notes: zoomNotes},
 		&base.System{Kind: "teams", Name: "Teams", Hosts: teamsHosts})
 	e.Joined(func(w *base.Work, b *base.Box) error { return e.with(w).boxJoined(b) })
+	e.Owns(func(ctx context.Context, v *base.Viewer, address string) error {
+		return e.canBeOwn(ctx, v, address, "address")
+	})
 }
 
 func slackNotes(*base.System) []i18n.Msg {
@@ -104,6 +107,9 @@ func (w *work) boxJoined(b *base.Box) error {
 		}
 	}
 	reads := []string{"sync_mail", "sync_calendar"}
+	if b.System == "imap" {
+		reads = reads[:1]
+	}
 	if b.Kind == "support" {
 		reads = []string{"fetch_mail"}
 		if b.Team.Valid {
