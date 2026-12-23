@@ -83,6 +83,8 @@ func (e *Engine) WorkOn(ctx context.Context, id int64) error {
 	return err
 }
 
+const triesMost = 5
+
 // jobFor is the longest a job goes on: less than its lease, after which another runner may take it up.
 var jobFor = 4 * time.Minute
 
@@ -96,7 +98,8 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	var progress string
 	var tries int
 	lease := e.Now().Add(5 * time.Minute).UTC().Format(Stamp)
-	err := e.db.QueryRowContext(ctx, `UPDATE job SET lease_ends_at = ? WHERE id = (SELECT id FROM job WHERE failed_at IS NULL AND run_at <= ?2
+	// A try counts as it is taken: work the app doesn't live through never comes back to say so.
+	err := e.db.QueryRowContext(ctx, `UPDATE job SET lease_ends_at = ?, tries = tries + 1 WHERE id = (SELECT id FROM job WHERE failed_at IS NULL AND run_at <= ?2
 		AND (lease_ends_at IS NULL OR lease_ends_at < ?2) AND ?3 IN (0, id) ORDER BY run_at, id LIMIT 1) RETURNING id, kind, about, progress, tries`,
 		lease, now, only).Scan(&j.ID, &j.Kind, &j.About, &progress, &tries)
 	if err != nil {
@@ -110,19 +113,29 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 			return fmt.Errorf("this version does not know the job %q", j.Kind)
 		}
 	}
-	during, over := context.WithTimeout(ctx, jobFor)
-	err = trying(func() error { return run(during, j) })
-	over()
+	if tries > triesMost {
+		j.Stop = true
+		err = Refusing(500, i18n.T("job.lost", "The app stopped each of the {n} times this was tried.", "n", triesMost))
+		if j.Kind == "flow_run" {
+			if failed := e.lostRun(ctx, j, err.Error()); failed != nil {
+				return true, failed
+			}
+		}
+	} else {
+		during, over := context.WithTimeout(ctx, jobFor)
+		err = trying(func() error { return run(during, j) })
+		over()
+	}
 	saved, _ := json.Marshal(j.Progress)
 	switch {
-	case err != nil && (j.Stop || tries >= 4):
-		if _, err := e.db.ExecContext(ctx, `UPDATE job SET tries = tries + 1, error = ?, failed_at = ?, lease_ends_at = NULL WHERE id = ? AND lease_ends_at = ?`, err.Error(), now, j.ID, lease); err != nil {
+	case err != nil && (j.Stop || tries >= triesMost):
+		if _, err := e.db.ExecContext(ctx, `UPDATE job SET error = ?, failed_at = ?, lease_ends_at = NULL WHERE id = ? AND lease_ends_at = ?`, err.Error(), now, j.ID, lease); err != nil {
 			return true, err
 		}
 		return true, e.Load(ctx)
 	case err != nil:
-		_, err = e.db.ExecContext(ctx, `UPDATE job SET tries = tries + 1, error = ?, run_at = ?, lease_ends_at = NULL, progress = ? WHERE id = ? AND lease_ends_at = ?`,
-			err.Error(), e.Now().Add(time.Duration(tries+1)*time.Duration(tries+1)*time.Minute).UTC().Format(Stamp), string(saved), j.ID, lease)
+		_, err = e.db.ExecContext(ctx, `UPDATE job SET error = ?, run_at = ?, lease_ends_at = NULL, progress = ? WHERE id = ? AND lease_ends_at = ?`,
+			err.Error(), e.Now().Add(time.Duration(tries)*time.Duration(tries)*time.Minute).UTC().Format(Stamp), string(saved), j.ID, lease)
 		return true, err
 	case j.Done:
 		_, err = e.db.ExecContext(ctx, `DELETE FROM job WHERE id = ? AND lease_ends_at = ?`, j.ID, lease)

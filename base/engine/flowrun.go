@@ -788,6 +788,16 @@ func (e *Engine) joined(ctx context.Context, v *Viewer, do func(*Work) error) er
 	})
 }
 
+// lostRun fails a run the app stopped at each time.
+func (e *Engine) lostRun(ctx context.Context, j *Job, why string) error {
+	id, _ := strconv.ParseInt(j.About, 10, 64)
+	r, err := e.LoadRun(ctx, e.db, id)
+	if err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
+	return e.fail(ctx, r, why, "")
+}
+
 func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 	return e.Write(ctx, nil, func(w *Work) error {
 		line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Error: why, Fix: fix})

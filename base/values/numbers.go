@@ -39,7 +39,7 @@ var numbers = map[string][]any{
 
 func grouped(n float64, pattern string) any {
 	whole, decimals, _ := strings.Cut(pattern, ".")
-	if strings.Trim(pattern, "#0,.") != "" {
+	if strings.Trim(pattern, "#0,.") != "" || len(pattern) > 100 {
 		return unfit{}
 	}
 	text := strconv.FormatFloat(math.Abs(n), 'f', len(decimals), 64)
