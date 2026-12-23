@@ -249,7 +249,7 @@ func (g gmail) sendsAs(ctx context.Context) ([]SendsAs, error) {
 	var out []SendsAs
 	for _, a := range l.SendAs {
 		if address := strings.ToLower(a.SendAsEmail); (a.IsPrimary || a.VerificationStatus == "accepted") && EmailForm.MatchString(address) {
-			out = append(out, SendsAs{address, a.DisplayName, a.IsDefault})
+			out = append(out, SendsAs{Address: address, Name: a.DisplayName, Default: a.IsDefault})
 		}
 	}
 	return out, err

@@ -14,10 +14,23 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/text/encoding/htmlindex"
 )
 
+var decoder = &mime.WordDecoder{CharsetReader: func(charset string, r io.Reader) (io.Reader, error) { return readable(charset, r), nil }}
+
+// readable is text in UTF-8, whatever set of characters it says it is in.
+func readable(charset string, r io.Reader) io.Reader {
+	set, err := htmlindex.Get(charset)
+	if err != nil {
+		return r
+	}
+	return set.NewDecoder().Reader(r)
+}
+
 func addresses(header string) []string {
-	list, err := mail.ParseAddressList(header)
+	list, err := (&mail.AddressParser{WordDecoder: decoder}).ParseList(header)
 	if err != nil {
 		return nil
 	}
@@ -29,26 +42,45 @@ func addresses(header string) []string {
 }
 
 func decodeHeader(v string) string {
-	if d, err := new(mime.WordDecoder).DecodeHeader(v); err == nil {
+	if d, err := decoder.DecodeHeader(v); err == nil {
 		return d
 	}
 	return v
 }
 
-var (
-	tags     = regexp.MustCompile(`(?is)<(script|style|head)\b.*?</(script|style|head)>|<br\s*/?>|</p>|</div>|</li>|<[^>]*>`)
-	blank    = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
-	newlines = map[string]bool{"<br>": true, "<br/>": true, "<br />": true, "</p>": true, "</div>": true, "</li>": true}
-)
+var blank = regexp.MustCompile(`\n[ \t]*\n[\s]*`)
 
+// HTMLText is a page's words. It goes through the page once, however many tags it opens and never ends.
 func HTMLText(body string) string {
-	text := tags.ReplaceAllStringFunc(body, func(t string) string {
-		if newlines[strings.ToLower(t)] {
-			return "\n"
+	var out strings.Builder
+	small := strings.ToLower(body)
+	for at := 0; at < len(body); {
+		open := strings.IndexByte(body[at:], '<')
+		if open < 0 {
+			out.WriteString(body[at:])
+			break
 		}
-		return ""
-	})
-	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(text), "\n\n"))
+		out.WriteString(body[at : at+open])
+		at += open
+		end := strings.IndexByte(body[at:], '>')
+		if end < 0 {
+			break
+		}
+		tag := strings.TrimRight(small[at+1:at+end], " /")
+		name, _, _ := strings.Cut(tag, " ")
+		at += end + 1
+		switch name {
+		case "br", "/p", "/div", "/li", "/tr", "/h1", "/h2", "/h3":
+			out.WriteByte('\n')
+		case "script", "style", "head":
+			if shut := strings.Index(small[at:], "</"+name); shut >= 0 {
+				at += shut
+			} else {
+				at = len(body)
+			}
+		}
+	}
+	return strings.TrimSpace(blank.ReplaceAllString(html.UnescapeString(out.String()), "\n\n"))
 }
 
 func header(v string) string {

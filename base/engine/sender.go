@@ -9,6 +9,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -71,6 +72,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
+	boxes := map[int64]Sender{}
 	for _, o := range waiting {
 		if refused, err := e.refused(ctx, o); err != nil {
 			return err
@@ -80,10 +82,17 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		road, box, err := e.sender(ctx, o)
 		if err != nil {
 			return err
-		} else if road == nil {
+		} else if road == nil || box != nil && e.rests.on(box.ID, e.Now()) {
 			continue
 		}
-		if says, err := e.written(ctx, o, box != nil); err != nil {
+		if box != nil {
+			// One connection serves every letter of a mailbox's.
+			if boxes[box.ID] == nil {
+				boxes[box.ID] = road
+			}
+			road = boxes[box.ID]
+		}
+		if says, err := e.written(ctx, o, box != nil && box.vouches); err != nil {
 			return err
 		} else if !says {
 			if _, err := e.db.ExecContext(ctx, `DELETE FROM outbox WHERE id = ?`, o.ID); err != nil {
@@ -97,8 +106,10 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		went, err := road.Send(ctx, o.Mail)
 		var wait *RateLimited
 		if errors.As(err, &wait) {
-			j.Next = e.Now().Add(wait.After)
-			return nil
+			if err := e.held(ctx, o, box, wait); err != nil {
+				return err
+			}
+			continue
 		}
 		if err := e.went(ctx, o, went, err); err != nil {
 			return err
@@ -107,14 +118,50 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	return nil
 }
 
+// rests are the mailboxes to be left a while, each until when: their letters wait, and hold up nobody else's.
+type rests struct {
+	mu    sync.Mutex
+	until map[int64]time.Time
+}
+
+func (r *rests) on(box int64, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return now.Before(r.until[box])
+}
+
+func (r *rests) all(now time.Time) (boxes []int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for box, until := range r.until {
+		if now.Before(until) {
+			boxes = append(boxes, box)
+		}
+	}
+	return boxes
+}
+
+func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimited) error {
+	if b != nil {
+		e.rests.mu.Lock()
+		if e.rests.until == nil {
+			e.rests.until = map[int64]time.Time{}
+		}
+		e.rests.until[b.ID] = e.Now().Add(wait.After)
+		e.rests.mu.Unlock()
+	}
+	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET error = ? WHERE id = ?`, Cut(wait.Why, 500), o.ID)
+	return err
+}
+
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
-	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''),
-		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
+	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''), o.tries > 0 OR o.error <> '',
+		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? AND coalesce(o.mailbox_id, 0) NOT IN (`+Ints(append(e.rests.all(e.Now()), -1))+`) ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string
-			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.from, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
+			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.from, &o.Mail.Again, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
 				return err
 			}
 			o.Mail.Subject, o.Mail.InReplyTo = strings.Join(strings.Fields(o.Mail.Subject), " "), messageOf(o.Mail.InReplyTo)
@@ -252,7 +299,7 @@ func (e *Engine) before(ctx context.Context, m *Message, query string, args ...a
 func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed error) error {
 	state, why, at := "sent", "", any(e.Stamp())
 	if failed != nil {
-		if state, why, at = "waiting", failed.Error(), nil; o.tries >= 4 || failed == ErrReconnect || failed == errOutside {
+		if state, why, at = "waiting", failed.Error(), nil; o.tries >= 4 || TurnedDown(failed) {
 			state = "failed"
 		}
 	}

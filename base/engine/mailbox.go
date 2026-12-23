@@ -27,6 +27,8 @@ type Message struct {
 	InReplyTo        string
 	References       []string
 	ReplyTo          string
+	WrittenAs        string // the id it was handed over under, where its server gave it another
+	Again            bool   // it was tried before, and may have gone
 	Date             time.Time
 	Headers          map[string]string
 	Files            []Attachment
@@ -89,16 +91,24 @@ type Box struct {
 	Team, User            sql.NullInt64
 	Position              string
 	Passed                bool // to Joined: until now the address was someone else's, or another kind of mailbox
+	vouches               bool
+}
+
+// vouches is whether a mailbox's system says if a message is from whom it says, so that an answer in it can be taken as theirs.
+func vouches(kind, granted string) bool {
+	return kind != "imap" || strings.Contains(granted, "vouched")
 }
 
 func (e *Engine) BoxOf(ctx context.Context, id int64, kind string) (*Box, error) {
 	b := &Box{}
-	err := e.db.QueryRowContext(ctx, `SELECT m.id, m.connection_id, m.address, i.kind, m.kind, m.team_id, m.user_id, m.mail_position FROM mailbox m JOIN connection n ON n.id = m.connection_id
+	var granted string
+	err := e.db.QueryRowContext(ctx, `SELECT m.id, m.connection_id, m.address, i.kind, m.kind, m.team_id, m.user_id, m.mail_position, n.granted FROM mailbox m JOIN connection n ON n.id = m.connection_id
 		JOIN integration i ON i.id = n.integration_id WHERE m.id = ? AND (m.kind = ?2 OR ?2 = '') AND m.is_active = 1 AND n.state = 'connected'`, id, kind).Scan(
-		&b.ID, &b.Connection, &b.Address, &b.System, &b.Kind, &b.Team, &b.User, &b.Position)
+		&b.ID, &b.Connection, &b.Address, &b.System, &b.Kind, &b.Team, &b.User, &b.Position, &granted)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
+	b.vouches = vouches(b.System, granted)
 	return b, err
 }
 
@@ -110,8 +120,11 @@ func (e *Engine) OpenBox(ctx context.Context, b *Box) (Mailbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.System == "google" {
+	switch b.System {
+	case "google":
 		return gmail{e, c, b.Address}, nil
+	case "imap":
+		return &imapBox{e: e, c: c, id: b.ID, address: b.Address, outside: map[string]*submission{}}, nil
 	}
 	return outlook{e, c, b.Address}, nil
 }
@@ -181,8 +194,12 @@ func (e *Engine) WaitOr(ctx context.Context, j *Job, b *Box, err error) error {
 	var wait *RateLimited
 	switch {
 	case errors.As(err, &wait):
-		j.Next = e.Now().Add(wait.After)
-		return nil
+		if j.Next = e.Now().Add(wait.After); wait.Why == "" {
+			return nil
+		}
+		_, err := e.db.ExecContext(ctx, `UPDATE mailbox SET error = ? WHERE id = ?`, Cut(wait.Why, 500), b.ID)
+		e.Changed(Event{Object: "connection", ID: 0})
+		return err
 	case err == ErrGone:
 		_, err = e.db.ExecContext(ctx, `UPDATE mailbox SET mail_position = '' WHERE id = ?`, b.ID)
 		return err
