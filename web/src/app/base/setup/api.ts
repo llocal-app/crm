@@ -124,7 +124,7 @@ export interface ImportRun {
   is_reading?: boolean; is_undoing?: boolean; undo_until?: string; progress?: ImportTally; share?: number; line?: string;
   phase?: 'records' | 'links' | 'files' | 'setup'; is_tried?: boolean; stuck_job?: number; failed_in?: 'receiving' | 'loading' | 'checking';
   undo?: { removed: number; items: number; files: number; kept: number; line: string; kept_line?: string; stayed?: { object: string; record_id: number; name: string; why: string }[];
-    undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number };
+    undone_at?: string; restored?: number; touched?: number; made?: Made[]; setup?: number; stays?: Stays[] };
   pulled?: { object: string; label?: string; to?: string; fetched: number; total: number | null; is_done: boolean }[]; waiting?: string; since_at?: string; has_token?: boolean; is_key_refused?: boolean;
   is_pull?: boolean; from?: string; is_day_first?: boolean;
   /** A pull that waits for whoever began it to read what it found, and go on. */
@@ -140,6 +140,8 @@ export interface ObjectMap {
   fields: FieldMap[]; count: number; said?: number; unread?: number; problem?: string; note?: string; here?: number; needs?: Needed[]; matched?: 'id' | 'identity';
   not_read?: string; is_spread?: boolean;
 }
+/** How many of an object an undo leaves. */
+export interface Stays { object: string; records: number }
 export interface UserMap { source: string; name: string; email?: string; to?: number; is_matched?: boolean; matched_by?: 'email' | 'name'; records: number; is_team?: boolean; has_left?: boolean }
 export interface Mapping { objects: ObjectMap[]; users: UserMap[] }
 export interface Automation { id?: string; name: string; kind: string; object?: string; does: string; is_active?: boolean; draft?: { kind: string; object: string }; note?: string }
@@ -263,6 +265,7 @@ export class SetupApi {
   readDays(id: number, day_first: boolean) { return firstValueFrom(this.http.put<ImportRun>(`/api/setup/imports/${id}/days`, { day_first })); }
   importCheck(id: number) { return firstValueFrom(this.http.get<ImportCheck>(`/api/setup/imports/${id}/report`, { params: { samples: 'all' } })); }
   recheckImport(id: number) { return firstValueFrom(this.http.post<ImportCheck>(`/api/setup/imports/${id}/check`, {})); }
+  undoLeaves(id: number) { return firstValueFrom(this.http.get<Stays[]>(`/api/setup/imports/${id}/undo`)); }
   undoImport(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/undo`, {})); }
   forgetImport(id: number) { return firstValueFrom(this.http.delete(`/api/setup/imports/${id}`)); }
   canPull() { return firstValueFrom(this.http.get<{ can_keep_keys: boolean }>('/api/setup/pulls')); }

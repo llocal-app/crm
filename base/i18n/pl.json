@@ -391,6 +391,7 @@
   "brief.stop": "Zatrzymaj",
   "brief.stopped": "Zatrzymano",
   "brief.undo.ask": "Cofnąć ten import?",
+  "brief.undo.stays": "{what}: to zostaje, ze wszystkim, co z tym przyszło, bo ktoś już tu nad tym pracował albo opiera się na tym coś Waszego.",
   "brief.undo.what": "Wszystko, co przyniósł, zniknie, a to, co zmienił, wróci do poprzedniego stanu. Zostanie to, co ktoś od tego czasu zmienił.",
   "brief.undone": "{n, plural, =0 {Nie zostało nic, co przyniósł.} one {Zniknął # rekord, który przyniósł.} few {Zniknęły # rekordy, które przyniósł.} many {Zniknęło # rekordów, które przyniósł.} other {Zniknęło # rekordu, które przyniósł.}}",
   "brief.undone.kept": "{n, plural, one {# zostaje: ktoś go tu zmienił albo coś się na nim opiera.} few {# zostają: ktoś je tu zmienił albo coś się na nich opiera.} many {# zostaje: ktoś je tu zmienił albo coś się na nich opiera.} other {# zostaje: ktoś je tu zmienił albo coś się na nich opiera.}}",

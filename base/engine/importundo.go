@@ -27,6 +27,8 @@ type Undid struct {
 	Touched  int64    `json:"touched,omitempty"`
 	Made     []Made   `json:"made,omitempty"`
 	Setup    int64    `json:"setup,omitempty"`
+	// Stays is what Kept is of, where what stays stays whole.
+	Stays []Stays `json:"stays,omitempty"`
 }
 
 // undoneWith are a run and those of its source that were undone before it: what they left, since this one rested on it, goes now.
@@ -70,6 +72,9 @@ func (e *Engine) rests(ctx context.Context, run int64) (r *resting, err error) {
 		return held, nil
 	}
 	if r, err = e.resting(ctx, run); err == nil {
+		err = r.keepsOn()
+	}
+	if err == nil {
 		e.undoing.Store(r)
 	}
 	return r, err
@@ -87,6 +92,12 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	ctx = context.WithValue(ctx, quiet{}, true)
 	if done, err := e.putBack(ctx, j, id, until); err != nil || !done {
 		return err
+	}
+	var rest *resting
+	if e.undoneWhole && r.Kind != "sample" {
+		if rest, err = e.rests(ctx, id); err != nil {
+			return err
+		}
 	}
 	for time.Now().Before(until) {
 		var conversations []int64
@@ -122,12 +133,6 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	n, _ := res.RowsAffected()
 	j.Progress["files"] += n
 	c := e.Catalog()
-	var rest *resting
-	if e.undoneWhole && r.Kind != "sample" {
-		if rest, err = e.rests(ctx, id); err != nil {
-			return err
-		}
-	}
 	for time.Now().Before(until) {
 		var ids []int64
 		err := Each(ctx, e.db, `SELECT x.record_id FROM external_ref x WHERE x.import_run_id IN (`+undoneWith+`) AND x.record_id < ? ORDER BY x.record_id DESC LIMIT 100`,
@@ -150,7 +155,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 				keep := rest != nil && rest.stay[spot{aRecord, rec}]
 				if !keep {
 					if keep, err = w.stays(c, id, rec); keep && rest != nil {
-						err = rest.keep(spot{aRecord, rec})
+						err = CmpErr(rest.keep(spot{aRecord, rec}), rest.keepsOn())
 					}
 				}
 				if err != nil {
@@ -206,8 +211,11 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 		return nil
 	}
 	undid := &Undid{Removed: j.Progress["removed"], Items: j.Progress["items"], Files: j.Progress["files"], Kept: j.Progress["kept"], Restored: j.Progress["restored"], Touched: j.Progress["touched"], At: e.Stamp()}
+	if rest != nil {
+		undid.Stays = rest.left()
+	}
 	err = Each(ctx, e.db, `SELECT r.id, r.object_id, coalesce(r.name, ''), r.updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY r.id LIMIT 20`,
+		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL) FROM record r WHERE r.id IN (SELECT record_id FROM external_ref WHERE import_run_id = ?) ORDER BY 4 DESC, r.id LIMIT 20`,
 		[]any{id}, func(rows *sql.Rows) error {
 			var s Stayed
 			var object int64

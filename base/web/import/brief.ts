@@ -3,10 +3,10 @@ import { Component, Type, ViewEncapsulation, computed, effect, signal, untracked
 import { RouterLink } from '@angular/router';
 import { Dialog } from '../../ui';
 import { refusal } from '../api';
-import { dayIn, num, today } from '../format';
+import { dayIn, list, num, today } from '../format';
 import { t } from '../i18n';
 import { Face, Glyph, Info, Tile } from '../marks/marks';
-import { ImportRun, Mapping, Noted, UserMap, bytes, plainName } from '../setup/api';
+import { ImportRun, Mapping, Noted, Stays, UserMap, bytes, plainName } from '../setup/api';
 import { own as setup } from '../setup/kind';
 import { MoveActs } from './acts';
 import { MoveMap } from './map';
@@ -29,7 +29,7 @@ interface Kind { object: string; came: number; short: number; name: string }
     <header class="su-head mv-head">
       <a class="btn quiet icon" routerLink="/setup/import" [attr.aria-label]="t('move.back', 'Back to Import')"><app-i m="back" [s]="18" /></a>
       <h1>{{ (r && vendor(r.kind)?.name()) || r?.file_name || t('setup.page.import', 'Import') }}</h1>@if (r?.is_pull) {<span class="meta mb-from">{{ r!.file_name }}</span>}
-      @if (r && canUndo()) {<button type="button" class="btn quiet" (click)="undoing.set(true)"><app-i m="undo" [s]="18" />{{ t('common.undo', 'Undo') }}@if (r.undo_until) {<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r.undo_until) }) }}</span>}</button>}
+      @if (r && canUndo()) {<button type="button" class="btn quiet" (click)="ask()"><app-i m="undo" [s]="18" />{{ t('common.undo', 'Undo') }}@if (r.undo_until) {<span class="meta">{{ t('move.undo.until', 'until {day}', { day: dayIn(r.undo_until) }) }}</span>}</button>}
     </header>
     @if (failedLoad()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('move.load_failed', 'This move didn’t load') }}</h2><p>{{ failedLoad() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
@@ -72,8 +72,8 @@ interface Kind { object: string; came: number; short: number; name: string }
           <section class="card mb-now">
             <h2><app-i m="undo" [s]="20" />{{ t('move.state.undone', 'Undone') }}</h2>
             <p>{{ t('brief.undone', '{n, plural, =0 {Nothing it brought is left.} one {# record it brought is gone.} other {# records it brought are gone.}}', { n: r.undo.removed }) }}</p>
-            @if (r.undo.kept) {<p>{{ t('brief.undone.kept', '{n, plural, one {# stays: changed here since, or something rests on it.} other {# stay: changed here since, or something rests on them.}}', { n: r.undo.kept }) }}</p>
-              <ul class="mb-chips">@for (k of r.undo.stayed; track k.record_id) {<li><a class="rchip" [routerLink]="['/o', k.object, k.record_id]">{{ k.name }}</a></li>}</ul>}
+            @if (r.undo.kept) {<p>{{ stays(r.undo.stays ?? []) || t('brief.undone.kept', '{n, plural, one {# stays: changed here since, or something rests on it.} other {# stay: changed here since, or something rests on them.}}', { n: r.undo.kept }) }}</p>
+              <ul class="mb-chips">@for (k of r.undo.stayed; track k.record_id) {@if (counted(k.object)) {<li><a class="rchip" [routerLink]="['/o', k.object, k.record_id]">{{ k.name }}</a></li>}}</ul>}
             <div class="mv-act"><a class="btn" routerLink="/setup/import">{{ t('move.undone.again', 'Start another move') }}</a></div>
           </section>
         }
@@ -180,7 +180,7 @@ interface Kind { object: string; came: number; short: number; name: string }
     }
     <ui-dialog [heading]="t('brief.undo.ask', 'Undo this import?')" [open]="undoing()" (closed)="undoing.set(false)">
       <form class="dialog-form" (submit)="$event.preventDefault(); undo()">
-        <div class="dialog-body"><p>{{ t('brief.undo.what', 'Everything it brought goes, and what it changed is put back. What someone has changed since stays.') }}</p></div>
+        <div class="dialog-body"><p>{{ t('brief.undo.what', 'Everything it brought goes, and what it changed is put back. What someone has changed since stays.') }}</p>@if (stays(leaves()); as said) {<p><b>{{ said }}</b></p>}</div>
         <footer class="dialog-foot"><button type="button" class="btn" (click)="undoing.set(false)">{{ t('move.undo.keep', 'Keep it') }}</button><button type="submit" class="btn ink">{{ t('common.undo', 'Undo') }}</button></footer>
       </form>
     </ui-dialog>
@@ -198,7 +198,7 @@ export class MoveBrief extends SetupMove {
   protected readonly tally = computed<Kind[]>(() => {
     const out = new Map<string, Kind>(), order = [...setup().core, 'activity', 'file', 'link'];
     for (const o of this.check()?.objects ?? []) {
-      if (!o.object || o.object === 'setup' || own().uncounted?.includes(o.object)) continue;
+      if (!o.object || o.object === 'setup' || !this.counted(o.object)) continue;
       const k = out.get(o.object) ?? { object: o.object, came: 0, short: 0, name: '' };
       k.came += o.made + o.updated + (this.later() ? 0 : o.unchanged);
       k.short += o.refused;
@@ -290,6 +290,16 @@ export class MoveBrief extends SetupMove {
     });
   }
 
+  protected readonly leaves = signal<Stays[]>([]);
+  protected ask() {
+    this.undoing.set(true);
+    return this.setup.undoLeaves(this.run()!.id).then(all => this.leaves.set(all), e => this.toasts.show(refusal(e).lines[0].text));
+  }
+  protected counted(object: string) { return !own().uncounted?.includes(object); }
+  protected stays(all: Stays[]) {
+    const what = all.filter(s => this.counted(s.object)), n = what.reduce((sum, s) => sum + s.records, 0);
+    return n && t('brief.undo.stays', '{n, plural, one {{what} stays, with all that came on it: somebody worked there since, or something of yours rests on it.} other {{what} stay, with all that came on them: somebody worked there since, or something of yours rests on them.}}', { n, what: list(what.map(s => `${num(s.records)} ${this.said(s.object, s.records)}`)) });
+  }
   private said(object: string, n: number) {
     if (object === 'activity') return t('brief.comments', '{n, plural, one {comment} other {comments}}', { n });
     if (object === 'file') return t('brief.files', '{n, plural, one {file} other {files}}', { n });

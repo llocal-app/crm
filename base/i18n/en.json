@@ -391,6 +391,7 @@
   "brief.stop": "Stop",
   "brief.stopped": "Stopped",
   "brief.undo.ask": "Undo this import?",
+  "brief.undo.stays": "{n, plural, one {{what} stays, with all that came on it: somebody worked there since, or something of yours rests on it.} other {{what} stay, with all that came on them: somebody worked there since, or something of yours rests on them.}}",
   "brief.undo.what": "Everything it brought goes, and what it changed is put back. What someone has changed since stays.",
   "brief.undone": "{n, plural, =0 {Nothing it brought is left.} one {# record it brought is gone.} other {# records it brought are gone.}}",
   "brief.undone.kept": "{n, plural, one {# stays: changed here since, or something rests on it.} other {# stay: changed here since, or something rests on them.}}",

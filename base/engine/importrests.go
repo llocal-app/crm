@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 )
 
@@ -23,17 +24,24 @@ type resting struct {
 	e    *Engine
 	ctx  context.Context
 	run  int64
-	of   string
+	by   string
 	kind map[int64]*Object
 	made map[spot]map[string]any
 	with map[spot][]spot
+	// of are the parts of a record, as a vote of an issue. A part stays with it where all else it holds of that kind does too.
+	of   map[int64][]part
 	stay map[spot]bool
 }
 
+type part struct {
+	id   int64
+	ends []int64
+}
+
 func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
-	r := &resting{e: e, ctx: context.WithoutCancel(ctx), run: run, of: fmt.Sprintf(`(SELECT id FROM import_run WHERE id = %d OR state = 'undone' AND source = (SELECT source FROM import_run WHERE id = %[1]d))`, run),
-		kind: map[int64]*Object{}, made: map[spot]map[string]any{}, with: map[spot][]spot{}, stay: map[spot]bool{}}
-	c, came := e.Catalog(), `(SELECT record_id FROM external_ref WHERE import_run_id IN `+r.of+`)`
+	r := &resting{e: e, ctx: context.WithoutCancel(ctx), run: run, by: fmt.Sprintf(`(SELECT id FROM import_run WHERE id = %d OR state = 'undone' AND source = (SELECT source FROM import_run WHERE id = %[1]d))`, run),
+		kind: map[int64]*Object{}, made: map[spot]map[string]any{}, with: map[spot][]spot{}, of: map[int64][]part{}, stay: map[spot]bool{}}
+	c, came := e.Catalog(), `(SELECT record_id FROM external_ref WHERE import_run_id IN `+r.by+`)`
 	if err := Each(ctx, e.db, `SELECT id, object_id FROM record WHERE id IN `+came, nil, func(rows *sql.Rows) error {
 		var id, kind int64
 		err := rows.Scan(&id, &kind)
@@ -66,6 +74,11 @@ func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
 			roots = append(roots, r.points(o, row)...)
 		}
 	}
+	for _, o := range c.Objects {
+		if err := r.partsOf(o, came); err != nil {
+			return nil, err
+		}
+	}
 	for _, one := range roots {
 		if err := r.keep(one); err != nil {
 			return nil, err
@@ -74,9 +87,34 @@ func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
 	return r, nil
 }
 
+func (r *resting) partsOf(o *Object, came string) error {
+	of := o.parent
+	if o.Kind != "detail" || of == nil || of.Column == "" {
+		return nil
+	}
+	columns := []string{}
+	for _, f := range o.Fields {
+		if f.Target == of.Target && f.Column != "" {
+			columns = append(columns, Ident(f.Column))
+		}
+	}
+	return Each(r.ctx, r.e.db, fmt.Sprintf(`SELECT id, %s FROM %s WHERE id IN %s`, strings.Join(columns, ` || ';' || `), Ident(o.Table), came), nil, func(rows *sql.Rows) error {
+		var one part
+		var held string
+		err := rows.Scan(&one.id, &held)
+		for _, id := range strings.Split(held, ";") {
+			one.ends = append(one.ends, WholeNum(id))
+		}
+		for _, end := range one.ends {
+			r.of[end] = append(r.of[end], one)
+		}
+		return err
+	})
+}
+
 // setup reads the rows the move made in Setup and what goes with what, and gives the things that hold from there.
 func (r *resting) setup() (roots []spot, err error) {
-	made, err := Table(r.ctx, r.e.db, `SELECT tbl, made, was FROM import_set WHERE import_run_id IN `+r.of)
+	made, err := Table(r.ctx, r.e.db, `SELECT tbl, made, was FROM import_set WHERE import_run_id IN `+r.by)
 	if err != nil {
 		return nil, err
 	}
@@ -210,6 +248,65 @@ func (r *resting) keep(one spot) error {
 		}
 		for _, row := range rows {
 			next = append(next, r.points(o, row)...)
+		}
+		for _, p := range r.of[one.id] {
+			if !slices.ContainsFunc(p.ends, func(id int64) bool { return r.kind[id] != nil && !r.stay[spot{aRecord, id}] }) {
+				next = append(next, spot{aRecord, p.id})
+			}
+		}
+	}
+	return nil
+}
+
+// Stays is how many records of an object an undo leaves.
+type Stays struct {
+	Object  string `json:"object"`
+	Records int64  `json:"records"`
+}
+
+// left are the records that stay, by their object. What is part of another is not told apart.
+func (r *resting) left() (all []Stays) {
+	for _, o := range r.e.Catalog().Objects {
+		n := int64(0)
+		for one := range r.stay {
+			if one.table == aRecord && r.kind[one.id] == o && (o.Kind != "detail" || o.parent == nil) {
+				n++
+			}
+		}
+		if n > 0 {
+			all = append(all, Stays{o.Name, n})
+		}
+	}
+	return all
+}
+
+// UndoLeaves is what undoing a move would leave, for whoever is about to.
+func (e *Engine) UndoLeaves(ctx context.Context, v *Viewer, id int64) ([]Stays, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	if _, err := e.RunOf(ctx, id); err != nil {
+		return nil, err
+	}
+	r, err := e.resting(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return append([]Stays{}, r.left()...), nil
+}
+
+// keepsOn has what somebody said and attached on a record that stays be the record's own from now on, which no undo looks for.
+func (r *resting) keepsOn() error {
+	kept := []int64{}
+	for one := range r.stay {
+		if one.table == aRecord {
+			kept = append(kept, one.id)
+		}
+	}
+	for some := range slices.Chunk(kept, 500) {
+		if _, err := r.e.db.ExecContext(r.ctx, fmt.Sprintf(`DELETE FROM import_made WHERE import_run_id IN %[2]s AND (file_id IN (SELECT id FROM file WHERE record_id IN (%[1]s))
+			OR item_id IN (SELECT i.id FROM item i JOIN conversation_link l ON l.conversation_id = i.conversation_id WHERE l.record_id IN (%[1]s)))`, Ints(some), r.by)); err != nil {
+			return err
 		}
 	}
 	return nil
