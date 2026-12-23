@@ -2,12 +2,13 @@ import { Component, inject, input, output, signal } from '@angular/core';
 import { refusal } from '../api';
 import { t } from '../i18n';
 import { Add, Glyph, Info, Late } from '../marks/marks';
+import { Secret } from '../marks/secret';
 import { SetupApi, Webhook } from './api';
 
 /** The headers an address is sent. A value is typed once and never comes back: only its name does. */
 @Component({
   selector: 'app-call-headers',
-  imports: [Add, Glyph, Info, Late],
+  imports: [Add, Glyph, Info, Late, Secret],
   styles: `
     :host { display: grid; gap: 6px; }
     .ch-l { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
@@ -26,10 +27,10 @@ import { SetupApi, Webhook } from './api';
       @if (!adding()) {<button type="button" class="addb" (click)="adding.set(true)"><app-add>{{ t('call.header', 'Header') }}</app-add></button>}
     </div>
     @if (adding()) {
-      <div class="ch-new" (keydown.enter)="$event.preventDefault(); add(n.value, v.value)" (keydown.escape)="$event.stopPropagation(); close()">
+      <div class="ch-new" (keydown.enter)="$event.preventDefault(); add(n.value)" (keydown.escape)="$event.stopPropagation(); close()">
         <input #n autofocus maxlength="100" autocapitalize="off" spellcheck="false" [placeholder]="t('call.header_eg', 'Authorization')" [attr.aria-label]="t('call.header_called', 'Its name')" />
-        <input #v type="password" autocomplete="new-password" maxlength="4000" [placeholder]="t('call.header_worth', 'Value')" [attr.aria-label]="t('call.header_worth', 'Value')" />
-        <button type="button" class="btn sm quiet" (click)="close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn sm" [disabled]="busy()" (click)="add(n.value, v.value)">{{ t('about.add', 'Add') }}</button>
+        <input (appSecret)="value = $event" maxlength="4000" [placeholder]="t('call.header_worth', 'Value')" [attr.aria-label]="t('call.header_worth', 'Value')" />
+        <button type="button" class="btn sm quiet" (click)="close()">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn sm" [disabled]="busy()" (click)="add(n.value)">{{ t('about.add', 'Add') }}</button>
       </div>
     }
     @if (said()) {<app-late>{{ said() }}</app-late>}
@@ -44,11 +45,12 @@ export class CallHeaders {
   protected readonly adding = signal(false);
   protected readonly busy = signal(false);
   protected readonly said = signal('');
+  protected value = '';
 
   private others(name: string) { return this.hook().headers.filter(h => h.toLowerCase() !== name.trim().toLowerCase()).map(h => ({ name: h })); }
-  protected close() { this.adding.set(false); this.said.set(''); }
+  protected close() { this.adding.set(false); this.said.set(''); this.value = ''; }
   protected keep(without: string) { return this.set(this.others(without)); }
-  protected async add(name: string, value: string) { if (await this.set([...this.others(name), { name: name.trim(), value }])) this.close(); }
+  protected async add(name: string) { if (await this.set([...this.others(name), { name: name.trim(), value: this.value }])) this.close(); }
   private async set(headers: { name: string; value?: string }[]) {
     this.busy.set(true);
     this.said.set('');
