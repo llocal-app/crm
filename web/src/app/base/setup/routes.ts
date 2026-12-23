@@ -2,6 +2,7 @@ import { Component, ViewEncapsulation, effect, inject, untracked } from '@angula
 import { Router, RouterOutlet, Routes } from '@angular/router';
 import { Api } from '../api';
 import { t } from '../i18n';
+import { leaves } from '../leaving';
 import { Toasts } from '../../ui';
 
 @Component({ selector: 'app-setup-frame', styleUrls: ['./setup.css', '../flows/flows.css'], encapsulation: ViewEncapsulation.None, imports: [RouterOutlet], template: `@if (api.admin() !== false) {<router-outlet />}` })
@@ -32,7 +33,7 @@ export const setupRoutes = (own: Routes): Routes => [
       { path: 'flows/work', title: () => t('setup.page.work', 'Work'), loadComponent: () => import('../flows/work').then(m => m.SetupWork) },
       { path: 'flows/log', title: () => t('flow.page.log', 'Log'), loadComponent: () => import('../flows/all-log').then(m => m.SetupFlowLog) },
       { path: 'flows/webhooks', redirectTo: 'api' },
-      { path: 'flows/:id', title: () => t('setup.page.flow', 'Flow'), loadComponent: () => import('../flows/flow').then(m => m.SetupFlow) },
+      { path: 'flows/:id', title: () => t('setup.page.flow', 'Flow'), loadComponent: () => import('../flows/flow').then(m => m.SetupFlow), canDeactivate: [leaves] },
       { path: 'work', redirectTo: 'flows/work' },
       { path: 'approvals', redirectTo: () => inject(Router).parseUrl('/setup/flows?only=approvals') },
       { path: 'webhooks', redirectTo: 'api' },

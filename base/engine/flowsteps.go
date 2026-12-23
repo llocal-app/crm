@@ -177,7 +177,7 @@ func (d *Doing) TellThem() (string, error) {
 			if err != nil || d.Dry {
 				return err
 			}
-			return CmpErr(d.W.counts(), d.W.Tell(p, "flow", NullID(d.id), message, fmt.Sprintf("flow_run:%s:%d", d.once(), p)))
+			return CmpErr(d.W.counts(), d.W.Ring(p, "flow", NullID(d.id), d.W.Me(), fmt.Sprintf("flow_run:%s:%d", d.once(), p), message))
 		}); err != nil {
 			return "", err
 		}

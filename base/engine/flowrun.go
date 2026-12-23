@@ -81,6 +81,7 @@ func (e *Engine) automation() {
 	e.baseSteps()
 	e.Start(e.layFlows)
 	e.Repeat("trim_runs", e.TrimRuns, e.Tonight)
+	e.Repeat("flow_check", e.checkFlows, e.Tonight)
 }
 
 // reading is a flow that does nothing yet: it reads as itself where it is kept to a place, and as the app elsewhere.
@@ -179,7 +180,19 @@ func (f *flow) became(ch *Change) bool {
 	in := func(all []any, v any) bool {
 		return len(all) == 0 || slices.ContainsFunc(all, func(one any) bool { return Same(v, one) })
 	}
-	return ch.Changed(f.detail.Field) && in(f.to, ch.Values[f.detail.Field]) && in(f.from, ch.Old[f.detail.Field])
+	was, is := ch.Old[f.detail.Field], ch.Values[f.detail.Field]
+	if fl := ch.Object.byName[f.detail.Field]; fl != nil && fl.several() {
+		// Of several, it is one that came, or that went.
+		came := func(all []any, now, before any) bool {
+			return len(all) == 0 || slices.ContainsFunc(all, func(one any) bool { return fl.among(now, one) && !fl.among(before, one) })
+		}
+		return ch.Changed(fl.Name) && came(f.to, is, was) && came(f.from, was, is)
+	}
+	return ch.Changed(f.detail.Field) && in(f.to, is) && in(f.from, was)
+}
+
+func (f *Field) among(value, one any) bool {
+	return slices.Contains(strings.Split(Str(value), ";"), Str(one))
 }
 
 type begun struct {
@@ -240,12 +253,32 @@ func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
 			return false, turnedDown(err)
 		}
 	}
+	held := true
 	if f.criteria != nil {
-		if yes, err := f.criteria.Eval(d.when(b)); err != nil || yes != true {
+		yes, err := f.criteria.Eval(d.when(b))
+		if held = yes == true; err != nil {
 			return false, err
 		}
 	}
-	return d.meets(f.spec.Match)
+	if held {
+		held, err = d.meets(f.spec.Match)
+	}
+	if err != nil || held || f.object == nil || clocked(f.trigger) {
+		return held, err
+	}
+	return false, w.unmet(f, record, b)
+}
+
+const unmet = "unmet"
+
+// unmet leaves a line in the log for the last time a flow's If turned a record away: a change of many leaves the first ones'.
+func (w *Work) unmet(f *flow, record int64, b begun) error {
+	if w.unmets++; w.unmets > 200 {
+		return nil
+	}
+	return w.Exec(`INSERT INTO flow_run (flow_version_id, record_id, state, outcome, started_by, once, started_at, ended_at, cause, changed) VALUES (?1, ?2, 'done', '`+unmet+`', ?3, ?4, ?5, ?5, ?6, ?7)
+		ON CONFLICT (once) WHERE once IS NOT NULL DO UPDATE SET started_by = excluded.started_by, started_at = excluded.started_at, ended_at = excluded.ended_at, cause = excluded.cause, changed = excluded.changed`,
+		f.version, record, b.by, fmt.Sprintf("unmet:%d:%d", f.version, record), w.Now, w.cause(b.cause), b.changed)
 }
 
 // before is a flow about to start.
@@ -326,15 +359,20 @@ func (w *Work) named(object string, id any) (any, error) {
 	return name.String, err
 }
 
-func (w *Work) start(version int64, record any, depth int, starter, once any, changed string, cause map[string]any) (int64, error) {
+// cause is why a flow starts, with whom it came through.
+func (w *Work) cause(why map[string]any) string {
 	by := w.V.came()
 	if in, _ := w.Ctx.Value(running{}).(*inRun); in != nil {
 		by = in.came
 	}
 	by.Cause = cmp.Or(by.Cause, kit.Cause(w.Ctx))
-	why, _ := json.Marshal(by.in(cause))
+	said, _ := json.Marshal(by.in(why))
+	return string(said)
+}
+
+func (w *Work) start(version int64, record any, depth int, starter, once any, changed string, cause map[string]any) (int64, error) {
 	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO flow_run (flow_version_id, record_id, depth, started_by, once, started_at, changed, cause) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.Now, changed, string(why))
+		ON CONFLICT (once) WHERE once IS NOT NULL DO NOTHING`, version, record, depth, starter, once, w.Now, changed, w.cause(cause))
 	if err != nil {
 		return 0, err
 	}
@@ -427,7 +465,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		}
 		if r.turn >= turnsMost || r.worked >= workMost {
 			j.Done = true
-			return e.holdBack(ctx, r, i18n.T("flow.did.held", "Held back: a run takes {steps, number} steps or {minutes} minutes of work at most", "steps", turnsMost, "minutes", int(workMost/time.Minute)), "")
+			return e.halt(ctx, r, "held", i18n.T("flow.did.held", "Held back: a run takes {steps, number} steps or {minutes} minutes of work at most", "steps", turnsMost, "minutes", int(workMost/time.Minute)), false)
 		}
 		if time.Now().After(until) {
 			return nil
@@ -443,7 +481,7 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 			return nil
 		case errors.Is(err, errSpent):
 			j.Done = true
-			return e.holdBack(ctx, r, i18n.T("flow.did.spent", "Held back: it has made and sent {n, number} today, which is all a flow may. It goes on tomorrow", "n", dayMost), fmt.Sprint("flow_day:", r.f.id, ":", e.today()))
+			return e.halt(ctx, r, "held", i18n.T("flow.did.spent", "Held back: it has made and sent {n, number} today, which is all a flow may. It goes on tomorrow", "n", dayMost), true)
 		case errors.As(err, &refusal) && r.f.steps[r.step].each >= 0:
 			if r, err = e.passOver(ctx, r, refusal); err != nil {
 				return err
@@ -493,25 +531,19 @@ func (e *Engine) finish(ctx context.Context, r *flowRun) error {
 	})
 }
 
-func (e *Engine) holdBack(ctx context.Context, r *flowRun, said i18n.Msg, once string) error {
-	return e.Write(ctx, nil, func(w *Work) error { return w.halt(r, "held", said, once) })
+func (e *Engine) halt(ctx context.Context, r *flowRun, outcome string, said i18n.Msg, tell bool) error {
+	return e.Write(ctx, nil, func(w *Work) error { return w.halt(r, outcome, said, tell) })
 }
 
-// halt ends a run, saying why in its log, and where once is given to whoever looks after the flow.
-func (w *Work) halt(r *flowRun, outcome string, said i18n.Msg, once string) error {
+// halt ends a run, saying why in its log, and where it is to tell to whoever looks after the flow.
+func (w *Work) halt(r *flowRun, outcome string, said i18n.Msg, tell bool) error {
 	line, _ := json.Marshal(Done{Step: r.step, At: w.Now, Did: said.String(), Said: &said})
 	err := CmpErr(w.Exec(`UPDATE flow_run SET state = 'stopped', outcome = ?, ended_at = ?, wake_at = NULL, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ? AND state IN ('running', 'waiting')`, outcome, w.Now, string(line), r.id),
 		w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id))
-	if err != nil || once == "" {
+	if err != nil || !tell {
 		return err
 	}
-	people, err := w.lookAfter(r.f)
-	for _, p := range people {
-		if err == nil {
-			err = w.Tell(p, "flow", nil, r.f.name+": "+said.String(), once)
-		}
-	}
-	return err
+	return w.news(r.f, FlowNews{Did: outcome, Why: said.String(), Said: &said})
 }
 
 func (e *Engine) passOver(ctx context.Context, r *flowRun, refusal *Error) (*flowRun, error) {
@@ -752,13 +784,7 @@ func (e *Engine) fail(ctx context.Context, r *flowRun, why, fix string) error {
 		if err := w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, r.f.id); err != nil {
 			return err
 		}
-		people, err := w.lookAfter(r.f)
-		for _, a := range people {
-			if err == nil {
-				err = w.Tell(a, "flow", NullID(r.record), fmt.Sprintf("%s failed at step %d: %s", r.f.name, r.step+1, cmp.Or(fix, why)), fmt.Sprintf("flow_run:%d:%d", r.id, r.step))
-			}
-		}
-		return err
+		return w.news(r.f, FlowNews{Did: "failed", Step: r.step + 1, Why: cmp.Or(fix, why)})
 	})
 }
 
@@ -832,6 +858,9 @@ func (x *exec) eval(s *facts, f *Formula) (any, error) {
 
 func (d *Doing) skip() (string, error) {
 	st := d.st
+	if st.Off {
+		return "Skipped: it is switched off.", nil
+	}
 	if st.On != "" {
 		ways := []string{"approved", "rejected"}
 		if st.On == "yes" || st.On == "no" {
@@ -862,18 +891,29 @@ func (d *Doing) skip() (string, error) {
 	return "", nil
 }
 
-func (x *exec) evalOn(ctx context.Context, q Queryer, f *Formula) (met, there bool, err error) {
-	o, id := x.r.f.object, x.r.record
-	row, err := x.row(ctx, q, o, id)
+func (x *exec) evalOn(ctx context.Context, q Queryer, f *Formula, all []Filter) (met, there bool, err error) {
+	d := &Doing{exec: x, Ctx: ctx, Q: q, on: x.r.f.object, id: x.r.record}
 	var refusal *Error
-	if errors.As(err, &refusal) {
+	if d.Row, err = x.row(ctx, q, d.on, d.id); errors.As(err, &refusal) {
 		return false, false, nil
 	} else if err != nil {
 		return false, false, err
 	}
-	held, err := x.eval(x.facts(ctx, q, o, id, row), f)
-	return held == true, true, err
+	met, err = d.asked(f, all)
+	return met, true, err
 }
+
+// asked is whether a formula and conditions hold of a record. Where there is neither, nothing was asked.
+func (d *Doing) asked(f *Formula, all []Filter) (bool, error) {
+	if f != nil {
+		if yes, err := d.Eval(f); err != nil || yes != true {
+			return false, err
+		}
+	}
+	return d.meets(all)
+}
+
+func (f *flow) stops() bool { return f.stop != nil || len(f.spec.StopAt) > 0 }
 
 func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	if r.step >= len(r.f.steps) || r.f.steps[r.step].holds == nil || !slices.ContainsFunc(r.done, func(d Done) bool { return d.Step == r.step && d.Waiting != "" }) {
@@ -883,15 +923,15 @@ func (e *Engine) heldNow(ctx context.Context, r *flowRun) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	held, there, err := x.evalOn(ctx, e.db, r.f.steps[r.step].holds)
+	held, there, err := x.evalOn(ctx, e.db, r.f.steps[r.step].holds, nil)
 	return held || !there, err
 }
 
 func (x *exec) stops(w *Work) (bool, error) {
-	if x.r.f.stop == nil {
+	if !x.r.f.stops() {
 		return false, nil
 	}
-	if held, _, err := x.evalOn(w.Ctx, w.Tx, x.r.f.stop); err != nil || !held {
+	if held, _, err := x.evalOn(w.Ctx, w.Tx, x.r.f.stop, x.r.f.spec.StopAt); err != nil || !held {
 		return false, err
 	}
 	return true, w.stopRun(x.r.id, x.r.step, x.r.f, x.r.record)
@@ -915,7 +955,7 @@ func (e *Engine) TryFlow(ctx context.Context, v *Viewer, spec FlowSpec, record i
 	}
 	f, problems := e.Compile(ctx, e.db, c, spec)
 	if len(problems) > 0 {
-		return nil, &Error{Status: 400, Fields: problems}
+		return nil, AllWrong(problems)
 	}
 	r := newRun(f, record)
 	r.starter = v.ID

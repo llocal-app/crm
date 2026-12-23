@@ -48,6 +48,7 @@ type registry struct {
 	acts      map[string]Act
 	settings  []Setting
 	places    []Place
+	theirs    []func(context.Context, *engine.Viewer) ([]Place, error)
 	called    map[string]Place
 	elsewhere map[string]i18n.Msg
 	seen      []Seen
@@ -65,9 +66,11 @@ func Run(s Spec) {
 	i18n.Lay(s.Words)
 	engine.Register()
 	k := kit.New()
-	if _, err := Start(s, k); err != nil {
+	a, err := Start(s, k)
+	if err != nil {
 		log.Fatal(err)
 	}
+	a.E.AtOnce()
 	k.Run()
 }
 

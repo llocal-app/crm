@@ -23,6 +23,8 @@ type FlowPlaces struct {
 	// Keepers are who look after a place, to be told what becomes of its flows.
 	Keepers func(ctx context.Context, q Queryer, place int64) ([]int64, error)
 	Acts    func(ctx context.Context, q Queryer, f FlowSpec) (*Viewer, error)
+	// Page is where a place's flows are, for whoever looks after them.
+	Page func(ctx context.Context, q Queryer, place int64) (string, error)
 	// People are who works there, whom work may be handed round.
 	People func(ctx context.Context, q Queryer, place int64) ([]int64, error)
 }
@@ -138,7 +140,7 @@ func (e *Engine) vouched(ctx context.Context, q Queryer, f *flow) (bool, error) 
 func (e *Engine) letGo(ctx context.Context, r *flowRun) error {
 	err := e.Write(ctx, nil, func(w *Work) error {
 		said := i18n.T("flow.did.let_go", "Switched off: whoever last saved it no longer looks after everything it is kept to. Whoever does may save it again")
-		if err := w.halt(r, "stopped", said, fmt.Sprint("flow_off:", r.f.version)); err != nil {
+		if err := w.halt(r, "stopped", said, true); err != nil {
 			return err
 		}
 		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE flow SET is_active = 0 WHERE id = ? AND is_active = 1`, r.f.id)
@@ -216,12 +218,14 @@ func (e *Engine) letOut(ctx context.Context, q Queryer, v *Viewer, flow int64, s
 	eachStep(theirs, func(s *Step) error { calls[whole(s)]++; return nil })
 	n := -1
 	return eachStep(spec.Steps, func(s *Step) error {
-		n++
+		if n++; s.Off {
+			return nil
+		}
 		switch s.Do {
 		case "call":
 			if calls[whole(s)]--; calls[whole(s)] < 0 && !v.Admin {
 				refusal := RefusingOn(fmt.Sprintf("steps.%d.webhook", n), i18n.T("flow.call_admin", "Only an Admin has a flow call an outside address, or changes what it says there."))
-				refusal.Ask = "flow"
+				refusal.Ask = AskCall
 				return refusal
 			}
 		case "elsewhere":

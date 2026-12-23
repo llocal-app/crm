@@ -41,12 +41,12 @@ func (w *Work) Relay(did string, records ...int64) error {
 }
 
 func (w *Work) relay(did, where string, args ...any) error {
-	return w.news([]any{did, "", "", nil}, where, args...)
+	return w.tellLater([]any{did, "", "", nil}, where, args...)
 }
 
 // becoming goes before the bonds are moved.
 func (w *Work) becoming(to int64, where string, args ...any) error {
-	return w.news([]any{newsBecame, "", "", to}, `b.gone_at IS NULL AND `+where, args...)
+	return w.tellLater([]any{newsBecame, "", "", to}, `b.gone_at IS NULL AND `+where, args...)
 }
 
 func (w *Work) Rebind(from, to int64) error {
@@ -56,7 +56,7 @@ func (w *Work) Rebind(from, to int64) error {
 	return w.Exec(`UPDATE OR REPLACE bond SET record_id = ? WHERE record_id = ? AND gone_at IS NULL`, to, from)
 }
 
-func (w *Work) news(what []any, where string, args ...any) error {
+func (w *Work) tellLater(what []any, where string, args ...any) error {
 	if len(w.e.bonds) == 0 || w.Hushed() {
 		return nil
 	}

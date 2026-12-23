@@ -61,7 +61,7 @@ func (e *Engine) dbFile(t testing.TB) string {
 func (e *Engine) runStates(t testing.TB, flow int64) string {
 	t.Helper()
 	var states string
-	e.DB().QueryRow(`SELECT coalesce(group_concat(r.state || ':' || r.step, ' '), '') FROM (SELECT r.* FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = ? ORDER BY r.id) r`, flow).Scan(&states)
+	e.DB().QueryRow(`SELECT coalesce(group_concat(r.state || ':' || r.step, ' '), '') FROM (SELECT r.* FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE r.outcome <> 'unmet' AND v.flow_id = ? ORDER BY r.id) r`, flow).Scan(&states)
 	return states
 }
 
@@ -393,7 +393,7 @@ func TestEachStep(t *testing.T) {
 	if run.State != "failed" || run.Error != "The opportunity has no email address to send Deal note to." || run.Next != 7 || !run.CanRetry {
 		t.Fatalf("the failed run: %+v", run)
 	}
-	if e.count(t, `SELECT count(*) FROM notification WHERE user_id = 1 AND kind = 'flow' AND body LIKE 'Big deals failed at step 8:%'`) != 1 {
+	if e.count(t, `SELECT count(*) FROM notification WHERE user_id = 1 AND kind = 'flow' AND body LIKE '{"flow":%"Big deals"%"failed","step":8,%'`) != 1 {
 		t.Error("the Admin was not told the run failed")
 	}
 	if list := must(e.Flows(ctx, ana, 0))(t); !strings.Contains(fmt.Sprintf("%+v", list), "Big deals") {
@@ -549,10 +549,10 @@ func TestFlowsStartingFlowsStop(t *testing.T) {
 	e.switched(t, base.FlowSpec{Name: "Ping", Object: "account", Trigger: "changed", Criteria: "ISCHANGED(ping__c)", Steps: []base.Step{{Do: "set", Values: map[string]any{"pong__c": `=Ping__c & "."`}}}})
 	e.switched(t, base.FlowSpec{Name: "Pong", Object: "account", Trigger: "changed", Criteria: "ISCHANGED(pong__c)", Steps: []base.Step{{Do: "set", Values: map[string]any{"ping__c": `=Pong__c & "."`}}}})
 	self := e.switched(t, base.FlowSpec{Name: "Self", Object: "account", Trigger: "changed", Criteria: "ISCHANGED(Phone)", Steps: []base.Step{{Do: "set", Values: map[string]any{"phone": "=Phone & \"0\""}}}})
-	before := e.count(t, `SELECT count(*) FROM flow_run`)
+	before := e.count(t, `SELECT count(*) FROM flow_run WHERE outcome <> 'unmet'`)
 	ok(t, e.Update(ctx, ana, "account", acme, map[string]any{"ping__c": "a", "phone": "1"}, nil))
 	e.drain(t)
-	if n := e.count(t, `SELECT count(*) FROM flow_run`) - before; n != 7 {
+	if n := e.count(t, `SELECT count(*) FROM flow_run WHERE outcome <> 'unmet'`) - before; n != 7 {
 		t.Errorf("a loop made %d runs: Ping and Pong six, Self one", n)
 	}
 	if e.runStates(t, self) != "done:1" {

@@ -3,7 +3,7 @@ import { Component, Service, ViewEncapsulation, computed, effect, inject, input,
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, Approval, Field, refusal } from '../api';
-import { first, num, since, when } from '../format';
+import { first, flowNamed, num, since, when } from '../format';
 import { Face, Glyph, Late, Phrase, Status, Tile, Was } from '../marks/marks';
 import { Toasts } from '../../ui';
 import { bold, parts, t } from '../i18n';
@@ -26,7 +26,7 @@ export class ApprovalsApi {
       @if (small()) {
         <section class="apv small" [attr.aria-label]="t('approval.asked', 'Asked of you')">
           <app-face [name]="a['requested_by.name'] ?? a.flow" size="sm" />
-          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''">@if (who(a); as by) {<app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(a.flow ? by : first(by)) })" />} @else {{{ t('approval.for_you', 'For you to approve:') }}}{{ ' ' }}<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
+          <a class="apv-l" [routerLink]="['/o', a.object, a.record_id]" [title]="a.request ?? ''">@if (who(a); as by) {<app-phrase [of]="parts('approval.asks', '{who} asks:', { who: bold(a['requested_by.name'] ? first(by) : by) })" />} @else {{{ t('approval.for_you', 'For you to approve:') }}}{{ ' ' }}<span class="apv-n">{{ a.subject || a.name || t('approval.a_record', 'a record') }}</span>@for (c of changes(a); track c.label) {<span class="apv-to"> → {{ c.is }}</span>}</a>
           @if (why() === a.id) {
             <input #note class="apv-why" autofocus [placeholder]="t('approval.why', 'Why? Whoever asked reads it')" [attr.aria-label]="t('approval.why', 'Why? Whoever asked reads it')" (keydown.enter)="answer(a, false, note.value)" />
             <button type="button" class="btn sm" (click)="why.set(0)">{{ t('common.cancel', 'Cancel') }}</button><button type="button" class="btn sm primary" (click)="answer(a, false, note.value)">{{ t('approval.decline', 'Decline') }}</button>
@@ -128,7 +128,7 @@ export class Approvals {
     return f.values?.find(o => o.value === v)?.label ?? String(v);
   }
 
-  protected who(a: Approval) { return a['requested_by.name'] ?? a.flow ?? ''; }
+  protected who(a: Approval) { return a['requested_by.name'] ?? (a.flow ? flowNamed(a.flow) : ''); }
   protected whom(a: Approval) { return a.approver_team_id ? t('approval.someone_in', 'someone in {team}', { team: a['approver_team_id.name'] }) : a['approver_id.name'] ?? this.api.people().get(a.approver_id ?? 0) ?? t('approval.approver', 'its approver'); }
   protected mine(a: Approval) { return a.approver_id === this.api.me()?.id || (a.approver_team_id != null && !!this.api.me()?.teams?.includes(a.approver_team_id)); }
 

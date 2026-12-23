@@ -1,7 +1,6 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { Api } from '../api';
+import { Api, Refusal } from '../api';
 import { t } from '../i18n';
 import { Glyph, Info, Late } from '../marks/marks';
 import { Asks, Refused } from '../marks/refused';
@@ -10,9 +9,10 @@ import { FormulaBox } from '../setup/formula';
 import { insertable } from '../setup/rules';
 import { FlowAct } from './acts';
 import { FlowBeyond } from './beyond';
+import { FlowDraft } from './draft';
+import { FlowIf } from './if';
 import { oncePer, own, ownStep } from './kinds';
-import { FlowMatch } from './match';
-import type { Picks } from './picks';
+import { FlowPicks, type Picks } from './picks';
 import { FlowSets } from './sets';
 import type { Row } from './tree';
 import { FlowValues } from './values';
@@ -22,11 +22,12 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [FlowAct, FlowBeyond, FlowMatch, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused, RouterLink],
+  imports: [FlowAct, FlowBeyond, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
   host: { class: 'fs' },
   template: `
     <ng-content />
     @let s = step();
+    @if (s.off) {<p class="fw-hint" role="status"><app-i m="blocks" [s]="14" /><span>{{ api.admin() ? t('flow.step.off', 'It is passed over while it is off') : t('flow.step.off_until', 'It is passed over until an Admin allows it') }}</span><button type="button" class="btn sm" (click)="patch({ off: undefined })">{{ t('pipelines.switch_on', 'Switch on') }}</button></p>}
     @switch (own() ? '' : s.do) {
       @case ('assign') {
         <div class="field"><label [for]="id + 'w'">{{ t('flow.step.to', 'To') }}</label><select [id]="id + 'w'" [class.invalid]="!!bad('')" (change)="toWhom($any($event.target).value)"><option value="">{{ t('in.choose', 'Choose') }}</option>
@@ -72,7 +73,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
               @if (bad('once_per'); as e) {<app-late>{{ e.text }}</app-late>}</div>
           }
         } @else {
-          @if (channels) {<a class="meta" routerLink="/setup/connections">{{ t('flow.join_chat', 'To post to Slack or Teams, join them in Connections') }}</a>}
+          @if (channels) {<a class="meta" href="/setup/connections" target="_blank" (click)="picking.loadOnReturn()">{{ t('flow.join_chat', 'To post to Slack or Teams, join them in Connections') }}</a>}
         }
       }
       @case ('branch') {
@@ -108,7 +109,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
       }
       @case ('call') {
         <div class="field"><label [for]="id + 'h'">{{ t('flow.step.address', 'Address') }}</label><select [id]="id + 'h'" [class.invalid]="!!bad('webhook')" (change)="patch({ webhook: +$any($event.target).value })"><option value="0">{{ t('in.choose', 'Choose') }}</option>@for (h of picks().webhooks; track h.id) {@if (h.is_active) {<option [value]="h.id" [selected]="s.webhook === h.id">{{ h.name }}</option>}}</select>
-          @if (!picks().webhooks.length) {<a class="meta" routerLink="/setup/flows/webhooks">{{ t('flow.step.add_address', 'Add an address first') }}</a>}@if (bad('webhook'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
+          @if (!api.admin()) {@if (!bad('webhook') && !s.off) {<app-refused [of]="wish" [hold]="hold" />}} @else if (!picks().webhooks.length) {<a class="meta" href="/setup/api" target="_blank" (click)="picking.loadOnReturn()">{{ t('flow.step.add_address', 'Add an address first') }}</a>}@if (bad('webhook'); as e) {@if (e.asks; as a) {<app-refused [of]="a.of" [flow]="a.flow" [hold]="a.hold" (allowed)="a.again()" />} @else {<app-late>{{ e.text }}</app-late>}}</div>
         <div class="fs-row"><select [attr.aria-label]="t('flow.step.method', 'Method')" class="fs-meth" (change)="patch({ method: $any($event.target).value === 'POST' ? undefined : $any($event.target).value })">@for (m of ['POST', 'GET', 'PUT', 'PATCH', 'DELETE']; track m) {<option [value]="m" [selected]="(s.method ?? 'POST') === m">{{ m }}</option>}</select>
           <span class="fs-inp"><input #pa [attr.aria-label]="t('flow.step.path', 'What follows the address')" [placeholder]="pathEg" [value]="s.path ?? ''" [class.invalid]="!!bad('path')" (input)="patch({ path: pa.value || undefined })" /><app-flow-values [into]="pa" [row]="row()" /></span></div>
         @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
@@ -117,14 +118,12 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
       @case ('elsewhere') {<app-flow-beyond [at]="this" />}
       @default {@if (own(); as o) {<ng-container *ngComponentOutlet="o.part ?? null; inputs: { at: this }" />} @else {<app-flow-act [at]="this" />}}
     }
-    @if (s.if !== undefined && s.do !== 'branch') {
-      <div class="field"><label [for]="id + 'if'">{{ t('flow.step.only_if', 'Only if') }}</label><app-formula [inputId]="id + 'if'" [rows]="1" help="condition" [value]="s.if" (valueChange)="patch({ if: $event }); typed.emit($event)" [fields]="fields()" [error]="bad('if')?.text" [pos]="bad('if')?.pos" [ok]="read() === s.if ? t('formula.reads_well', 'Reads well') : ''" /></div>
+    @if ((s.if !== undefined || s.match) && s.do !== 'branch' && api.object(spec().object ?? ''); as o) {
+      <div class="field"><span class="field-label">{{ t('flow.step.only_if', 'Only if') }}</span><app-flow-if [inputId]="id + 'if'" [rows]="1" [label]="t('flow.step.only_if', 'Only if')" [object]="o" [formula]="s.if ?? ''" [match]="s.match ?? []" (changed)="patch({ if: $event.formula, match: $event.match.length ? $event.match : undefined })" (checked)="typed.emit($event)" [fields]="fields()" [said]="saidOfIf()" [ok]="s.if && read() === s.if ? t('formula.reads_well', 'Reads well') : ''" /></div>
     }
-    @if (s.match) {<app-flow-match [object]="spec().object" [all]="s.match" (changed)="patch({ match: $event.length ? $event : undefined })" />}
-    @for (e of wrong(); track e) {<app-late>{{ e }}</app-late>}
     @if (bad(''); as e) {<app-late>{{ e.text }}</app-late>}
     <div class="fs-f">
-      @if (s.if === undefined && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '', match: s.match ?? [] })"><app-i m="if" [s]="16" />{{ t('flow.step.only_if', 'Only if') }}</button>}
+      @if (s.if === undefined && !s.match && spec().object && s.do !== 'branch') {<button type="button" class="btn quiet sm" (click)="patch({ if: '' })"><app-i m="if" [s]="16" />{{ t('flow.step.only_if', 'Only if') }}</button>}
       @if (ons().length > 1) {<div class="seg fs-seg" role="radiogroup" [attr.aria-label]="t('flow.step.after_answer', 'Runs after the answer')">@for (a of ons(); track a[0]) {<button type="button" role="radio" [attr.aria-checked]="(s.on ?? '') === a[0]" [class.on]="(s.on ?? '') === a[0]" (click)="patch({ on: a[0] || undefined })">{{ a[1] }}</button>}</div>}
       <span class="grow"></span>
       <button type="button" class="btn quiet sm" (click)="removed.emit()"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button>
@@ -144,6 +143,11 @@ export class FlowStep {
   readonly typed = output<string>();
   protected readonly api = inject(Api);
   protected readonly t = t;
+  protected readonly picking = inject(FlowPicks);
+  private readonly draft = inject(FlowDraft, { optional: true });
+  /** What an Admin alone allows is asked for before a save is refused it. */
+  protected readonly wish: Refusal = { status: 400, ask: 'flow', lines: [{ field: '', text: t('flow.call_admin', 'Only an Admin has a flow call an outside address, or changes what it says there.') }] };
+  protected readonly hold = () => this.draft!.hold(`steps.${this.row()!.i}`);
   protected readonly channels = own().channels;
   protected readonly theirs = own().kept?.people;
   protected readonly oncePer = oncePer;
@@ -166,7 +170,7 @@ export class FlowStep {
   protected readonly pathEg = '/orders?id={{id}}';
   protected readonly hows: ['turn' | 'fewest' | 'random', string][] = [['turn', t('flow.in_turn', 'In turn')], ['fewest', t('flow.fewest', 'Fewest open')], ['random', t('flow.at_random', 'At random')]];
   protected readonly named = computed(() => people(this.api, this.spec().object));
-  protected readonly wrong = computed(() => Object.entries(this.said()).filter(([k]) => k.startsWith('match')).map(([, e]) => e.text));
+  protected readonly saidOfIf = computed<Said>(() => ({ ...Object.fromEntries(Object.entries(this.said()).filter(([k]) => k.startsWith('match.')).map(([k, v]) => [k.slice(6), v])), ...(this.said()['if'] ? { '': this.said()['if'] } : {}) }));
   protected without(all: number[], id: number) { return all.filter(x => x !== id); }
 
   readonly people = computed(() => (this.picks().access?.people ?? []).filter(p => !p.gone_at));

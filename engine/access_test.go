@@ -546,10 +546,10 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
 	// a report or a gadget asks for: a record it is told is read as the person.
 	neither := []string{"Offers", "Joins", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
-		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "LinkedApps", "LinkedApp", "LinkedTo", "AskLinked"}
+		"LinkedApps", "LinkedApp", "LinkedTo", "AskLinked", "ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"Checks", "Moved", "Remarks", "UndoneWhole", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike", "Answers", "Approved", "LargestFile", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo",
-		"Apart", "Filed", "FlowsKeptTo", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces"}
+		"Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces"}
 	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
 	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked), and here for a case (TestWhatACaseTellsOfItsIssues).
 	linked := []string{"BoundTo", "Readable", "Introduce", "FindThere", "ReadThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond",
@@ -560,7 +560,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// An Admin's alone: each is refused everyone else, in TestSetupIsAnAdmins.
 	admins := []string{"Settings", "SetObjectAccess", "SetFieldAccess", "SetTeamObjects", "HandOn", "Holdings", "Audit", "AuditEach", "AuditParts", "SavePipeline", "Erase", "Erasing", "Storage",
 		"Removed", "CheckFormula", "Sample", "TryRule", "SaveSections", "Company", "SetCompany", "LearnZone", "Conversion", "ChangeType",
-		"Flows", "Flow", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RunLines", "FlowLog", "FlowAddress", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook",
+		"Flows", "Flow", "FlowsWithout", "SaveFlow", "SwitchFlow", "RemoveFlow", "TryFlow", "Runs", "Run", "RunLines", "FlowLog", "FlowAddress", "RetryRun", "Webhooks", "SaveWebhook", "RemoveWebhook",
 		"Deliveries", "ResendDelivery", "StartWebhook", "SendChanges", "Inbounds", "SaveInbound", "NewInboundAddress", "RemoveInbound", "InboundLog", "TryInbound", "Keys", "MakeKey", "RevokeKey", "WorkState", "RunNow", "GaveUp", "RetryJob", "Spread", "Templates",
 		"SLAPolicies", "SaveSLAPolicy", "RemoveSLAPolicy", "Holidays", "SaveHoliday", "RemoveHoliday", "Mailboxes", "SaveMailbox",
 		"Schedules", "SaveSchedule", "MakeDefault", "RemoveSchedule", "SetTeamHours",
@@ -590,7 +590,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
-		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling Abroad`) {
+		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the

@@ -524,5 +524,5 @@ func (w *Work) PassOn(words Prose, records ...int64) error {
 	if sent, _ := json.Marshal(said); len(sent) > link.Longest-4<<10 {
 		return RefusingOn("body", i18n.T("bond.too_long", "That is too long to be said in a linked app too. Shorten it, or say it here alone."))
 	}
-	return w.news([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.record_id IN (`+Ints(records)+`)`)
+	return w.tellLater([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.record_id IN (`+Ints(records)+`)`)
 }

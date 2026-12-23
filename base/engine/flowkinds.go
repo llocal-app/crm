@@ -23,6 +23,7 @@ type flowRegistry struct {
 	spelled        map[string]map[string]string
 	payloads       []func(*Doing, map[string]any) error
 	valuesNamed    func(d *Doing, o *Object, values map[string]any) (map[string]any, error)
+	flowLists      func(d *Doing, l *Letter) error
 }
 
 func newFlowRegistry() flowRegistry {
@@ -140,6 +141,9 @@ func (k *Checking) Object() *Object { return k.on }
 
 // Viewer is who the flow reads as, nil where nothing is kept from it.
 func (k *Checking) Viewer() *Viewer { return k.facts.who }
+
+// Within are the places its flow is kept to.
+func (k *Checking) Within() []int64 { return k.f.spec.Within }
 
 func (k *Checking) In() bool { return k.each >= 0 }
 
@@ -330,6 +334,12 @@ func (d *Doing) Within() []int64 { return d.r.f.spec.Within }
 func (e *Engine) Naming(name func(d *Doing, o *Object, values map[string]any) (map[string]any, error)) {
 	e.valuesNamed = name
 }
+
+// FlowsList lays what a flow looked up into a letter of its Mail step, as whoever it goes to may read it.
+func (e *Engine) FlowsList(lay func(d *Doing, l *Letter) error) { e.flowLists = lay }
+
+// Found is what a step before looked up, and how many there are in all.
+func (d *Doing) Found() (ids []int64, all int) { return d.r.found(), d.r.foundAll() }
 
 // Sets checks the values a step of an app's own gives a record, which may be none.
 func (k *Checking) Sets(o *Object) {

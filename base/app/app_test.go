@@ -104,6 +104,9 @@ func (h *harbor) tool(who person, tool string, arguments map[string]any) string 
 func TestAnAppOfBoats(t *testing.T) {
 	a := newHarbor(t, func(*engine.Engine) {}, func(a *App) {
 		a.Places(Place{Kind: "app", Name: "harbor", Label: "Harbor"}, Place{Kind: "page", Name: "tides", Label: "Tides"})
+		a.PlacesOf(func(_ context.Context, v *engine.Viewer) ([]Place, error) {
+			return []Place{{Kind: "page", Name: "berths/" + v.Name, Label: "Berths", Also: []string{"Moorings"}}}, nil
+		})
 		a.Alias("search", "find_boats")
 		a.Get("/api/tides", a.As(func(v *engine.Viewer, _ *http.Request) (any, error) { return map[string]string{"for": v.Name}, nil }))
 	})
@@ -123,6 +126,7 @@ func TestAnAppOfBoats(t *testing.T) {
 		{"the note rang Bo's bell", fmt.Sprint(ask(bo, "GET", "/api/notifications", nil)["notifications"]), "name:Tern"},
 		{"her page is found", fmt.Sprint(ask(ada, "GET", "/api/search?q=tern", nil)["records"]), "name:Tern"},
 		{"the app's own page is found", fmt.Sprint(ask(ada, "GET", "/api/search?q=tid", nil)["go"]), "name:tides"},
+		{"and a page of whoever looks, by its other name", fmt.Sprint(ask(bo, "GET", "/api/search?q=moor", nil)["go"]), "name:berths/Bo"},
 		{"the app's own route answers", fmt.Sprint(ask(bo, "GET", "/api/tides", nil)), "for:Bo"},
 		{"they open in the app", fmt.Sprint(ask(bo, "GET", "/api/catalog", nil)["me"]), "home_app:harbor"},
 		{"an agent describes the app", mcp("describe_harbor", map[string]any{"object": "boat"}), "berth"},

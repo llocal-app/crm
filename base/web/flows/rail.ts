@@ -6,20 +6,20 @@ import { Add, Glyph, Late, Tile } from '../marks/marks';
 import { Hold } from '../marks/hold';
 import { Pop } from '../marks/pop';
 import { Done, skipped } from '../setup/api';
-import { token } from '../setup/formula';
-import { Condition } from './condition';
 import { FlowDraft, isElse } from './draft';
 import { asItIs, groups, kind, kinds } from './kinds';
+import { FlowIf } from './if';
+import { linesIn, linesOf, valuesSaid } from './lines';
 import { FlowMatch } from './match';
 import { FlowStart } from './start';
 import { FlowStep, Said } from './step';
 import { FlowTerms } from './terms';
 import { Branch, Place, Row, spliced } from './tree';
-import { Word, Words, asks, condition, need, vowel, when } from './words';
+import { Word, Words, asks, need, vowel, when } from './words';
 
 @Component({
   selector: 'app-flow-rail',
-  imports: [Add, Condition, FlowMatch, FlowStart, FlowStep, FlowTerms, Glyph, Hold, Late, NgTemplateOutlet, Pop, Tile, Words],
+  imports: [Add, FlowIf, FlowMatch, FlowStart, FlowStep, FlowTerms, Glyph, Hold, Late, NgTemplateOutlet, Pop, Tile, Words],
   host: { style: 'display:contents' },
   template: `
     @let s = draft.spec()!;
@@ -46,28 +46,27 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
               <div class="fs" appHold>
                 <ng-container *ngTemplateOutlet="top; context: { $implicit: t('flow.branch', 'If') }" />
                 @if (becomesHint(); as h) {<p class="fw-hint" role="status"><app-i m="when" [s]="14" /><span>{{ ifWord(h) }}</span><button type="button" class="btn sm" (click)="toBecomes(h)">{{ onlyWord(h) }}</button></p>}
-                @if (draft.object(); as o) {<app-condition inputId="fw-if" [rows]="2" [label]="t('flow.branch', 'If')" [formula]="true" [object]="o" [changes]="!asItIs(s.trigger)" [value]="s.criteria" (valueChange)="draft.edit({ criteria: $event }); draft.check('criteria', $event, true)" [fields]="draft.fields()" [error]="draft.said()['criteria']?.text" [pos]="draft.said()['criteria']?.pos" [ok]="draft.read()['criteria'] === s.criteria ? t('formula.reads_well', 'Reads well') : ''" />}
-                <app-flow-match [object]="s.object" [all]="s.match ?? []" (changed)="draft.edit({ match: $event.length ? $event : undefined })" />
-                @for (e of draft.under(['match']); track e) {<app-late>{{ e }}</app-late>}
+                @if (draft.object(); as o) {<app-flow-if inputId="fw-if" [label]="t('flow.branch', 'If')" [object]="o" [changes]="!asItIs(s.trigger)" [formula]="s.criteria" [match]="s.match ?? []" (changed)="draft.edit({ criteria: $event.formula, match: $event.match.length ? $event.match : undefined })" (checked)="draft.check('criteria', $event, true)" [fields]="draft.fields()" [said]="saidIn('criteria', 'match')" [ok]="readsWell('criteria', s.criteria)" />}
+                @else {<app-flow-match [all]="s.match ?? []" [said]="saidIn('', 'match')" (changed)="draft.edit({ match: $event.length ? $event : undefined })" />}
                 <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="draft.edit({ criteria: '', match: undefined }); draft.open.set(null)"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button></div>
               </div>
             }
           </div>
         </li>
       } @else {
-        <li class="fw-gap"><button type="button" (click)="draft.open.set('if')"><app-add>{{ t('flow.step.only_if', 'Only if') }}</app-add></button>@if (s.object && s.stop_when === undefined) {<button type="button" (click)="draft.edit({ stop_when: '' }); draft.open.set('stop')"><app-add>{{ t('flow.stop_when', 'Stop when') }}</app-add></button>}</li>
+        <li class="fw-gap"><button type="button" (click)="draft.open.set('if')"><app-add>{{ t('flow.step.only_if', 'Only if') }}</app-add></button>@if (s.object && !stopping()) {<button type="button" (click)="draft.edit({ stop_when: '' }); draft.open.set('stop')"><app-add>{{ t('flow.stop_when', 'Stop when') }}</app-add></button>}</li>
       }
-      @if (s.object && s.stop_when !== undefined) {
-        <li class="fw-step" [class.open]="open === 'stop'" [class.bad]="draft.badAt('stop_when')">
+      @if (s.object && stopping()) {
+        <li class="fw-step" [class.open]="open === 'stop'" [class.bad]="draft.under(['stop_when', 'stop_match']).length">
           <span class="fw-node" [title]="t('flow.node_stop', 'Stop when: a run under way ends once its record meets this')" (click)="draft.toggle('stop')"><app-i m="blocks" [s]="18" /></span>
           <div class="fw-card">
             <button type="button" class="fw-line" [attr.aria-expanded]="open === 'stop'" (click)="draft.toggle('stop')"><span class="fw-k">{{ t('flow.stop_when', 'Stop when') }}</span><span class="fw-s"><app-words [words]="stopWords()" /></span><app-i [m]="open === 'stop' ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
             @if (open === 'stop') {
               <div class="fs" appHold>
                 <ng-container *ngTemplateOutlet="top; context: { $implicit: t('flow.stop_when', 'Stop when') }" />
-                <app-condition inputId="fw-stop" [rows]="2" [label]="t('flow.stop_when', 'Stop when')" [formula]="true" [object]="draft.object()!" [changes]="false" [value]="s.stop_when" (valueChange)="draft.edit({ stop_when: $event }); draft.check('stop_when', $event, false)" [fields]="draft.fields()" [error]="draft.said()['stop_when']?.text" [pos]="draft.said()['stop_when']?.pos" [ok]="draft.read()['stop_when'] === s.stop_when ? t('formula.reads_well', 'Reads well') : ''" />
+                <app-flow-if inputId="fw-stop" [label]="t('flow.stop_when', 'Stop when')" [object]="draft.object()!" [kinds]="false" [formula]="s.stop_when ?? ''" [match]="s.stop_match ?? []" (changed)="draft.edit({ stop_when: $event.formula, stop_match: $event.match.length ? $event.match : undefined })" (checked)="draft.check('stop_when', $event, false)" [fields]="draft.fields()" [said]="saidIn('stop_when', 'stop_match')" [ok]="readsWell('stop_when', s.stop_when)" />
                 <p class="meta fw-else-how">{{ t('flow.stop_how', 'A run under way ends once its record meets this: as the record is saved, as an activity is logged on it, and before each step. What it did stays done.') }}</p>
-                <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="draft.edit({ stop_when: undefined }); draft.open.set(null)"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button></div>
+                <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="draft.edit({ stop_when: undefined, stop_match: undefined }); draft.open.set(null)"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button></div>
               </div>
             }
           </div>
@@ -88,13 +87,13 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
         @let i = r.i;
         @let k = kind(st.do);
         @if (st.on && $any(rows)[n - 1]?.step.on !== st.on) {<li class="fw-fork"><span class="fw-node sm"><app-i [m]="'if'" [s]="14" /></span><span>{{ forkWord(st.on) }}</span></li>}
-        <li class="fw-step" [class.sub]="!!st.on" [class.open]="open === i && (st.do !== 'if' || !draft.way())" [class.bad]="bad(r)" [class.todo]="!bad(r) && !!draft.lack(r)" [class.over]="over === r" draggable="true" (dragstart)="$event.stopPropagation(); dragged = r" (dragend)="dragged = over = undefined" (dragover)="hover($event, r)" (drop)="drop($event, r)">
+        <li class="fw-step" [class.sub]="!!st.on" [class.open]="open === i && (st.do !== 'if' || !draft.way())" [class.bad]="bad(r)" [class.todo]="!bad(r) && !!draft.lack(r)" [class.off]="st.off" [class.over]="over === r" draggable="true" (dragstart)="$event.stopPropagation(); dragged = r" (dragend)="dragged = over = undefined" (dragover)="hover($event, r)" (drop)="drop($event, r)">
           <span class="fw-node" [title]="draft.lack(r) || t('flow.node_step', 'Step {n}: {kind}', { n: i + 1, kind: k.verb })" (click)="draft.toggle(i)"><app-i [m]="k.glyph" [s]="18" /><span class="fw-num" aria-hidden="true">{{ i + 1 }}</span></span>
           <div class="fw-card">
             <div class="fw-line">
               <button type="button" class="vgrip" [attr.aria-label]="t('flow.page.move_step', 'Move step {n} with the arrow keys', { n: i + 1 })" (keydown)="moveKey($event, r, $any(rows).length)"><app-i m="drag" [s]="14" /></button>
               <button type="button" class="fw-open" [attr.aria-expanded]="open === i" [attr.aria-label]="t('flow.node_step', 'Step {n}: {kind}', { n: i + 1, kind: k.verb })" (click)="draft.toggle(i)"><span class="fw-k">{{ t('flow.page.then', 'Then') }}<small class="fw-kn">@for (p of stepN; track $index) {@if (p.slot) {<span class="fw-numk">{{ i + 1 }}</span>} @else {{{ p.text }}}}</small></span>
-                <span class="fw-s"><b>{{ k.verb }}</b>@if (st.do === 'if') {<app-words [words]="draft.wayWords(r, r.ways[0].way)" />} @else {<app-words [words]="draft.words()[i]" />}@if ((st.if || st.match?.length) && st.do !== 'branch') {<span class="fw-if"><span>{{ t('flow.page.if', 'if') }}</span><app-words [words]="onlyIf(r)" /></span>}</span>
+                <span class="fw-s"><b>{{ k.verb }}</b>@if (st.off) {<span class="chip fw-off">{{ t('pipelines.off', 'Off') }}</span>}@if (st.do === 'if') {<app-words [words]="draft.wayWords(r, r.ways[0].way)" />} @else {<app-words [words]="draft.words()[i]" />}@if ((st.if || st.match?.length) && st.do !== 'branch') {<span class="fw-if"><span>{{ t('flow.page.if', 'if') }}</span><app-words [words]="onlyIf(r)" /></span>}</span>
                 <app-i [m]="open === i ? 'folds' : 'opens'" [s]="16" [b]="true" /></button>
             </div>
             @if (st.do === 'ask' && i === 0 && ['changed', 'made_or_changed', 'field_becomes'].includes(s.trigger)) {<p class="meta fw-holds"><app-i m="blocks" [s]="14" />{{ t('flow.page.holds', 'Holds the change until answered') }}</p>}
@@ -127,10 +126,10 @@ import { Word, Words, asks, condition, need, vowel, when } from './words';
       <div class="fs" appHold>
         <ng-container *ngTemplateOutlet="top; context: { $implicit: w ? (isElse(y) ? t('flow.else', 'Else') : t('flow.else_if', 'Else if')) : t('flow.branch', 'If') }" />
         @if (!isElse(y)) {
-          @if (api.object($any(r).object); as o) {<app-condition [inputId]="'fw-way'" [rows]="1" [label]="t('flow.branch', 'If')" [formula]="false" [object]="o" [changes]="false" [value]="y.if ?? ''" (valueChange)="setWay(r, w, { if: $event }); draft.check(wayAt(r, w) + '.if', $event, false, $any(r).object)" [fields]="fieldsOf(r)" [error]="draft.said()[wayAt(r, w) + '.if']?.text" [pos]="draft.said()[wayAt(r, w) + '.if']?.pos" [ok]="draft.read()[wayAt(r, w) + '.if'] === y.if ? t('formula.reads_well', 'Reads well') : ''" />}
-          <app-flow-match [object]="$any(r).object" [all]="y.match ?? []" (changed)="setWay(r, w, { match: $event.length ? $event : undefined })" />
-          @if (draft.said()[wayAt(r, w)]; as e) {<app-late>{{ e.text }}</app-late>}
-          @for (e of draft.under([wayAt(r, w) + '.match']); track e) {<app-late>{{ e }}</app-late>}
+          @let at = wayAt(r, w);
+          @if (api.object($any(r).object); as o) {<app-flow-if inputId="fw-way" [rows]="1" [label]="t('flow.branch', 'If')" [object]="o" [formula]="y.if ?? ''" [match]="y.match ?? []" (changed)="setWay(r, w, { if: $event.formula, match: $event.match.length ? $event.match : undefined })" (checked)="draft.check(at + '.if', $event, false, $any(r).object)" [fields]="fieldsOf(r)" [said]="saidIn(at + '.if', at + '.match')" [ok]="readsWell(at + '.if', y.if)" />}
+          @else {<app-flow-match [all]="y.match ?? []" [said]="saidIn('', at + '.match')" (changed)="setWay(r, w, { match: $event.length ? $event : undefined })" />}
+          @if (draft.said()[at]; as e) {<app-late>{{ e.text }}</app-late>}
         } @else {<p class="meta">{{ t('flow.else_about', 'What runs when nothing above it held.') }}</p>}
         <div class="fs-f"><span class="grow"></span><button type="button" class="btn quiet sm" (click)="dropWay(r, w)"><app-i m="delete" [s]="16" />{{ t('common.remove', 'Remove') }}</button></div>
       </div>
@@ -165,7 +164,14 @@ export class FlowRail {
   protected readonly whenWords = computed(() => when(this.api, this.draft.spec()!, this.draft.names()));
   private wanted(words: Word[]) { return words.length ? words : [need(t('flow.say_condition', 'Write the condition'))]; }
   protected readonly ifWords = computed(() => this.wanted(asks(this.api, this.draft.spec()!.object, { if: this.draft.spec()!.criteria, match: this.draft.spec()!.match }, this.draft.names())));
-  protected readonly stopWords = computed(() => this.wanted(this.draft.spec()!.stop_when?.trim() ? condition(this.api, this.draft.spec()!.object, this.draft.spec()!.stop_when!) : []));
+  protected readonly stopping = computed(() => this.draft.spec()!.stop_when !== undefined || !!this.draft.spec()!.stop_match);
+  protected readonly stopWords = computed(() => this.wanted(asks(this.api, this.draft.spec()!.object, { if: this.draft.spec()!.stop_when, match: this.draft.spec()!.stop_match }, this.draft.names())));
+  /** What was said of a condition: of its formula at '', and of each of the rest at its number. */
+  protected saidIn(formula: string, match: string): Said {
+    const all = this.draft.said(), inner = Object.entries(all).filter(([k]) => k.startsWith(match + '.')).map(([k, v]) => [k.slice(match.length + 1), v]);
+    return { ...Object.fromEntries(inner), ...(all[formula] ? { '': all[formula] } : {}) };
+  }
+  protected readsWell(at: string, formula: string | undefined) { return formula && this.draft.read()[at] === formula ? t('formula.reads_well', 'Reads well') : ''; }
   protected onlyIf(r: Row) { return asks(this.api, r.object, r.step, this.draft.names()); }
   protected readonly isElse = isElse;
   protected hasElse(r: Row) { return (r.ways?.length ?? 0) > 1 && isElse(r.ways!.at(-1)!.way); }
@@ -222,17 +228,14 @@ export class FlowRail {
   protected readonly becomesHint = computed(() => {
     const s = this.draft.spec(), o = this.draft.object();
     if (!s || !o || !['changed', 'made_or_changed'].includes(s.trigger)) return undefined;
-    const m = /^\s*ISPICKVAL\s*\(\s*([\w.]+)\s*,\s*"([^"]*)"\s*\)\s*$/i.exec(s.criteria) ?? /^\s*([\w.]+)\s*==?\s*"([^"]*)"\s*$/.exec(s.criteria);
-    const f = m && o.fields.find(x => ['stage', 'picklist'].includes(x.type) && [x.name.toLowerCase(), token(x).toLowerCase(), ((x as { alias?: string }).alias ?? '').toLowerCase()].includes(m[1].toLowerCase()));
-    if (!f) return undefined;
-    const stage = f.type === 'stage' ? (this.api.cat()?.pipelines ?? []).filter(p => p.object === o.name).flatMap(p => p.stages).find(st => st.name === m![2]) : undefined;
-    const value = f.type === 'stage' ? (stage ? String(stage.id) : undefined) : f.values?.find(v => v.value === m![2] || v.label === m![2])?.value;
-    return value === undefined ? undefined : { field: f.name, label: f.label, value, said: m![2] };
+    const held = s.criteria.trim() ? linesIn(this.api, o, s.criteria) : linesOf(this.api, o, s.match ?? []), l = held?.lines[0], f = o.fields.find(x => x.name === l?.field);
+    if (!l || !f || l.test !== 'is' || !l.value.length || !['stage', 'picklist'].includes(f.type) || held!.lines.length > 1 || (s.criteria.trim() ? s.match : linesOf(this.api, o, s.match ?? []).others)?.length) return undefined;
+    return { field: f.name, label: f.label, value: l.value, said: valuesSaid(this.api, f, l.value) };
   });
   protected ifWord(h: { label: string; said: string }) { return t('flow.runs_while', 'It runs at every save while {field} is {value}.', { field: h.label, value: h.said }); }
   protected onlyWord(h: { label: string; said: string }) { return t('flow.only_when_moves', 'Only when it changes to {value}', { value: h.said }); }
-  protected toBecomes(h: { field: string; value: string }) {
-    this.draft.edit({ trigger: 'field_becomes', trigger_detail: { field: h.field, value: h.value }, criteria: '' });
+  protected toBecomes(h: { field: string; value: unknown[] }) {
+    this.draft.edit({ trigger: 'field_becomes', trigger_detail: { field: h.field, value: h.value }, criteria: '', match: undefined });
     this.draft.check('criteria', '', true);
     this.draft.open.set('when');
   }
