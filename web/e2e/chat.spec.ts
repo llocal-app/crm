@@ -42,6 +42,8 @@ test('Connections, as an Admin sets up Slack, Zoom and Teams', async ({ page }) 
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await shot(page, '31-connections-slack-guide');
   await slack.getByRole('textbox', { name: 'Bot User OAuth Token' }).fill('not-a-token');
+  await slack.getByRole('textbox', { name: 'Bot User OAuth Token' }).blur();
+  await expect(slack.getByRole('textbox', { name: 'Bot User OAuth Token' })).toHaveValue(/^•+$/);
   await slack.getByRole('textbox', { name: 'Signing Secret' }).fill('short');
   await slack.getByRole('button', { name: 'Save' }).click();
   // Each refusal stands at its field, and the step that needs the Admin stays the one marked theirs.

@@ -163,6 +163,12 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 		t.Errorf("those who can't open what a plan is part of: %s", said)
 	}
 
+	kept := h.ask(bo, "POST", "/api/reports", map[string]any{"name": "Fleet", "folder": "Harbor", "definition": definition})
+	h.ask(bo, "PUT", "/api/reports/"+id(kept["id"]), map[string]any{"name": "The fleet", "definition": definition})
+	if status, said := h.try(cal, "", "GET", "/api/reports/"+id(kept["id"]), nil, nil); status != 200 || !strings.Contains(said, `"folder":"Harbor"`) {
+		t.Errorf("a report of another name left its folder: %d %s", status, said)
+	}
+
 	thing := make["report"]()
 	for _, x := range []struct {
 		what   string

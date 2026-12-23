@@ -61,7 +61,7 @@ const (
 
 func (b *imapBox) open(ctx context.Context) (*imap, error) {
 	if time.Now().After(b.until) {
-		return nil, &RateLimited{signInAgain, i18n.T("mail.slow", "The mail server is too slow.").String()}
+		return nil, &RateLimited{After: signInAgain, Why: i18n.T("mail.slow", "The mail server is too slow.").String()}
 	}
 	if b.on != nil && time.Until(b.on.until) > answerIn {
 		return b.on, nil
@@ -349,7 +349,7 @@ func set(uids []uint32) string {
 	return strings.Join(out, ",")
 }
 
-const heads = "BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND X-LOOP LIST-ID LIST-UNSUBSCRIBE CONTENT-TYPE AUTHENTICATION-RESULTS X-GOOGLE-ORIGINAL-MESSAGE-ID)]"
+const heads = "BODY.PEEK[HEADER.FIELDS (FROM TO CC REPLY-TO SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES AUTO-SUBMITTED PRECEDENCE X-AUTOREPLY X-AUTORESPOND X-LOOP LIST-ID LIST-UNSUBSCRIBE CONTENT-TYPE AUTHENTICATION-RESULTS X-GOOGLE-ORIGINAL-MESSAGE-ID X-GOOGLE-ORIGINAL-FROM)]"
 
 // messages reads some of a folder's messages, in the order given, and says how many of them it read: as many as their
 // words fit in one go. Of each it asks for the headers, what it is made of, and the part that is its words.
@@ -482,7 +482,7 @@ func arrived(line []any) *arrival {
 func (b *imapBox) message(ctx context.Context, f folder, a *arrival) Message {
 	get := func(name string) string { return strings.TrimSpace(a.head.Get(name)) }
 	m := Message{ID: get("Message-Id"), From: get("From"), To: addresses(get("To")), Cc: addresses(get("Cc")), Subject: decodeHeader(get("Subject")), Text: a.text,
-		InReplyTo: get("In-Reply-To"), References: strings.Fields(get("References")), ReplyTo: get("Reply-To"), WrittenAs: get("X-Google-Original-Message-Id"), ContentType: get("Content-Type"),
+		InReplyTo: get("In-Reply-To"), References: strings.Fields(get("References")), ReplyTo: get("Reply-To"), WrittenAs: get("X-Google-Original-Message-Id"), WrittenFrom: get("X-Google-Original-From"), ContentType: get("Content-Type"),
 		Date: a.at.UTC(), Key: fmt.Sprintf("%d %s", a.uid, f.name), Sent: f.holds == "sent" || a.labelled(`\Sent`), Headers: map[string]string{}}
 	for _, name := range []string{"Auto-Submitted", "Precedence", "X-Autoreply", "X-Autorespond", "X-Loop", "List-Id", "List-Unsubscribe"} {
 		if v := get(name); v != "" {

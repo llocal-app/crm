@@ -602,8 +602,9 @@ func (e *Engine) reindex(ctx context.Context, j *Job) error {
 
 // RateLimited is a system that asks to be left a while, and why where it is worth saying.
 type RateLimited struct {
-	After time.Duration
-	Why   string
+	After  time.Duration
+	Why    string
+	NoName bool // nothing answers to the server's name, which may be mistyped
 }
 
 func (r *RateLimited) Error() string { return cmp.Or(r.Why, fmt.Sprintf("asked to wait %s", r.After)) }

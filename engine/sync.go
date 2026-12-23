@@ -306,7 +306,7 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 		}
 	}
 	// Internal, never, noise: nothing is written, not even an address.
-	if len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || bulk(m) || slices.ContainsFunc(all, k.noisy) {
+	if len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || bulk(m) && visitor == nil || slices.ContainsFunc(all, k.noisy) {
 		return nil
 	}
 	people := map[string]known{}
@@ -431,6 +431,10 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 			}
 		} else if p, ok := people[m.From]; ok && fresh {
 			if err := w.wrote(b.User.Int64, conversation, p.id, subject); err != nil {
+				return err
+			}
+		} else if strangers && fresh && !twoWay && b.only != nil {
+			if err := w.strangerWrote(b.User.Int64, conversation, cmp.Or(m.Name, m.From), subject); err != nil {
 				return err
 			}
 		}
@@ -576,7 +580,17 @@ func (e *Engine) mails() {
 // report go to colleagues.
 var automatic = []string{"flow", "sequence", "csat"}
 
+// lateAfter is how long a letter a person wrote may wait for their mailbox and still go by itself.
+const lateAfter = 24 * time.Hour
+
 func (e *Engine) sending(ctx context.Context, o *base.Outgoing) (string, error) {
+	if o.Purpose == "message" {
+		err := e.Exists(ctx, e.DB(), `SELECT 1 FROM outbox WHERE id = ? AND tries = 0 AND send_at < ?`, o.ID, e.Now().Add(-lateAfter).UTC().Format(base.Stamp))
+		if err == nil {
+			return "Not sent: it waited more than a day for your mailbox. Send it again if it still holds.", nil
+		}
+		return "", base.Ignore(err, sql.ErrNoRows)
+	}
 	if !slices.Contains(automatic, o.Purpose) {
 		return "", nil
 	}

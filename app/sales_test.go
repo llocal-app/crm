@@ -48,6 +48,11 @@ func TestFromAFormToAQuote(t *testing.T) {
 	if form["slug"] != "talk-to-sales" || form["link"] != "https://crm.example.llocal.app/forms/talk-to-sales" || !strings.Contains(form["snippet"].(string), "<iframe") {
 		t.Fatalf("a form: %v", form)
 	}
+	form["name"] = "Ask sales"
+	delete(form, "slug")
+	if named := c.get(ana, "PATCH", fmt.Sprint("/api/setup/forms/", form["id"]), form); named["name"] != "Ask sales" || named["slug"] != "talk-to-sales" {
+		t.Errorf("a form of another name moved to another address: %v", named)
+	}
 	page := httptest.NewRecorder()
 	c.ServeHTTP(page, httptest.NewRequest("GET", "/forms/talk-to-sales", nil))
 	if page.Code != 200 || !strings.Contains(page.Body.String(), `name="email"`) || !strings.Contains(page.Body.String(), "Retail") || !strings.Contains(page.Body.String(), "homepage") {

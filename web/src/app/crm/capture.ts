@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewEncapsulation, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, ViewEncapsulation, afterNextRender, input, output, signal, viewChild } from '@angular/core';
 import { t } from '../base/i18n';
 import { Never } from '../mail-api';
 import { Add, Glyph, Meaning } from '../base/marks/marks';
@@ -42,10 +42,13 @@ export class Chips {
   readonly label = input('');
   readonly none = input('');
   readonly may = input(true);
+  /** Its field is open from the first: one is asked for. */
+  readonly open = input(false);
   readonly changed = output<string[]>();
   protected readonly t = t;
   protected readonly typing = signal(false);
   private readonly box = viewChild<ElementRef<HTMLInputElement>>('box');
+  constructor() { afterNextRender(() => this.open() && this.start()); }
   protected less(c: string) { return this.items().filter(x => x !== c); }
   protected start() {
     this.typing.set(true);

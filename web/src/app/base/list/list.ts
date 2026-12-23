@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Filter, Rec, Share, Standing, Totals, View, refusal } from '../api';
 import { again } from '../again';
 import { Board } from '../board/board';
+import { takeOut } from '../csv';
 import { ListApi } from './api';
 import { FilterAdd, filterable, words } from './filters';
 import { Dialog } from '../form/form';
@@ -734,7 +735,7 @@ export class List {
     const o = this.o()!, columns = this.columns();
     this.exporting.set(true);
     try {
-      const lines = [columns.map(f => f.label)];
+      const lines: (string | number)[][] = [columns.map(f => f.label)];
       for (let after: string | undefined, first = true; first || after; first = false) {
         const page = await this.api.list(o.name, { ...this.query(), fields: this.columnNames(), after, limit: 200 });
         for (const r of page.records) {
@@ -743,21 +744,16 @@ export class List {
             if (v == null) return '';
             if (kind === 'lookup') return r[f.name + '.name'] ?? '';
             if (kind === 'stage') return this.api.stage(v)?.name ?? '';
-            if (kind === 'currency') return String(this.api.fromMinor(v));
+            if (kind === 'currency') return this.api.fromMinor(v);
             if (kind === 'checkbox') return v ? t('common.yes', 'Yes') : t('common.no', 'No');
-            return Array.isArray(v) ? v.join('; ') : String(v);
+            return Array.isArray(v) ? v.join('; ') : typeof v === 'number' ? v : String(v);
           }));
         }
         after = page.next;
       }
-      // A cell that would start a formula in a spreadsheet is written as text.
-      const csv = lines.map(l => l.map(c => `"${(/^[=+\-@]/.test(c) ? "'" + c : c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv' }));
-      link.download = `${o.plural_label} - ${this.current()?.name ?? t('list.all', 'All')}.csv`;
-      link.click();
-      URL.revokeObjectURL(link.href);
-      this.toasts.show(t('list.exported_to', '{n, plural, one {Exported # {one, lower} to {file}, a spreadsheet} other {Exported # {many, lower} to {file}, a spreadsheet}}', { n: lines.length - 1, one: o.label, many: o.plural_label, file: link.download }));
+      const name = `${o.plural_label} - ${this.current()?.name ?? t('list.all', 'All')}`;
+      takeOut(name, lines, this.api.me()!.csv_separator);
+      this.toasts.show(t('list.exported_to', '{n, plural, one {Exported # {one, lower} to {file}, a spreadsheet} other {Exported # {many, lower} to {file}, a spreadsheet}}', { n: lines.length - 1, one: o.label, many: o.plural_label, file: `${name}.csv` }));
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
     } finally {

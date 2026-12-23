@@ -240,6 +240,15 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 		seen[one.ID] = true
 	}
 	all = append(all, starred)
+	last := 0
+	ok(t, e.DB().QueryRowContext(ctx, `SELECT max(id) FROM record`).Scan(&last))
+	every := make([]int64, last)
+	for i := range every {
+		every[i] = int64(i + 1)
+	}
+	for id := range must(e.Talked(ctx, v, every))(t) {
+		seen[id] = true
+	}
 	take("bin", must(e.List(ctx, v, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
 	take("the bin's page", must(e.Binned(ctx, v, 0))(t))
 	all = append(all, must(e.BinnedActivities(ctx, v))(t))
@@ -523,7 +532,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Talked", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
@@ -535,7 +544,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Connect", "Connected", "Disconnect", "RetrySlice", "AnswerOffer", "SendEmail", "CancelSend", "MarkPrivate", "StopLogging", "SaveToRecord", "SaveTemplate", "RemoveTemplate",
 		"SaveSequence", "Enrol", "StopEnrolment", "SaveBookingPage", "RemoveBookingPage", "MoveBookingAs", "CancelBookingAs", "ZoomLink", "Notify", "AskForMail", "SameMerge", "SameUndo", "SameApart", "ShareQuote", "WithdrawQuote", "Enrich",
 		"SetCaseSkills", "Take", "UndoFilled", "UndoLine", "UndoRun", "TakeMatch", "RejectMatch", "StartProspect", "DraftOutreach", "ChangeOutreach", "SendOutreach", "DiscardOutreach", "SavePlaybook", "RunFlow",
-		"SetMyRules", "KeepStrangers", "ConnectByPassword", "WriteAs", "WriteAsNoMore", "MailFile", "DecideUnfiled", "NotSales", "AnswerZoom", "ConfirmGuest", "Upsert"}
+		"SetMyRules", "KeepStrangers", "ConnectByPassword", "WriteAs", "WriteAsNoMore", "WriteFirst", "MailFile", "SendAgain", "ForgetReminder", "DecideUnfiled", "NotSales", "AnswerZoom", "ConfirmGuest", "Upsert"}
 	// Atomic only joins writes refused above into one; Tally and CheckRules are a job's own work, for nobody,
 	// and Tallied only names a tally the writes keep up;
 	// Submitted, Tick, WorkFor and WorkOn start and do the flows' and jobs' own work, which answers no viewer;
@@ -550,7 +559,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	neither := []string{"Offers", "Joins", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
 		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "FindServers", "Passwords", "LinkedApps", "LinkedApp", "LinkedTo", "AskLinked"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
-	registers := []string{"Checks", "Moved", "Remarks", "UndoneWhole", "UndoesWhole", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike", "Answers", "Approved", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo", "Owns", "SharedMail",
+	registers := []string{"Checks", "Writes", "WritersHear", "Moved", "Remarks", "UndoneWhole", "UndoesWhole", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike", "Answers", "Approved", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo", "Owns", "SharedMail",
 		"Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "Guard", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces", "ReadyOn"}
 	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
 	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked), and here for a case (TestWhatACaseTellsOfItsIssues).

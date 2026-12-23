@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -95,7 +96,7 @@ func (a *App) readTools(v *engine.Viewer, r *http.Request) (any, error) {
 	unknown := []string{}
 	for _, name := range Several(r, "names") {
 		if t, is := named[name]; is {
-			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "arguments": t.Input})
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "arguments": cmp.Or(t.Input, any("none"))})
 		} else {
 			unknown = append(unknown, name)
 		}

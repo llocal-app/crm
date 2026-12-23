@@ -1,11 +1,12 @@
 import { Component, Injector, ViewEncapsulation, afterEveryRender, afterNextRender, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
-import { dayIn, dayTime, since, when } from './base/format';
+import { dayIn, dayTime, list, since, when } from './base/format';
 import { plural } from './plural';
 import { Dialog } from './base/form/form';
 import { Add, Face, Glyph, Info, Late, Meaning, Share } from './base/marks/marks';
 import { LinkMark } from './base/marks/marks-setup';
+import { Secret } from './base/marks/secret';
 import { State } from './base/marks/state';
 import { App, Box, Channel, Conn, Connections as Data, Failure, MailApi, MailSettings, MyCapture, ZoomPeople, backKey, systemName } from './mail-api';
 import { Chips } from './crm/capture';
@@ -131,15 +132,16 @@ export class Stretch {
         @default {<span class="meta">Disconnected {{ when(c.disconnected_at ?? c.connected_at) }}</span>}
       }
     </div>
+    @if (c.state === 'disconnected' && c.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ c.error }}</p>}
     @if (c.state !== 'disconnected') {
-      @if (c.system === 'standin') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('connections.practice_said', 'What you send from it is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real.') }}</p>}
+      @if (c.system === 'standin') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('connections.practice_said', 'What you send from it is kept on the record and goes to nobody. To connect your own, disconnect it first.') }}</p>}
       @if (c.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ c.error }}</p>}
       @for (m of c.mailboxes; track m.id) {
         @if (m.error) {<p class="cx-why"><app-i m="late" [s]="14" [b]="true" />{{ m.error }}</p>}
         <p class="cx-facts"><span>{{ plural(m.kept_threads, 'thread') }} kept</span><span>{{ m.synced_at ? 'Checked ' + dayTime(m.synced_at) : 'Not checked yet' }}</span>
           @if (filling(m); as p) {<span class="cx-fill"><app-share [p]="p" />First sync {{ p }}%</span>}</p>
         @if (!who() && m.kind === 'personal') {
-          @if (c.system === 'imap') {<app-writes-as [mailbox]="m.id" [own]="m.address" [addresses]="m.sends_as" />}
+          @if (c.system === 'imap') {<app-writes-as [mailbox]="m.id" [own]="m.address" [gmail]="c.granted.includes('vouched')" [addresses]="m.sends_as" />}
           @else if (m.sends_as.length > 1 || c.system === 'google') {
             <div class="cx-as" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="cx-l">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
               @for (s of m.sends_as; track s.address) {<span class="chip" [title]="s.name">{{ s.address }}</span>}
@@ -147,7 +149,9 @@ export class Stretch {
           }
           @if (m.free || m.strangers) {
             <div class="cx-as"><span class="cx-l">{{ t('capture.strangers', 'Strangers’ mail') }}<app-info [text]="t('capture.strangers_about', 'Mail with someone who isn’t in the CRM. With people who are, it is kept either way.')" /></span>
-              <span class="seg" role="radiogroup" [attr.aria-label]="t('capture.strangers', 'Strangers’ mail')">@for (all of [true, false]; track all) {<button type="button" role="radio" [attr.aria-checked]="all === !m.strangers" [class.on]="all === !m.strangers" (click)="all !== !m.strangers && strangers.emit([m, all ? null : business(m)])">{{ all ? t('capture.strangers_all', 'Keep it all') : t('capture.strangers_only', 'Only to…') }}</button>}</span>
+              <span class="seg" role="radiogroup" [attr.aria-label]="t('capture.strangers', 'Strangers’ mail')">@for (all of [true, false]; track all) {<button type="button" role="radio" [attr.aria-checked]="all === !m.strangers" [class.on]="all === !(m.strangers || asking())" (click)="keep(m, all)">{{ all ? t('capture.strangers_all', 'Keep it all') : t('capture.strangers_only', 'Only to…') }}</button>}</span>
+              @if (asking() && !m.strangers) {<app-chips [items]="[]" m="mail" [open]="true" [add]="t('capture.business', 'Your business’s address or domain')" example="you@business.example" [label]="t('capture.strangers_only', 'Only to…')" (changed)="asking.set(false); strangers.emit([m, $event])" />
+                <span class="meta">{{ t('capture.asks_first', 'Nothing changes until you add one') }}</span>}
               @if (m.strangers; as only) {<app-chips [items]="named(only)" m="mail" [add]="t('capture.add_never', 'Address or domain')" example="you@business.example" [label]="t('capture.strangers_only', 'Only to…')" [none]="t('capture.strangers_none', 'None is kept')" (changed)="strangers.emit([m, $event])" />}</div>
           }
         }
@@ -183,6 +187,12 @@ export class Mailbox {
   protected business(m: Box) { return [...new Set(m.sends_as.map(s => s.address.split('@')[1]))].filter(d => d !== m.address.split('@')[1]); }
   /** A domain by its name, as it is typed: the server keeps it as *@ and the domain. */
   protected named(only: string[]) { return only.map(o => o.replace('*@', '')); }
+  /** Only to… was pressed with no address of a business's known: it is asked for before anything goes. */
+  protected readonly asking = signal(false);
+  protected keep(m: Box, all: boolean) {
+    this.asking.set(!all && !m.strangers && !this.business(m).length);
+    if (all !== !m.strangers && !this.asking()) this.strangers.emit([m, all ? null : this.business(m)]);
+  }
   protected readonly when = when;
   protected readonly dayTime = dayTime;
   protected readonly plural = plural;
@@ -260,10 +270,12 @@ abstract class Page {
     result.focus({ preventScroll: true });
   }
   /** Leaves for Google or Microsoft, and comes back to this page: from a test or a support mailbox, to its card. */
+  /** Where the person was sent here from, to connect a mailbox: they go back there once one is. */
+  protected readonly from = signal('');
   protected go(kind: string, mailbox: 'personal' | 'support' | 'test', team?: number) {
     this.act(async () => {
       const to = await this.mail.start(kind, mailbox, team);
-      sessionStorage.setItem(backKey, location.pathname + (mailbox === 'personal' ? '' : mailbox === 'support' ? '#cx-support' : '#cx-' + kind));
+      sessionStorage.setItem(backKey, mailbox === 'personal' && this.from() || location.pathname + (mailbox === 'personal' ? '' : mailbox === 'support' ? '#cx-support' : '#cx-' + kind));
       location.assign(to.url);
     });
   }
@@ -293,14 +305,14 @@ abstract class Page {
       <div class="cx-mine">
         @for (c of mine(); track c.id) {
           <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="$event.system === 'imap' ? known.set($event.account) : go($event.system, 'personal')" (strangers)="strangers($event)" />
-            @if (known() === c.account) {<app-by-password [known]="c.account" [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()" />}</section>
+            @if (known() === c.account) {<app-by-password [known]="c.account" [about]="api.cat()?.alone ? '' : reads()" [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()" />}</section>
         }
         @if (!live()) {
           <section class="card cx-card cx-start" aria-label="Connect my mailbox">
             <div class="cx-pic" aria-hidden="true"><app-face [name]="api.me()?.name" size="lg" /><app-link state="off" [long]="true" /><span class="cx-dest"><app-i m="mail" [s]="20" /></span></div>
             @if (byPassword() && data()!.sealing) {
               <p class="cx-line">{{ t('connections.lands', 'Mail with customers lands on their records') }}</p>
-              <app-by-password [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()">
+              <app-by-password [about]="api.cat()?.alone ? '' : reads()" [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()">
                 @if (data()!.systems.length) {<button type="button" class="btn quiet" (click)="typing.set(false)">{{ t('connections.sign_in_instead', 'Sign in instead') }}</button>}
                 @else if (api.admin()) {<button type="button" class="btn quiet" (click)="practice()">Try a practice mailbox</button>}
               </app-by-password>
@@ -339,7 +351,7 @@ abstract class Page {
         <ul class="card cx-keeps" aria-label="What is kept">
           <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_outside', 'Mail and meetings with people outside the company are kept') }}<span class="cx-sub">{{ t('capture.keeps_not', 'Mail among colleagues, automatic mail and what is never captured are not.') }}</span></span></li>
           <li><app-i m="promise" [s]="18" /><span>{{ t('capture.keeps_held', 'A stranger’s first mail waits 14 days for you to file it') }}<a class="cx-sub" routerLink="/unfiled">{{ t('unfiled.title', 'From outside') }}</a></span></li>
-          @if (!api.cat()?.alone) {<li><app-i m="promise" [s]="18" />A thread from your mailbox is yours to keep to yourself</li>}
+          @if (!api.cat()?.alone) {<li><app-i m="promise" [s]="18" /><span>{{ data()!.shared ? t('connections.read_by_all', 'Whoever may read a record reads the mail on it.') : t('connections.yours', 'A thread from your mailbox is yours until you share it') }}@if (data()!.shared) {<span class="cx-sub">{{ t('connections.keep_one', 'You can keep a thread to yourself.') }}</span>}</span></li>}
           <li><app-i m="promise" [s]="18" /><span>{{ t('connections.nothing_added', 'Nothing is added to mail you write, and nothing is tracked') }}<span class="cx-sub">{{ t('connections.unsubscribe_line', 'A sequence’s mail ends with one line: a link to unsubscribe.') }}</span></span></li>
         </ul>
         <a class="card cx-joined-link" routerLink="/joined"><app-i m="chat" [s]="18" /><span class="grow">{{ t('connections.joined_link', 'Slack, Teams and Zoom') }}</span><app-i m="go" [s]="14" [b]="true" /></a>
@@ -363,6 +375,11 @@ export class Connections extends Page {
   constructor() {
     super();
     this.mail.myCapture().then(m => this.myCapture.set(m), () => undefined);
+    // Word of the mailbox may come before the form's own answer, which goes with the form.
+    effect(() => {
+      const back = this.from();
+      if (back && this.mine().some(c => c.state === 'connected')) untracked(() => { this.from.set(''); this.mail.work(); this.router.navigateByUrl(back); });
+    });
     inject(ActivatedRoute).queryParamMap.subscribe(q => {
       if (!q.keys.length && this.data()) return;
       const back = sessionStorage.getItem(backKey), start = q.get('connect') === '1';
@@ -370,6 +387,7 @@ export class Connections extends Page {
       // Back from Google or Microsoft: what happened is said, and the person is back where they started.
       if (q.get('refused')) (back && back !== '/connections' ? this.toasts.show(q.get('refused')!) : this.said.set(q.get('refused')!));
       else if (q.get('connected')) this.toasts.show(q.get('connected') === '0' ? 'The test passed' : 'Mailbox connected');
+      if (!q.get('refused') && !q.get('connected')) this.from.set(back ?? '');
       if (back && back !== '/connections' && (q.get('refused') || q.get('connected'))) return void this.router.navigateByUrl(back, { replaceUrl: true });
       if (q.keys.length) this.router.navigate([], { queryParams: {}, replaceUrl: true });
       this.load().then(() => {
@@ -382,6 +400,8 @@ export class Connections extends Page {
     effect(onCleanup => onCleanup(stop));
   }
   protected joined() { this.act(async () => { this.known.set(''); this.mail.work(); }, t('connections.joined', 'Mailbox connected')); }
+  /** Who reads the mail a personal mailbox brings, by the company's setting. */
+  protected reads() { return this.data()!.shared ? t('connections.read_by_all', 'Whoever may read a record reads the mail on it.') : t('connections.read_by_you', 'Only you read what it brings, until you share it.'); }
   protected practice() { this.act(async () => { await this.mail.practice(); this.mail.work(); }, 'Practice mailbox connected'); }
   protected ask() { this.act(() => this.mail.askForMail(), 'Your Admins were asked'); }
   protected readonly since = since;
@@ -542,7 +562,7 @@ export class ZoomHosts {
   styleUrls: ['./crm/mail.css', './crm/mailpages.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'press($event)', '(drop)': 'press($event)', '(change)': 'press($event)' },
-  imports: [AgentLine, ByPassword, Dialog, Face, Glyph, Info, Late, LinkMark, Mailbox, RouterLink, SlackRooms, State, Stretch, ZoomHosts],
+  imports: [AgentLine, ByPassword, Dialog, Face, Glyph, Info, Late, LinkMark, Mailbox, RouterLink, Secret, SlackRooms, State, Stretch, ZoomHosts],
   template: `
     <header class="su-head"><h1>Connections</h1><app-info text="Mail, calendars, chat and meetings come through apps your company makes at Google or Microsoft, Slack and Zoom, so nothing passes through anyone else. An Admin sets each up once; then each person connects their own mailbox." /></header>
     @if (failed(); as text) {
@@ -690,13 +710,13 @@ export class ZoomHosts {
                       @if (a.has_secret && changing() !== a.kind) {
                         <div class="cx-kept"><span class="cx-seal"><app-i m="internal" [s]="14" />Bot User OAuth Token</span><span class="cx-seal"><app-i m="internal" [s]="14" />Signing Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
                       } @else {
-                      <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('slack', { client_id: ai.value, bot_token: bt.value, signing_secret: ss.value }, bt, ss)">
+                      <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('slack', { client_id: ai.value, bot_token: held()['bot_token'], signing_secret: held()['signing_secret'] }, bt, ss)">
                         <div class="field"><div class="cx-lh"><label for="cx-ai">{{ t('slack.app_id', 'App ID') }}</label><app-info [text]="t('slack.app_id_about', 'On the app’s Basic Information page at Slack. The address of any of the app’s pages has it too: paste that, and the links below open the pages with each secret.')" /></div>
                           <input id="cx-ai" #ai [value]="a.client_id" autocomplete="off" spellcheck="false" [placeholder]="t('slack.app_id_hint', 'A0… or the app’s address at Slack')" [attr.aria-invalid]="!!errors()['client_id']" (input)="appTyped.set(ai.value)" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <div class="field"><div class="cx-lh"><label for="cx-bt">Bot User OAuth Token</label>@if (slackPage(a, 'install-on-team'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ t('slack.open_install', 'Open Install App') }}</a>}</div>
-                          <input id="cx-bt" #bt type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['bot_token']" [placeholder]="a.has_secret ? 'Kept, sealed' : 'xoxb-…'" (paste)="forget()" />@if (errors()['bot_token']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                          <input id="cx-bt" #bt (appSecret)="hold('bot_token', $event)" [attr.aria-invalid]="!!errors()['bot_token']" [placeholder]="a.has_secret ? 'Kept, sealed' : 'xoxb-…'" />@if (errors()['bot_token']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <div class="field"><div class="cx-lh"><label for="cx-ss">Signing Secret</label>@if (slackPage(a, 'general'); as href) {<a class="cx-open" [href]="href" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="14" />{{ t('slack.open_basic', 'Open Basic Information') }}</a>}</div>
-                          <input id="cx-ss" #ss type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['signing_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['signing_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                          <input id="cx-ss" #ss (appSecret)="hold('signing_secret', $event)" [attr.aria-invalid]="!!errors()['signing_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" />@if (errors()['signing_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <button class="btn" [class.primary]="i === at(a)">Save and test</button>
                       </form>
                       }
@@ -706,10 +726,10 @@ export class ZoomHosts {
                       @if (a.has_secret && changing() !== a.kind) {
                         <div class="cx-kept"><span class="cx-seal">Account ID <b>{{ tail(a.tenant) }}</b></span><span class="cx-seal">Client ID <b>{{ tail(a.client_id) }}</b></span><span class="cx-seal"><app-i m="internal" [s]="14" />Client Secret</span><span class="meta">Kept, sealed</span><span class="grow"></span><button type="button" class="btn sm" [class.quiet]="i !== at(a)" [class.primary]="i === at(a)" (click)="change(a.kind)">Change</button></div>
                       } @else {
-                      <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('zoom', { account_id: za.value, client_id: zc.value, client_secret: zs.value }, zs)">
+                      <form class="cx-ids" (submit)="$event.preventDefault(); saveSecrets('zoom', { account_id: za.value, client_id: zc.value, client_secret: held()['client_secret'] }, zs)">
                         <div class="field"><label for="cx-za">Account ID</label><input id="cx-za" #za [value]="a.tenant ?? ''" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['account_id']" />@if (errors()['account_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <div class="field"><label for="cx-zc">Client ID</label><input id="cx-zc" #zc [value]="a.client_id" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_id']" />@if (errors()['client_id']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                        <div class="field"><label for="cx-zs">Client Secret</label><input id="cx-zs" #zs type="password" autocomplete="off" spellcheck="false" [attr.aria-invalid]="!!errors()['client_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" (paste)="forget()" />@if (errors()['client_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                        <div class="field"><label for="cx-zs">Client Secret</label><input id="cx-zs" #zs (appSecret)="hold('client_secret', $event)" [attr.aria-invalid]="!!errors()['client_secret']" [placeholder]="a.has_secret ? 'Kept, sealed' : ''" />@if (errors()['client_secret']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                         <button class="btn" [class.primary]="i === at(a)">Save and test</button>
                       </form>
                       }
@@ -774,9 +794,9 @@ export class ZoomHosts {
             <li [class.done]="tm.channels.length" [class.now]="refused">
               <span class="cx-n">@if (tm.channels.length) {<app-i m="done" [s]="14" [b]="true" />} @else if (refused) {<app-face [name]="api.me()?.name" [yours]="true" />} @else {<i></i>}</span>
               <div class="cx-step"><h3>@if (tm.channels.length) {Add another channel} @else {Paste its link here}</h3>
-                <form class="cx-ids" (submit)="$event.preventDefault(); addChannel(cn.value, cu.value, $any($event.target))">
+                <form class="cx-ids" (submit)="$event.preventDefault(); addChannel(cn.value, held()['url'] ?? '', $any($event.target))">
                   <div class="field"><label for="cx-cn">Channel name</label><input id="cx-cn" #cn autocomplete="off" placeholder="Sales wins" [attr.aria-invalid]="!!errors()['name']" />@if (errors()['name']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
-                  <div class="field"><label for="cx-cu">Webhook link from the channel’s workflow</label><input id="cx-cu" #cu type="password" autocomplete="off" spellcheck="false" placeholder="https://….environment.api.powerplatform.com/…" [attr.aria-invalid]="!!errors()['url']" (paste)="forget()" />@if (errors()['url']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
+                  <div class="field"><label for="cx-cu">Webhook link from the channel’s workflow</label><input id="cx-cu" #cu (appSecret)="hold('url', $event)" placeholder="https://….environment.api.powerplatform.com/…" [attr.aria-invalid]="!!errors()['url']" />@if (errors()['url']; as e) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ e }}</p>}</div>
                   <button class="btn" [class.primary]="!tm.channels.length">Add</button>
                 </form>
                 @if (said() && !saidIn()) {<p class="cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
@@ -818,7 +838,7 @@ export class ZoomHosts {
       }
       <app-dialog [open]="stopping()" (closed)="stopping.set(false)">
         <h2 head>{{ t('connections.passwords_stop', 'Stop mailboxes by password?') }}</h2>
-        <div class="dialog-body"><p>{{ t('connections.passwords_stop_said', '{n, plural, one {# mailbox stops} other {# mailboxes stop}} and its password is deleted. Mail already kept stays.', { n: byPassword() }) }}</p></div>
+        <div class="dialog-body"><p>{{ t('connections.passwords_stop_said', '{n, plural, one {{names} stops and its password is deleted.} other {{names} stop and their passwords are deleted.}} Mail already kept stays.', { n: byPassword().length, names: list(byPassword()) }) }}</p></div>
         <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="stopping.set(false)">{{ t('mail.cancel', 'Cancel') }}</button><button type="button" class="btn danger" (click)="stopping.set(false); allowed(false)">{{ t('connections.passwords_stop_do', 'Stop them') }}</button></footer>
       </app-dialog>
       <app-dialog [open]="adding()" (closed)="adding.set(false); known.set('')">
@@ -892,7 +912,7 @@ export class SetupConnections extends Page {
     const stop = this.api.onChange(object => (object === 'connection' || object === '*') && this.load());
     effect(onCleanup => onCleanup(stop));
     // What was refused is about the path it was said on: another path opens without it.
-    effect(() => { this.guide(); untracked(() => { this.said.set(''); this.errors.set({}); this.changing.set(''); this.appTyped.set(''); }); });
+    effect(() => { this.guide(); untracked(() => { this.said.set(''); this.errors.set({}); this.changing.set(''); this.appTyped.set(''); this.held.set({}); }); });
   }
 
   /** Slack's App ID as it is being typed or pasted, alone or in an address of the app's. */
@@ -911,8 +931,9 @@ export class SetupConnections extends Page {
   protected chips(a: App, c: Conn) { return granted(c.granted).filter(g => g !== 'Link previews' || a.kind !== 'slack' || this.reachable(a)); }
   /** Google's client's own page, from the project and client its file named: its redirect URIs, its secrets, and Delete. */
   protected clientPage(a: App) { return a.kind === 'google' && a.client_id && a.tenant ? `https://console.cloud.google.com/auth/clients/${a.client_id}?project=${a.tenant}` : ''; }
-  /** A secret pasted into its box is off the clipboard as soon as the box has it. */
-  protected forget() { setTimeout(() => navigator.clipboard.writeText('').catch(() => undefined)); }
+  /** What was put in the boxes for secrets, by its field: the boxes themselves show dots, and hold nothing else. */
+  protected readonly held = signal<Record<string, string>>({});
+  protected hold(field: string, secret: string) { this.held.update(h => ({ ...h, [field]: secret })); }
 
   /** Slack and Zoom are set up by pasting secrets back and tested by the CRM asking; mail by signing in. */
   protected chatty(a: App) { return a.kind === 'slack' || a.kind === 'zoom'; }
@@ -968,22 +989,24 @@ export class SetupConnections extends Page {
     this.act(async () => {
       this.data.set(await this.mail.saveApp(kind, body));
       for (const f of secrets) f.value = '';
+      this.held.set({});
       this.changing.set('');
       this.data.set(await this.mail.testApp(kind));
     }, 'Saved, sealed, and the test passed');
   }
   protected test(kind: string) { this.act(async () => { this.data.set(await this.mail.testApp(kind)); }, 'The test passed'); }
-  protected addChannel(name: string, url: string, form: HTMLFormElement) { this.act(async () => { await this.mail.addTeams(name, url); form.reset(); }, `${name} added`); }
+  protected addChannel(name: string, url: string, form: HTMLFormElement) { this.act(async () => { await this.mail.addTeams(name, url); form.reset(); this.held.set({}); }, `${name} added`); }
   protected testChannel(ch: Channel) { this.act(() => this.mail.testTeams(ch.id), `A card was sent to ${ch.name}`); }
   protected removeChannel(ch: Channel) { this.act(() => this.mail.removeTeams(ch.id), `${ch.name} removed`); }
-  protected readonly byPassword = computed(() => this.live().filter(c => c.system === 'imap').length);
+  protected readonly byPassword = computed(() => this.live().filter(c => c.system === 'imap').map(c => c.account));
+  protected readonly list = list;
   /** The support mailbox whose password is asked again. */
   protected readonly known = signal('');
   protected readonly stopping = signal(false);
   private readonly passwords = inject(PasswordApi);
   private readonly router = inject(Router);
   protected allow(box: HTMLInputElement) {
-    if (box.checked || !this.byPassword()) return void this.allowed(box.checked);
+    if (box.checked || !this.byPassword().length) return void this.allowed(box.checked);
     box.checked = true;
     this.stopping.set(true);
   }

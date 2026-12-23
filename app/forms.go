@@ -198,6 +198,12 @@ func (a *api) saveForm(v *base.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 	}
+	// A form's address stands on other sites: one that is changed keeps it unless another is given.
+	if in.Slug == "" && r.Method == http.MethodPatch {
+		if err := a.DB.QueryRowContext(r.Context(), `SELECT slug FROM form WHERE id = ?`, app.ID(r)).Scan(&in.Slug); base.Ignore(err, sql.ErrNoRows) != nil {
+			return nil, err
+		}
+	}
 	slug := strings.Trim(slugForm.ReplaceAllString(strings.ToLower(cmpString(in.Slug, in.Name)), "-"), "-")
 	raw, _ := json.Marshal(fields)
 	query, args := `INSERT INTO form (name, slug, object_id, fields, consent_text, thanks_text, campaign_id, owner_id, owner_team_id, is_active, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11) RETURNING id`,

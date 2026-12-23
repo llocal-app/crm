@@ -41,6 +41,9 @@ type Engine struct {
 	hosts     pauses[string]
 	trying    sync.Mutex
 	shared    bool
+	heard     []string
+	proven    sync.Map // the addresses whose letters are known to leave as written
+	writes    []func(w *Work, mailbox int64, address string) error
 	key       []byte
 
 	registry
