@@ -30,10 +30,11 @@ It is young: v0.9.0 is the first tag, and 1.0.0 will be the first stable release
 
 ```bash
 export CRM_SEAL_KEY_FILE="$HOME/.config/llocal-crm/seal-key"   # the same file every start
-go run llocal.app/kit/cmd/llocal-serve
+go run llocal.app/kit/cmd/llocal-serve build                  # once, and after each update
+go run llocal.app/kit/cmd/llocal-serve -build=false
 ```
 
-It builds the CRM and prints a link that signs in a browser on this machine. You hold every role. `llocal-serve passwd` sets a password for reaching it from elsewhere, behind a proxy that does HTTPS; the kit's [`llocal-serve`](https://github.com/llocal-app/kit) folder has a `Dockerfile` and `compose.yaml`.
+The first builds the CRM, which takes minutes. The second runs it and prints a link that signs in a browser on this machine. You hold every role. `llocal-serve passwd` sets a password for reaching it from elsewhere, behind a proxy that does HTTPS; the kit's [`llocal-serve`](https://github.com/llocal-app/kit) folder has a `Dockerfile` and `compose.yaml`.
 
 The CRM's seal key seals the tokens and secrets it keeps and signs the links customers are sent. At its first start the CRM makes it in the file `CRM_SEAL_KEY_FILE` names, which only you may read, and it reads it from there at every start after. Keep the file apart from the data folder, and keep a copy: with another key, every connection must be made again. Setting `CRM_SEAL_KEY` to a key of 32 characters or more works too. Without a key the CRM runs, but connecting a mailbox is refused.
 
