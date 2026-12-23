@@ -61,13 +61,10 @@ func (w writer) block(n Node) string {
 		return w.list(n)
 	case "codeBlock":
 		code := words(n)
-		fence := "```"
-		for strings.Contains(code, fence) {
-			fence += "`"
-		}
 		if w.plain {
 			return code
 		}
+		fence := strings.Repeat("`", max(3, ticks(code)+1))
 		return fence + n.Attrs.Language + "\n" + code + "\n" + fence
 	case "blockquote":
 		return hang(w.blocks(n.Content, false), "> ", "> ")
@@ -219,10 +216,7 @@ func (w writer) wrap(m Mark, text string, nodes []Node) string {
 	case m.Type == "link":
 		return "[" + text + "](" + m.Attrs.Href + ")"
 	case m.Type == "code":
-		fence := "`"
-		for strings.Contains(text, fence) {
-			fence += "`"
-		}
+		fence := strings.Repeat("`", ticks(text)+1)
 		if strings.HasPrefix(text, "`") || strings.HasSuffix(text, "`") {
 			text = " " + text + " "
 		}
@@ -301,6 +295,18 @@ func (w writer) escape(text string, label bool) string {
 		prev = r
 	}
 	return b.String()
+}
+
+// ticks is the longest run of them.
+func ticks(text string) (most int) {
+	run := 0
+	for i := range len(text) {
+		if run++; text[i] != '`' {
+			run = 0
+		}
+		most = max(most, run)
+	}
+	return most
 }
 
 func wordy(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }

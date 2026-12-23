@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -20,7 +22,12 @@ var (
 	under   = regexp.MustCompile(`^ {0,3}(=+|-+)\s*$`)
 )
 
-const deepest = MaxDepth - 8
+const (
+	deepest = MaxDepth - 8
+	widest  = 100
+	// padded is how many cells a table's short rows are filled up to: one of a thousand columns costs a row two bytes.
+	padded = 10_000
+)
 
 // kept is whether a paragraph's lines stay lines, as in what people type, or run on as in a file.
 type kept bool
@@ -124,6 +131,9 @@ func (k kept) read(lines []string, depth int) []Node {
 
 func interrupts(lines []string) bool {
 	line := strings.TrimSpace(lines[0])
+	if first, _ := utf8.DecodeRuneInString(line); unicode.IsLetter(first) {
+		return tabled(lines)
+	}
 	m := item.FindStringSubmatch(line)
 	return line == "" || line[0] == '>' || strings.HasPrefix(line, "<!--") || m != nil && len(line) > len(m[0]) && (m[3] == "" || m[3] == "1") ||
 		heading.MatchString(line) || fence.MatchString(line) || ruler.MatchString(line) || folded.MatchString(line) || tabled(lines)
@@ -212,14 +222,18 @@ func (k kept) expand(lines []string, depth int) Node {
 }
 
 func tabled(lines []string) bool {
-	return len(lines) > 1 && strings.Contains(lines[0], "|") && columns.MatchString(lines[1]) && len(cells(lines[0])) == len(cells(lines[1]))
+	return len(lines) > 1 && strings.Contains(lines[0], "|") && strings.Count(lines[0], "|") <= widest && columns.MatchString(lines[1]) && len(cells(lines[0])) == len(cells(lines[1]))
 }
 
 func readTable(lines []string) Node {
 	table := Node{Type: "table"}
 	wide := len(cells(lines[0]))
 	for i, line := range lines {
-		texts := append(cells(line), make([]string, wide)...)[:wide]
+		texts := cells(line)
+		if i*wide <= padded {
+			texts = append(texts, make([]string, wide)...)
+		}
+		texts = texts[:min(wide, len(texts))]
 		kind := "tableCell"
 		if i == 0 {
 			kind = "tableHeader"
