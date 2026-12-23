@@ -55,7 +55,11 @@ func (e *Engine) shown(ctx context.Context, v *Viewer, a *Approval, changed sql.
 			if a.Changed == nil {
 				a.Changed = map[string][2]any{}
 			}
-			a.Changed[name] = was
+			read, err := e.AsRead(ctx, e.db, e.Catalog(), v, f, was)
+			if err != nil {
+				return err
+			}
+			a.Changed[name] = read
 		}
 	}
 	for _, f := range o.Fields {

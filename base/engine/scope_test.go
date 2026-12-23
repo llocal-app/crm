@@ -68,6 +68,15 @@ func TestAnObjectsOwnScope(t *testing.T) {
 		y.ids["Tern"], y.ids["Hull"], y.ids["Sand"], y.ids["Hull"]) {
 		t.Errorf("Bo's chores: %v, %v", page.Records, err)
 	}
+	y.Approved("berth", func(*Work, Decision) error { return nil })
+	if err := y.Write(y.ctx, y.readers[0], func(w *Work) error {
+		return w.Ask("berth", y.ids["Sand"], 1, "", map[string][2]any{"boat": {"Tern", "Gull"}}, bo.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if asked, err := y.Approvals(y.ctx, bo); err != nil || len(asked) != 1 || fmt.Sprint(asked[0].Changed["boat"]) != "[Tern <nil>]" {
+		t.Errorf("Bo is asked, of a boat unseen: %+v, %v", asked, err)
+	}
 	if _, err := y.db.Exec(y.named(`INSERT INTO file (id, record_id, name, sha256, size, media_type, created_at, created_by) VALUES (1, #Hull, 'a', 'a', 1, 'text/plain', '2026-03-01T12:00:00Z', 2), (2, #Refit, 'b', 'b', 1, 'text/plain', '2026-03-01T12:00:00Z', 2);
 		INSERT INTO conversation (id, kind, created_at) VALUES (91, 'note', '2026-03-01T12:00:00Z'), (92, 'note', '2026-03-01T12:00:00Z');
 		INSERT INTO conversation_link (conversation_id, record_id, reason, created_at) VALUES (91, #Hull, 'put', '2026-03-01T12:00:00Z'), (92, #Refit, 'put', '2026-03-01T12:00:00Z');
