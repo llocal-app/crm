@@ -20,6 +20,8 @@ type Place struct {
 	Glyph  string   `json:"glyph,omitempty"`
 	About  string   `json:"about,omitempty"`
 	Says   string   `json:"says,omitempty"`
+	Thing  string   `json:"thing,omitempty"`
+	ID     int64    `json:"id,omitempty"`
 
 	Line     i18n.Msg `json:"-"`
 	Reads    string   `json:"-"`
@@ -211,15 +213,31 @@ func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 		to = append(to, who...)
 	}
-	things, err := a.E.ThingsCalled(r.Context(), v, func(name string) bool { return begins(name, in.Get("q")) })
+	things, err := a.things(v, r, func(name string, _ bool) bool { return begins(name, in.Get("q")) })
 	if err != nil {
 		return nil, err
 	}
-	for _, x := range things {
-		to = append(to, Place{Kind: "thing", Name: x.At, Label: x.Name, Glyph: x.Glyph, Says: x.Called.In(lang)})
-	}
+	to = append(to, things...)
 	for i := range to {
 		to[i].About = to[i].Line.In(lang)
 	}
 	return map[string]any{"go": to, "records": records}, nil
+}
+
+func (a *App) things(v *engine.Viewer, r *http.Request, keep func(name string, starred bool) bool) ([]Place, error) {
+	things, err := a.E.ThingsCalled(r.Context(), v, keep)
+	out := make([]Place, len(things))
+	for i, x := range things {
+		out[i] = Place{Kind: "thing", Name: x.At, Label: x.Name, Glyph: x.Glyph, Says: x.Called.In(a.Lang(r, v)), Thing: x.Kind, ID: x.ID}
+	}
+	return out, err
+}
+
+func (a *App) starred(v *engine.Viewer, r *http.Request) (any, error) {
+	things, err := a.things(v, r, func(_ string, starred bool) bool { return starred })
+	if err != nil {
+		return nil, err
+	}
+	records, err := a.E.StarredRecords(r.Context(), v)
+	return map[string]any{"go": things, "records": records}, err
 }

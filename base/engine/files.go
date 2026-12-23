@@ -27,16 +27,44 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
+// FileMost is the most a file that comes whole may be, by mail or with a form. What a person adds is held to the company's own.
 const FileMost = 25 << 20
 
-// LargestFile lets a company keep smaller files than the most there is, in bytes.
-func (e *Engine) LargestFile(most func() int64) { e.largest = most }
+// spared is room no file takes, so that there is always some to write in.
+const spared = 32 << 20
 
-func (e *Engine) mostFile() int64 {
-	if e.largest == nil {
-		return FileMost
+func (e *Engine) mostFile() int64 { return e.Catalog().Company.LargestFile << 20 }
+
+var errEmpty = Refusing(400, i18n.T("file.empty", "That file is empty."))
+
+// fits says why a file this large isn't taken: the company lets none be so large, or there is no room for it.
+func (e *Engine) fits(size, room int64) error {
+	switch most := e.mostFile(); {
+	case size > most:
+		return Refusing(413, i18n.T("file.over", "That file is over {n} MB, the most {app} keeps. Pick a smaller one.", "n", most>>20))
+	case size > room:
+		return cramped(room)
 	}
-	return min(FileMost, e.largest())
+	return nil
+}
+
+func cramped(room int64) error {
+	return Refusing(413, i18n.T("file.room", "That file doesn’t fit: there’s room for {room} more here. Ask an Admin to make some, or to move {app} to a larger plan at llocal.", "room", Bytes(room)))
+}
+
+// sparing writes until only what is spared is left of the disk, however many files come at once.
+type sparing struct {
+	e  *Engine
+	to io.Writer
+}
+
+func (s sparing) Write(some []byte) (int, error) {
+	if free, err := s.e.Free(); err != nil {
+		return 0, err
+	} else if room := free - spared; int64(len(some)) > room {
+		return 0, cramped(max(room, 0))
+	}
+	return s.to.Write(some)
 }
 
 var Filing sync.Mutex
@@ -55,9 +83,17 @@ type FileInfo struct {
 }
 
 // Only these are ever drawn in a page: none of them can hold a script.
-var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm"}
+var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm", "video/quicktime"}
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
+
+func mediaOf(head []byte) string {
+	if len(head) > 10 && string(head[4:10]) == "ftypqt" {
+		return "video/quicktime"
+	}
+	kind, _, _ := mime.ParseMediaType(http.DetectContentType(head))
+	return kind
+}
 
 func (e *Engine) OpenFile(f *FileInfo) (io.ReadCloser, error) { return e.Data.Open(e.stored(f.sha)) }
 
@@ -76,7 +112,10 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
-	got, part, err := e.StageFile(name, body)
+	if err := e.Write(ctx, v, func(w *Work) error { return w.attaches(id, draft) }); err != nil {
+		return nil, err
+	}
+	got, part, err := e.StageFile(ctx, name, body)
 	if part != "" {
 		defer e.Data.Remove(part)
 	}
@@ -84,13 +123,21 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	got.Record = id
+	return got, e.putOn(ctx, v, object, got, part, draft, func(*Work) error { return nil })
+}
+
+// putOn keeps what was staged and puts it on its record, with what else is to be true once it is.
+func (e *Engine) putOn(ctx context.Context, v *Viewer, object string, got *FileInfo, part string, draft bool, also func(*Work) error) error {
 	Filing.Lock()
 	defer Filing.Unlock()
 	if err := e.KeepFile(got, part); err != nil {
-		return nil, err
+		return err
 	}
-	err = e.Write(ctx, v, func(w *Work) error {
-		if err := CmpErr(w.guarded(id), w.File(got, 0)); err != nil {
+	return e.Write(ctx, v, func(w *Work) error {
+		if err := w.attaches(got.Record, draft); err != nil {
+			return err
+		}
+		if err := w.File(got, 0); err != nil {
 			return err
 		}
 		if err := w.scoped("file", got.ID, ToMake, i18n.T("file.cant_add", "You can't add files here.")); err != nil {
@@ -102,28 +149,49 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 			}
 		}
 		got.By, got.ByName = w.Me(), v.Name
-		w.Events = append(w.Events, Event{object, id})
-		if draft {
-			return nil
+		w.Events = append(w.Events, Event{object, got.Record})
+		if err := also(w); err != nil || draft {
+			return err
 		}
 		return w.filedAs(got, true)
 	})
-	return got, err
 }
 
-// addsFiles says whether they may put a file on the record, before there is one to ask about.
-func (e *Engine) addsFiles(ctx context.Context, v *Viewer, record int64) (yes bool, err error) {
+// addsFiles says whether an app lets them put a file on the record, before there is one to ask about.
+func (e *Engine) addsFiles(ctx context.Context, q Queryer, v *Viewer, record int64) (yes bool, err error) {
 	scope := e.scoped["file"]
 	if scope == nil {
 		return true, nil
 	}
 	c := e.Catalog()
 	cond := orEvery(scope(e.Select(c, v, c.ByName["record"], false), "x", ToMake))
-	err = e.db.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
+	err = q.QueryRowContext(ctx, `SELECT coalesce(`+cond+`, 0) FROM (SELECT ? AS record_id) x`, record).Scan(&yes)
 	return yes, err
 }
 
-func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, error) {
+// attaches refuses whoever may put no file on a record. Where an app doesn't say who may, that is whoever may change it; what
+// is drafted for something said there takes no more than saying it does.
+func (w *Work) attaches(record int64, draft bool) error {
+	o, err := w.Readable(record)
+	if err == nil {
+		err = w.guarded(record)
+	}
+	if err != nil {
+		return err
+	}
+	may, err := w.e.addsFiles(w.Ctx, w.Tx, w.V, record)
+	if err == nil && w.e.scoped["file"] == nil && !draft {
+		var row map[string]any
+		row, err = w.Row(o, record, string(ToChange), "id")
+		may = row != nil
+	}
+	if err == nil && !may {
+		err = Refusing(403, i18n.T("file.cant_add", "You can't add files here."))
+	}
+	return err
+}
+
+func fileName(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '/' || r == '\\' {
 			return -1
@@ -133,8 +201,13 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	if name = strings.TrimSpace(name); name == "" || name == "." {
 		name = "file"
 	}
-	if len(name) > 255 {
-		name = name[:255]
+	return strings.ToValidUTF8(Cut(name, 255), "")
+}
+
+func (e *Engine) StageFile(ctx context.Context, name string, body io.Reader) (*FileInfo, string, error) {
+	room, err := e.room(ctx, "")
+	if err != nil {
+		return nil, "", err
 	}
 	if err := os.MkdirAll(filepath.Join(e.Data.Name(), e.App), 0o755); err != nil {
 		return nil, "", err
@@ -144,12 +217,11 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	if err != nil {
 		return nil, "", err
 	}
-	most := e.mostFile()
-	in := bufio.NewReader(io.LimitReader(body, most+1))
+	in := bufio.NewReader(io.LimitReader(body, min(e.mostFile(), room)+1))
 	head, _ := in.Peek(512)
-	kind, _, _ := mime.ParseMediaType(http.DetectContentType(head))
+	kind := mediaOf(head)
 	sum := sha256.New()
-	size, err := io.Copy(io.MultiWriter(f, sum), in)
+	size, err := io.Copy(io.MultiWriter(sparing{e, f}, sum), in)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -158,13 +230,14 @@ func (e *Engine) StageFile(name string, body io.Reader) (*FileInfo, string, erro
 	}
 	switch {
 	case err != nil:
-		return nil, part, err
+		return nil, part, full(err)
 	case size == 0:
-		return nil, part, Refusing(400, i18n.T("file.empty", "That file is empty."))
-	case size > most:
-		return nil, part, Refusing(413, i18n.T("file.over", "That file is over {n} MB, the most {app} keeps. Pick a smaller one.", "n", most>>20))
+		return nil, part, errEmpty
 	}
-	return &FileInfo{Name: name, Size: size, Type: kind, At: e.Stamp(), Inline: Inline(kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
+	if err := e.fits(size, room); err != nil {
+		return nil, part, err
+	}
+	return &FileInfo{Name: fileName(name), Size: size, Type: kind, At: e.Stamp(), Inline: Inline(kind), sha: hex.EncodeToString(sum.Sum(nil))}, part, nil
 }
 
 func (e *Engine) KeepFile(got *FileInfo, part string) error {
@@ -399,6 +472,9 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
+	if err := e.dropStale(ctx); err != nil {
+		return err
+	}
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {
 		dir := e.App
 		if n := j.Progress["dir"]; n > 0 {
@@ -417,11 +493,9 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 				continue
 			}
 			var named int
-			if !strings.HasSuffix(entry.Name(), ".part") {
-				if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM file WHERE sha256 = ? LIMIT 1)`, entry.Name()).Scan(&named); err != nil {
-					Filing.Unlock()
-					return err
-				}
+			if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM file WHERE sha256 = ?1) + EXISTS (SELECT 1 FROM upload WHERE ?1 = id || '.part')`, entry.Name()).Scan(&named); err != nil {
+				Filing.Unlock()
+				return err
 			}
 			if named == 0 {
 				e.Data.Remove(path.Join(dir, entry.Name()))

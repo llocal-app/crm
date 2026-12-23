@@ -1,0 +1,7 @@
+:host{display:contents}
+p{display:grid;gap:6px}
+.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:320px}
+.bar{display:block;height:4px;min-width:200px;border-radius:2px;background:rgb(255 255 255 / .18);overflow:hidden}
+.bar i{display:block;height:100%;background:#fff;transition:width var(--base) linear}
+.bar.waits i{background:#f2b84b}
+.of{flex:none;min-width:4ch;text-align:end;font-size:var(--text-sm);color:#c3c8d1;font-variant-numeric:tabular-nums}

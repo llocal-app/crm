@@ -30,6 +30,7 @@ const intl = Intl as unknown as { supportedValuesOf(k: string): string[] };
           <div class="field"><label for="co-z">{{ t('company.zone_word', 'Time zone') }}<span class="grow"></span><span class="co-now">{{ t('company.now', '{time} now', { time: now() }) }}</span></label>
             <select id="co-z" (change)="set({ time_zone: $any($event.target).value })">@for (g of zones; track g.region) {<optgroup [label]="g.region">@for (z of g.zones; track z.id) {<option [value]="z.id" [selected]="z.id === c()!.time_zone">{{ z.label }}</option>}</optgroup>}</select>
           </div>
+          <div class="field"><label for="co-f">{{ t('company.file', 'Largest attachment, in MB') }}<app-info [text]="t('company.file_about', '2048, which is 2 GB, is the most. A file never takes more than the room there is, which Storage shows.')" /></label><input id="co-f" type="number" min="1" max="2048" [value]="c()!.largest_file" [class.invalid]="said() === 'largest_file'" (input)="set({ largest_file: +$any($event.target).value })" /></div>
         </section>
         <section class="card co" [attr.aria-label]="t('company.hours', 'Hours')">
           <p class="field-label">{{ t('company.hours', 'Hours') }}@if (own.hours; as h) {<app-info [text]="h.info()" />}<span class="grow"></span><span>{{ total() }}</span>@if (own.hours; as h) {<a class="co-all" [routerLink]="h.link">{{ h.all() }}</a>}</p>

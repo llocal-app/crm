@@ -53,6 +53,7 @@ type Company struct {
 	ZoneUnset   bool     `json:"zone_unset,omitempty"`
 	Workday     int64    `json:"workday"`
 	Workdays    int64    `json:"workdays"`
+	LargestFile int64    `json:"largest_file"`
 	Own         any      `json:"-"`
 }
 
@@ -306,7 +307,7 @@ func (e *Engine) read(ctx context.Context, q Queryer) (*Catalog, error) {
 }
 
 func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
-	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start,
+	rows, err := Table(ctx, db, `SELECT name, currency, currency_digits, time_zone, fiscal_year_month, language, languages, coalesce(week_start, 0) AS week_start, largest_file,
 		(SELECT min(from_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_from,
 		(SELECT max(to_minute) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS day_to,
 		(SELECT count(DISTINCT weekday) FROM business_hours_interval WHERE business_hours_id = company.business_hours_id) AS workdays,
@@ -318,7 +319,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 	c.Company = Company{Name: Str(rows[0]["name"]), Currency: Str(rows[0]["currency"]), Digits: int(Num(rows[0]["currency_digits"])), Zone: Str(rows[0]["time_zone"]),
 		FiscalMonth: int(Num(rows[0]["fiscal_year_month"])), Language: Str(rows[0]["language"]), WeekStart: int(Num(rows[0]["week_start"])),
 		DayFrom: int(Num(rows[0]["day_from"])), DayTo: int(Num(rows[0]["day_to"])), ZoneUnset: Num(rows[0]["zone_unset"]) == 1,
-		Workday: cmp.Or(Num(rows[0]["workday"]), 24*3600), Workdays: cmp.Or(Num(rows[0]["workdays"]), 7)}
+		Workday: cmp.Or(Num(rows[0]["workday"]), 24*3600), Workdays: cmp.Or(Num(rows[0]["workdays"]), 7), LargestFile: Num(rows[0]["largest_file"])}
 	if err := json.Unmarshal([]byte(Str(rows[0]["languages"])), &c.Company.Languages); err != nil {
 		return err
 	}

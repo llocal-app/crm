@@ -46,8 +46,9 @@ export interface Group { value: any; label: string; count: number; sums?: Record
 export interface Totals { count: number; sums?: Record<string, number | null>; groups?: Group[]; open?: boolean; uncounted?: boolean }
 export interface Need { field?: string; label?: string; text: string; is_blocking: boolean; is_met: boolean; can_do_now: boolean }
 export interface Tag { name: string; color: string }
-export interface Place { kind: string; name: string; label: string; also?: string[]; within?: string; glyph?: Meaning; about?: string; says?: string }
+export interface Place { kind: string; name: string; label: string; also?: string[]; within?: string; glyph?: Meaning; about?: string; says?: string; thing?: string; id?: number }
 export interface Hit { id: number; object: string; name: string; title?: string; said?: { item: number; kind: string; excerpt: string; at: string; by: string } }
+export interface Found { go: Place[]; records: Hit[] }
 export interface Recent extends Hit { at: number }
 export interface Approval {
   id: number; record_id: number; object: string; name?: string; subject?: string; request: string; requested_by: number | null; 'requested_by.name': string | null; requested_at: string;
@@ -210,8 +211,8 @@ export class Api {
     this.catalog.reload();
     return saved.id;
   }
-  starred() { return firstValueFrom(this.http.get<Hit[]>('/api/starred')); }
-  search(q: string) { return firstValueFrom(this.http.get<{ go: Place[]; records: Hit[] }>('/api/search', { params: { q } })); }
+  starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }
+  search(q: string) { return firstValueFrom(this.http.get<Found>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
 
   bell(before = 0, part = '', unread = false) { return firstValueFrom(this.http.get<{ notifications: Notice[]; unread: number; apart: number }>('/api/notifications', { params: { ...(before ? { before } : {}), ...(part ? { part } : {}), ...(unread ? { unread: 'yes' } : {}) } })); }

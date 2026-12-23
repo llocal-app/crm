@@ -595,7 +595,7 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	}
 	if r.Held {
 		if p.Mapping.Users, err = e.peopleThere(ctx, r, kept); err == nil {
-			p.Free, err = e.free()
+			p.Free, err = e.Free()
 		}
 		return p, err
 	}
@@ -883,7 +883,7 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 			done()
 		}
 	}
-	p.Free, err = e.free()
+	p.Free, err = e.Free()
 	return err
 }
 

@@ -31,7 +31,7 @@ export interface Waiting { id: number; kind: 'field' | 'object'; object: string;
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
 export interface Conversion { in_place: boolean; values: number; lost: number; examples: { value: unknown; count: number }[]; picklist_values?: string[] }
 export interface Hours { weekday: number; from_minute: number; to_minute: number }
-export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; hours: Hours[] }
+export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; largest_file: number; hours: Hours[] }
 export interface FieldSpec {
   object: string; label: string; type: string; name?: string; help?: string; lookup?: string; on_delete?: string; values?: Partial<Value>[]; formula?: string; formula_type?: string;
   rollup?: { fn: string; object: string; lookup: string; field?: string; filter?: string }; default_value?: string; format?: string;
