@@ -206,6 +206,9 @@ func (w *Writer) value(e *expression, scope []any) (any, *Unread) {
 			return nil, &Unread{Why: why, Name: s.name}
 		}
 	}
+	if part, is := value.(Part); is {
+		value = w.plain(part.List)
+	}
 	if inner, is := e.or.(*expression); is && empty(value) {
 		return w.value(inner, scope)
 	} else if e.or != nil && empty(value) {
@@ -249,7 +252,19 @@ func (w *Writer) plain(value any) any {
 	return value
 }
 
+// Part is the first of a longer list, whose size is Of.
+type Part struct {
+	List []any
+	Of   int
+}
+
 func (w *Writer) step(value any, s step, args []any) (any, bool) {
+	if part, is := value.(Part); is {
+		if s.name == "size" {
+			return float64(part.Of), true
+		}
+		value = w.plain(part.List)
+	}
 	if said, is := value.(Said); is {
 		value = w.plain(said.Value)
 	}

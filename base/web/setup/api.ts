@@ -51,7 +51,7 @@ export interface FlowInput { name: string; label: string; kind: 'text' | 'number
 export interface Way { if?: string; match?: Filter[]; steps: Step[] }
 export interface Step {
   [own: string]: any;
-  do: string; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
+  do: string; off?: boolean; list?: boolean; if?: string; on?: string; object?: string; values?: Record<string, unknown>;
   user?: number; owner?: boolean; manager?: boolean; team?: number; role?: string; round?: number; here?: boolean; message?: string; days?: number; hours?: number; until?: string; webhook?: number;
   how?: 'turn' | 'fewest' | 'random'; users?: number[]; person?: boolean; field?: string; address?: string; subject?: string;
   match?: Filter[]; ways?: Way[]; steps?: Step[]; over?: string; where?: Filter[]; sort?: string; most?: number; name?: string; method?: string; path?: string; answer?: boolean;
@@ -61,12 +61,13 @@ export interface Step {
 export interface FlowSpec {
   id?: number; name: string; object?: string; trigger: string; trigger_detail: Detail; criteria: string; steps: Step[];
   runs?: 'each' | 'once' | 'day' | 'week'; stop_when?: string; run_by?: string[];
-  match?: Filter[]; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[]; within?: number[]; holds?: number[]; about?: string;
+  match?: Filter[]; stop_match?: Filter[]; ready?: string; as_person?: boolean; roles?: string[]; alone?: boolean; run_by_teams?: number[]; within?: number[]; holds?: number[]; about?: string;
 }
-export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: string[] }
+export interface FlowVersion extends FlowSpec { number: number; created_at: string; 'created_by.name': string | null; problems?: Problem[] }
+export interface Problem { at: string; text: string }
 export interface Flow {
   id: number; name: string; object?: string; within?: number[]; may_change: boolean; may_stop: boolean; template: string | null; is_active: boolean; live_version: number | null; latest_version: number; trigger: string;
-  last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; versions?: FlowVersion[];
+  last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; broken?: Problem[]; versions?: FlowVersion[];
 }
 export interface Done {
   step: number; at: string; did?: string; said?: { key: string; args?: Args }; way?: number; unread?: string[]; looped?: boolean; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
@@ -74,8 +75,8 @@ export interface Done {
 }
 export interface Run {
   id: number; flow_id: number; flow: string; version: number; record_id: number | null; object?: string; name?: string; state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
-  outcome?: '' | 'done' | 'nothing' | 'errors' | 'failed' | 'loop' | 'held' | 'stopped'; worked_ms: number;
-  next_step: number; step_count: number; wake_at: string | null; approval_id: number | null; error?: string; fix?: string; can_retry: boolean; retry_blocked?: string; started_at: string; ended_at: string | null; steps: Done[];
+  outcome?: '' | 'done' | 'unmet' | 'nothing' | 'errors' | 'failed' | 'loop' | 'held' | 'stopped'; worked_ms: number;
+  next_step: number; step_count: number; wake_at: string | null; approval_id: number | null; error?: string; fix?: string; can_retry: boolean; retry_blocked?: string; started_at: string; ended_at: string | null; steps: Done[]; inner_steps?: number[];
   trigger: string; cause: { hand?: boolean; item?: number; kind?: string; words?: string[]; count?: number; event?: string; [own: string]: any }; changed: string[]; 'started_by.name': string | null;
 }
 export interface RunLine extends Done { id: number; about_id: number; about_object?: string; about_name?: string }
@@ -146,14 +147,14 @@ export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean
 export interface CheckObject { source: string; object: string; said: number; rows: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; came: number; look: number; twice?: number; twice_joined?: number; records: number }
 export interface Pair { field: string; label: string; source_field: string; there: unknown; here: unknown; is_same: boolean; there_id?: string; is_kept?: boolean; is_filled?: boolean }
 export interface Sampled { object: string; source: string; source_id: string; record_id: number; name: string; fields: Pair[] }
-export interface Noted { object: string; source_id: string; name?: string; note: string; to?: string; fields?: string[]; values?: Record<string, unknown> }
+export interface Noted { object: string; source_id: string; record_id?: number; name?: string; link?: string; note: string; to?: string; fields?: string[]; values?: Record<string, unknown> }
 export interface Changed { object: string; source: string; source_id: string; record_id?: number; name: string; fields: Pair[] }
 export interface Landed { source_id: string; name: string; state: string; record_id?: number; note?: string; row: number }
 export interface EmptyLink { source_object: string; source_id: string; name: string; record_id?: number; field: string; to: string }
 export interface ImportCheck {
   line: string; is_trial?: boolean; total: number; came: number; records: number; look: number; kept_back?: number; left_out?: number; left?: Noted[]; remarks?: string[]; flows?: { id: number; name: string; was_on: boolean; is_on: boolean }[]; outside?: { address: string; from: string[] }[]; own?: unknown; differ: number; objects: CheckObject[];
   pipeline?: { object: string; stage: string; there: number; here: number; count: number }[]; sums?: { object: string; field: string; label: string; there: number; here: number }[];
-  samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; checked_at: string;
+  samples?: Sampled[]; owners: { matched: number; of: number }; empty_lookups: number; touched?: number; merged?: Noted[]; refused?: Noted[]; changes?: Changed[]; changed?: number; here?: Noted[]; here_count?: number; checked_at: string;
 }
 
 @Service()
@@ -182,6 +183,7 @@ export class SetupApi {
   restoreObject(object: string) { return this.changed(firstValueFrom(this.http.post(`/api/setup/objects/${object}/restore`, {}))); }
   makeField(spec: FieldSpec) { return this.changed(firstValueFrom(this.http.post<Field>('/api/setup/fields', spec))); }
   changeField(object: string, field: string, patch: Record<string, unknown>) { return this.changed(firstValueFrom(this.http.patch(`/api/setup/fields/${object}/${field}`, patch))); }
+  flowsWithout(object: string, field: string) { return firstValueFrom(this.http.get<{ id: number; name: string }[]>(`/api/setup/fields/${object}/${field}/flows`)); }
   removeField(object: string, field: string) { return this.changed(firstValueFrom(this.http.delete(`/api/setup/fields/${object}/${field}`))); }
   restoreField(id: number) { return this.changed(firstValueFrom(this.http.post(`/api/setup/fields/${id}/restore`, {}))); }
   conversion(object: string, field: string, to: string) { return firstValueFrom(this.http.get<Conversion>(`/api/setup/fields/${object}/${field}/type`, { params: { to } })); }
@@ -272,6 +274,7 @@ export class SetupApi {
   matches(id: number) { return firstValueFrom(this.http.get<Match[]>(`/api/setup/imports/${id}/matches`)); }
   decideMatch(id: number, m: Match, is_same: boolean) { return firstValueFrom(this.http.put<Match[]>(`/api/setup/imports/${id}/matches`, { source_object: m.source_object, source_id: m.source_id, record_id: m.record_id, is_same })); }
   draftRebuild(id: number) { return this.changed(firstValueFrom(this.http.post<ImportPlan>(`/api/setup/imports/${id}/drafts`, {}))); }
+  mails(purpose: string) { return firstValueFrom(this.http.get<{ people: boolean; outside: boolean }>(`/api/mails/${purpose}`)); }
   workOnce() { return firstValueFrom(this.http.post<{ more: boolean }>('/api/work', {})); }
 }
 
@@ -315,6 +318,7 @@ export const skipped = (d: { did?: string }) => /^Skipped/.test(d.did ?? '');
 
 export function runDots(r: Run): RunDot[] {
   const dots: RunDot[] = Array(r.step_count).fill('');
+  for (const n of r.inner_steps ?? []) dots[n] = 'ok';
   for (const d of r.steps) if (d.step >= 0 && d.step < dots.length) dots[d.step] = d.error ? 'bad' : skipped(d) || d.held !== undefined ? 'skip' : 'ok';
   const at = r.steps.at(-1)?.step === r.next_step && !!r.steps.at(-1)?.waiting ? r.next_step : r.next_step - 1;
   if (r.state === 'waiting' && at >= 0) dots[at] = 'now';

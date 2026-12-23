@@ -325,6 +325,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"Conversion":      second(e.Conversion(ctx, v, "account", "phone", base.FieldSpec{Type: "text"})),
 			"ChangeType":      e.ChangeType(ctx, v, "account", "phone", base.FieldSpec{Type: "text"}),
 			"Flows":           second(e.Flows(ctx, v, 0)),
+			"FlowsWithout":    second(e.FlowsWithout(ctx, v, "account", "name")),
 			"Flow":            second(e.Flow(ctx, v, 1)),
 			"SaveFlow":        second(e.SaveFlow(ctx, v, base.FlowSpec{Name: "x", Object: "lead", Trigger: "made", Steps: []base.Step{{Do: "wait", Days: 1}}})),
 			"SwitchFlow":      e.SwitchFlow(ctx, v, 1, true, 0),

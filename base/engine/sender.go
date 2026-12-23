@@ -58,8 +58,14 @@ func (e *Engine) mail() {
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
 }
 
+// staleAfter is how long a letter nobody wrote by hand waits for a mailbox. Later it is no news.
+const staleAfter = 24 * time.Hour
+
 func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	j.Next = e.Now().Add(time.Minute)
+	if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = 'failed', error = 'Not sent: it waited more than a day for a mailbox.' WHERE state = 'waiting' AND tries = 0 AND item_id IS NULL AND send_at < ?`, e.Now().Add(-staleAfter).UTC().Format(Stamp)); err != nil {
+		return err
+	}
 	waiting, err := e.outgoing(ctx)
 	if err != nil {
 		return err

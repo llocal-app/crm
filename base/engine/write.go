@@ -58,6 +58,7 @@ type Work struct {
 	merging bool
 	Filling int64
 	Heard   []int64
+	unmets  int
 }
 
 type stale struct {
@@ -96,6 +97,7 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
+	e.hurry()
 	return nil
 }
 
@@ -583,7 +585,12 @@ func (w *Work) settle(ch *Change) error {
 	} else if o.name != nil {
 		name, _ = ch.Values[o.name.Name].(string)
 	}
-	registry, registryArgs = append(registry, "name", "updated_at", "updated_by"), append(registryArgs, name, w.Now, w.Me(), ch.ID)
+	registry, registryArgs = append(registry, "name", "updated_at"), append(registryArgs, name, w.Now)
+	// What a move brings is nobody's change here: whoever changed the record since stays said, and what they did stays through an undo.
+	if !w.V.Does("import") {
+		registry, registryArgs = append(registry, "updated_by"), append(registryArgs, w.Me())
+	}
+	registryArgs = append(registryArgs, ch.ID)
 	if err := w.Exec(`UPDATE record SET `+strings.Join(registry, " = ?, ")+` = ? WHERE id = ?`, registryArgs...); err != nil {
 		return mended(err, o)
 	}
@@ -641,8 +648,12 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 		st := w.C.StageByID[id]
 		return st != nil && st.Pipeline.Object == o.Name, nil
 	}
-	// The guard says of what is set aside, in its own words, that nothing hangs on it.
-	return w.reaches(cmp.Or(f.Target, f.Of), id, &Query{Every: f.OnDelete == "cascade" && w.e.guard != nil})
+	to := cmp.Or(f.Target, f.Of)
+	if w.e.keepsPlaces && w.V.Does("import") && (to.Name == "user" || to.Name == "team") {
+		return true, nil
+	}
+	// What a move brings may rest on what is set aside, and the guard says in its own words why nothing else hangs on it.
+	return w.reaches(to, id, &Query{Every: w.V.Does("import") || f.OnDelete == "cascade" && w.e.guard != nil})
 }
 
 func (w *Work) reaches(o *Object, id int64, q *Query) (bool, error) {

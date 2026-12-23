@@ -24,7 +24,7 @@ export interface View {
   layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;
 }
 export interface Obj {
-  id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
+  id: number; name: string; kind: string; label: string; plural_label: string; name_field?: string; title_field?: string; parent_field?: string; is_custom?: boolean; default_access?: string;
   fields: Field[]; sections?: Section[]; views?: View[]; related?: { object: string; field: string }[];
   may: { create: boolean; change: boolean; delete: boolean }; read_only: string[]; hidden: string[];
   teams?: number[];
@@ -55,7 +55,10 @@ export interface Approval {
   changed?: Record<string, [any, any]>;
   figure_field?: string; figure?: number | null;
 }
-export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; page?: string; says?: any }
+export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; page?: string; says?: any; teller?: string; flow?: FlowNews; ask?: Wish }
+/** What became of a flow, for whoever looks after it, and what an Admin is asked for or has allowed. */
+export interface FlowNews { id: number; name: string; page: string; did: 'failed' | 'broken' | 'held' | 'stopped'; step?: number; why: string; said?: { key: string; args?: Record<string, any> } }
+export interface Wish { what: 'flow' | 'places' | 'letters'; address?: string; flow_id?: number; flow?: string; place?: string }
 
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
@@ -68,7 +71,7 @@ export function held<T>(answer: T): T {
 }
 
 // A refusal may Ask for what an Admin alone allows: addresses outside, or a flow's call.
-export interface Refusal { status: number; lines: { field: string; text: string }[]; ask?: string }
+export interface Refusal { status: number; lines: { field: string; text: string }[]; ask?: string; fields?: string[] }
 export function refusal(e: unknown): Refusal {
   if (!(e instanceof HttpErrorResponse) || typeof e.error !== 'string' || !e.error.trim() || e.status === 0) {
     return { status: e instanceof HttpErrorResponse ? e.status : 0, lines: [{ field: '', text: e instanceof HttpErrorResponse && e.status === 0 ? t('api.unreachable', 'Couldn’t reach the {app}. Check your connection, then try again.') : t('api.failed', 'That didn’t work. Try again in a moment.') }] };
@@ -76,7 +79,7 @@ export function refusal(e: unknown): Refusal {
   const fields = (e.headers.get('X-Fields') ?? '').split(','), said = e.headers.get('X-Said'), ask = e.headers.get('X-Ask') ?? undefined;
   if (said) {
     const m = JSON.parse(decodeURIComponent(said.replace(/\+/g, ' '))) as { pattern: string; args?: Record<string, unknown> };
-    return { status: e.status, ask, lines: [{ field: fields[0] ?? '', text: say(m.pattern, m.args ?? {}) }] };
+    return { status: e.status, ask, fields, lines: [{ field: fields[0] ?? '', text: say(m.pattern, m.args ?? {}) }] };
   }
   return { status: e.status, ask, lines: e.error.trim().split('\n').map((text, i) => ({ field: fields[i] ?? '', text })) };
 }

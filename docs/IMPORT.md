@@ -164,7 +164,9 @@ A pull may wait. It tells what it found (`Pulling.Tell`) and stops at `Hold` unt
 (`POST /api/setup/imports/{id}/go`, with what they `chosen`). Until then `import_status` says who there isn't here, and
 `POST /api/setup/imports/{id}/people` takes a CSV of user ids and emails for a system that hides them. A pull
 brings Setup as `setup/` of a bundle has it (`Pulling.Setup`), but for one pulled again: that brings only records that
-changed. Cut off in the middle of a page, by a limit or a restart, it goes on with what it was answered.
+changed. Cut off in the middle of a page, by a limit or a restart, it goes on with what it was answered; one that failed
+goes on from the page it was at when it is tried again, with another key too. A file the system won't give, or one over
+25 MB, ends nothing: it becomes a link to it there and a line in the check, naming it.
 
 An activity on a case joins the case's own conversation: mail as replies the customer saw,
 and the rest (internal comments, notes) as notes for colleagues. A field mapped to an
@@ -211,8 +213,9 @@ a case that comes solved was solved when it last changed there (its `updated_at`
    with why, as a CSV.
    Its line says it at a glance: `12,418 of 12,431 came across. 13 need a look.`
 7. **Again.** A second run of the same source loads only what changed: each record's last
-   loaded content is kept by its hash. An activity or a file comes once, by its key: one
-   changed there since is not loaded again.
+   loaded content is kept, field by field. A field a person changed here since, or emptied, stays as they
+   left it, and the check names it. A note edited there takes its new words, unless it was edited here
+   after that; one deleted here stays deleted. A file comes once. What was deleted there stays.
 8. **Undo**, for 14 days, removes what the run made (records, items, files; not the setup it
    put back, which stays to change in Setup), puts back what it changed in records that were
    here before, field by field, the newest change first, and leaves a record a person changed

@@ -12,17 +12,18 @@ import (
 )
 
 type memory struct {
-	Each    *loop          `json:"each,omitempty"`
-	Values  map[string]any `json:"values,omitempty"`
-	Found   []int64        `json:"found,omitempty"`
-	FoundOf string         `json:"found_of,omitempty"`
-	Made    []made         `json:"made,omitempty"`
-	Answer  *answered      `json:"answer,omitempty"`
-	Did     int            `json:"did,omitempty"`
-	Wrong   int            `json:"wrong,omitempty"`
-	Held    bool           `json:"held,omitempty"`
-	Looped  bool           `json:"looped,omitempty"`
-	Gone    bool           `json:"gone,omitempty"`
+	Each     *loop          `json:"each,omitempty"`
+	Values   map[string]any `json:"values,omitempty"`
+	Found    []int64        `json:"found,omitempty"`
+	FoundOf  string         `json:"found_of,omitempty"`
+	FoundAll int            `json:"found_all,omitempty"` // how many there are, where more than were kept
+	Made     []made         `json:"made,omitempty"`
+	Answer   *answered      `json:"answer,omitempty"`
+	Did      int            `json:"did,omitempty"`
+	Wrong    int            `json:"wrong,omitempty"`
+	Held     bool           `json:"held,omitempty"`
+	Looped   bool           `json:"looped,omitempty"`
+	Gone     bool           `json:"gone,omitempty"`
 }
 
 type loop struct {
@@ -61,6 +62,13 @@ func (r *flowRun) found() []int64 {
 		return nil
 	}
 	return r.kept.Found
+}
+
+func (r *flowRun) foundAll() int {
+	if r == nil {
+		return 0
+	}
+	return max(r.kept.FoundAll, len(r.kept.Found))
 }
 
 func (r *flowRun) madeOf(c *Catalog) *Object {
