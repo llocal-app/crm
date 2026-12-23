@@ -265,7 +265,8 @@ func (a *App) importTools(on shared) {
 			"and do_due_work carries it on. Ask the person first."})
 	on.Tool("DELETE /api/setup/sample", kit.Tool{Name: "remove_sample_data", Title: "Remove the sample data",
 		Description: "For an Admin: removes every record the sample data brought, with what was said on them, whatever was changed in them since. Records people made themselves " +
-			"stay, and a link of theirs to a sample record is emptied. Ask the person first."})
+			"stay, and a link of theirs to a sample record is emptied; people and teams stay too. It takes a minute or more, a slice at a time: while list_imports says is_undoing of it, some of it is still " +
+			"in the lists, and an import is refused. load_sample_data brings it back while {app} has nothing in it. Ask the person first."})
 	on.Tool("DELETE /api/setup/imports/{id}", kit.Tool{Name: "forget_import", Title: "Forget an import",
 		Description: "For an Admin: removes an import that has loaded nothing, with its upload and staging.", Input: Args(run)})
 }

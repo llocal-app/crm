@@ -56,6 +56,7 @@ type registry struct {
 	aliases   map[string]string
 	handlers  map[string]http.HandlerFunc
 	tooled    map[string]bool
+	offered   map[string]kit.Tool
 	without   []string
 	adds      map[string]more
 	makes     map[string]Draft
@@ -93,7 +94,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 		return nil, err
 	}
 	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(),
-		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
+		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, offered: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)

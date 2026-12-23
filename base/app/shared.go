@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
 
 	"llocal.app/kit"
@@ -81,7 +82,21 @@ func (a *App) worded(t kit.Tool) kit.Tool {
 	if schema, some := t.Input.(json.RawMessage); some {
 		t.Input = json.RawMessage(say(string(schema)))
 	}
+	a.offered[t.Name] = t
 	return t
+}
+
+// readTools gives the words of a few tools, for an agent whose way in lists them all or none.
+func (a *App) readTools(v *engine.Viewer, r *http.Request) (any, error) {
+	out := []map[string]any{}
+	for _, name := range Several(r, "names") {
+		t, is := a.offered[name]
+		if !is {
+			return nil, engine.Refusing(http.StatusNotFound, i18n.T("tools.none", "There is no tool called {name}.", "name", name))
+		}
+		out = append(out, map[string]any{"name": t.Name, "description": t.Description, "arguments": t.Input})
+	}
+	return map[string]any{"tools": out}, nil
 }
 
 func (a *App) Adds(tool, says string, args ...string) { a.adds[tool] = more{says, args} }
