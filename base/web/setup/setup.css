@@ -1020,3 +1020,7 @@ select.au-part,.au-days input{width:auto;min-height:36px;padding:0 34px 0 12px;b
 .pe-skp .pe-skt{margin:8px 8px 2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
 .pe-skp [role=menuitemcheckbox]{gap:10px}
 @media (max-width:639.98px){.pe-most input{height:44px}.pe-route .pe-facts{grid-template-columns:minmax(0,1fr);row-gap:6px}.pe-route .pe-facts dd+dt{margin-top:10px}}
+@media (pointer:coarse){
+  :where(.su-om,.su-o.plus,.wk-open,.pe-sign a){position:relative}
+  :where(.su-om,.su-o.plus,.wk-open,.pe-sign a)::after{content:"";position:absolute;inset:50% auto auto 50%;width:max(100%,var(--tap));height:max(100%,var(--tap));translate:-50% -50%}
+}

@@ -375,3 +375,7 @@ app-flow-step{display:block}
 .fs-kinds{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
 .fw-step.off>.fw-card .fw-s>:not(.fw-off){opacity:.55}
 .fw-off{color:var(--ink-mute)}
+@media (pointer:coarse){
+  :where(.fwr-n,.fw-add,.fw-as){position:relative}
+  :where(.fwr-n,.fw-add,.fw-as)::after{content:"";position:absolute;inset:50% auto auto 50%;width:max(100%,var(--tap));height:max(100%,var(--tap));translate:-50% -50%}
+}
