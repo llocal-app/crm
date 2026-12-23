@@ -339,6 +339,11 @@ func TestAnAddressWithAServerOfItsOwn(t *testing.T) {
 	}
 	p.must(p.connect("support", pasteThis))
 	own := AnAddress{Address: "ada@pine.example", Name: "Ada", SMTP: "smtp.relay.example:587", User: "relay-user", Password: "relay-key"}
+	cal, _ := p.e.People(p.ctx, 3)
+	_, err = p.e.ConnectByPassword(p.ctx, cal, ByPassword{Address: "help@pine.example", Mailbox: "support", Password: "relay-key", IMAP: "imap.relay.example", SMTP: "smtp.relay.example"})
+	if refused := p.e.WriteAs(p.ctx, cal, 1, own); len(relay.Tried()) != 0 || err == nil || err.(*Error).Status != 403 || refused == nil || refused.(*Error).Status != 404 {
+		t.Errorf("someone no Admin: a shared mailbox %v, another's address %v", err, refused)
+	}
 	p.must(p.e.WriteAs(p.ctx, p.ada, 1, own))
 	if p.one(`SELECT count(*) FROM mailbox_address WHERE instr(server, ?) > 0`, []byte("relay-key")) != "0" {
 		t.Error("its key is kept in the clear")

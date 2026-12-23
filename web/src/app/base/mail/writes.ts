@@ -1,0 +1,72 @@
+import { Component, ViewEncapsulation, inject, input, output, signal } from '@angular/core';
+import { refusal } from '../api';
+import { t } from '../i18n';
+import { Add, Glyph, Info, Late } from '../marks/marks';
+import { PasswordApi, SendsAs } from './api';
+
+/** The addresses a mailbox by password writes as, each through the mailbox's server or one of its own. */
+@Component({
+  selector: 'app-writes-as',
+  styleUrl: './mail.css',
+  encapsulation: ViewEncapsulation.None,
+  host: { class: 'wa' },
+  imports: [Add, Glyph, Info, Late],
+  template: `
+    <div class="wa-l" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="cx-l">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
+      @for (s of addresses(); track s.address) {<span class="chip" [title]="s.name">{{ s.address }}@if (s.address !== own()) {<button type="button" class="x" [attr.aria-label]="t('mail.write_as_no_more', 'Stop writing as {address}', { address: s.address })" (click)="drop(s.address)"><app-i m="close" [s]="12" /></button>}</span>}
+      @if (!adding()) {<button type="button" class="addb" (click)="adding.set(true)"><app-add>{{ t('mail.address_more', 'Address') }}</app-add></button>}</div>
+    @for (s of addresses(); track s.address) {@if (s.error) {<app-late>{{ s.address }}: {{ s.error }}</app-late>}}
+    @if (adding()) {
+      <form class="wa-f" autocomplete="off" (submit)="$event.preventDefault(); add($any($event.target))">
+        <div class="bp-two">
+          <div class="field"><label for="wa-a">{{ t('mail.address', 'Email address') }}</label><input id="wa-a" name="address" type="email" autocapitalize="off" spellcheck="false" maxlength="254" [placeholder]="t('mail.address_example', 'you@example.com')" /></div>
+          <div class="field"><label for="wa-n">{{ t('mail.name_on_it', 'Name on it') }}</label><input id="wa-n" name="name" maxlength="200" /></div>
+        </div>
+        <label class="bp-note"><input type="checkbox" [checked]="server()" (change)="server.set(!server())" />{{ t('mail.server_of_its_own', 'It sends through a server of its own') }}<app-info [text]="t('mail.server_of_its_own_about', 'Such as Amazon SES. Make a key there for this address alone. Without one it goes through this mailbox’s server, which must allow the address.')" /></label>
+        @if (server()) {
+          <div class="bp-two">
+            <div class="field"><label for="wa-s">{{ t('mail.smtp', 'Sends through (SMTP)') }}</label><input id="wa-s" name="smtp" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.smtp_example', 'smtp.example.com')" /></div>
+            <div class="field"><label for="wa-u">{{ t('mail.user', 'User name, if not the address') }}</label><input id="wa-u" name="user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="320" /></div>
+            <div class="field"><label for="wa-p">{{ t('mail.password', 'Password') }}</label><input id="wa-p" name="password" type="password" autocomplete="off" maxlength="500" /></div>
+          </div>
+        }
+        @if (said()) {<app-late role="alert">{{ said() }}</app-late>}
+        <div class="bp-go"><button class="btn primary sm" [disabled]="busy()">{{ t('mail.write_as_add', 'Add') }}</button><button type="button" class="btn quiet sm" (click)="adding.set(false)">{{ t('mail.cancel', 'Cancel') }}</button></div>
+      </form>
+    }
+  `,
+})
+export class WritesAs {
+  readonly mailbox = input.required<number>();
+  readonly own = input.required<string>();
+  readonly addresses = input.required<SendsAs[]>();
+  readonly changed = output<void>();
+  protected readonly t = t;
+  private readonly mail = inject(PasswordApi);
+  protected readonly adding = signal(false);
+  protected readonly server = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly said = signal('');
+
+  protected add(form: HTMLFormElement) {
+    const typed = new FormData(form), of = (field: string) => String(typed.get(field) ?? '');
+    return this.ask(async () => {
+      await this.mail.writeAs(this.mailbox(), of('address'), of('name'), of('smtp'), of('user'), of('password'));
+      this.adding.set(false);
+      this.server.set(false);
+    });
+  }
+  protected drop(address: string) { return this.ask(() => this.mail.writeAsNoMore(this.mailbox(), address)); }
+  private async ask(work: () => Promise<unknown>) {
+    this.busy.set(true);
+    this.said.set('');
+    try {
+      await work();
+      this.changed.emit();
+    } catch (e) {
+      this.said.set(refusal(e).lines.map(l => l.text).join(' '));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

@@ -265,7 +265,7 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	} else {
 		var name string
 		if err := e.db.QueryRowContext(ctx, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, '') FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
-			WHERE m.id = ? ORDER BY a.address = ? DESC, m.kind = 'personal' AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from).Scan(&m.From, &name); err != nil {
+			WHERE m.id = ? ORDER BY a.address = ? DESC, (m.kind = 'personal' OR ?) AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from, b.System == "imap").Scan(&m.From, &name); err != nil {
 			return err
 		}
 		m.ID, m.Name = e.letterID(o), cmp.Or(m.Name, name)
