@@ -245,7 +245,7 @@ issue it goes with and how that stands, and asks for the rest as whoever looks.
 | What | Limit |
 |---|---|
 | A key | 600 requests a minute, 120 of them changes; then `429` with `Retry-After` |
-| Reads at once | 3 of one key’s or person’s go on together, up to 200 more wait their turn; then `429` |
+| Reads at once | 200 of one key’s or person’s, of which 3 go on together and the rest wait their turn; then `429` |
 | An address in | 120 posts a minute, 256 KB a post, 100 records a post |
 | A call out | 10 seconds, 64 KB of answer read, three redirects on the same host |
 | A call tried again | for a day; an address failing for a day is paused |
