@@ -275,7 +275,7 @@ export class Chart {
   /** A choice is drawn as lists draw it, with a mark of its own. */
   protected readonly choices = computed(() => {
     const { field, kind } = this.answer().levels[0], is = kind === 'picklist' ? drawn(this.answer().object, field)?.is : undefined;
-    return is && Object.assign(new Map(this.listed().filter(k => !k.rest && !k.none).map(k => [k, { [field]: k.at[0].value }])), { is });
+    return is && Object.assign(new Map(this.listed().filter(k => !k.rest && k.at[0]?.value != null).map(k => [k, { [field]: k.at[0]!.value }])), { is });
   });
   protected readonly listed = computed(() => (this.all() ? this.model().marks : this.slices()));
   protected cut(k: Mark) { if (k.rest) this.all.update(all => !all); else this.pick(k.at, k.label, k.cell); }
