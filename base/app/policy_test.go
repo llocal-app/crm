@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/llocal-app/crm/base/engine"
 )
 
 // A page may load what is its own and what llocal adds to it, runs the one script its build put in it, and is framed by none but its own.
@@ -33,6 +35,11 @@ func TestWhatAPageMayLoad(t *testing.T) {
 	// llocal's Sign out is a form, sent on to llocal's own address.
 	if to, is := page["form-action"]; is {
 		t.Errorf("forms go to %s alone", to)
+	}
+	w := httptest.NewRecorder()
+	newHarbor(t, func(*engine.Engine) {}, func(*App) {}).ServeHTTP(w, httptest.NewRequest("GET", "/api/catalog", nil))
+	if says := w.Header().Get("Content-Security-Policy"); !strings.Contains(says, "frame-ancestors 'self'") {
+		t.Errorf("an app answers with %q", says)
 	}
 	if own := asks(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("Content-Security-Policy", "sandbox") }); len(own) != 1 {
 		t.Errorf("a page with a policy of its own has %v", own)
