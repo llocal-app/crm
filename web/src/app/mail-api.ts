@@ -29,6 +29,10 @@ export interface Mail {
   attached?: { name: string; size: number }[];
   /** Its mailbox has no web page: its files open through the CRM. */
   reads?: boolean;
+  /** Your own, that could not be sent: it may be sent again. */
+  again?: boolean;
+  /** With no answer by then, a task comes to you. */
+  remind_at?: string;
   /** A form's mail, which is its visitor's: the address that sent it. */
   through?: string;
 }
@@ -65,7 +69,7 @@ export interface MailSettings { notice_mailbox_id: number | null; mail_days: num
 export interface Joined { kind: 'google' | 'microsoft' | 'slack' | 'teams' | 'zoom'; state: 'working' | 'failing' | 'off' }
 /** The booking page behind an event, for its host: null when nobody booked it. */
 export interface HostBooking { page: string; slug: string; may: boolean; mailed: boolean; url?: string }
-export interface Connections { sealing: boolean; passwords: boolean; systems: string[]; sequence_daily_limit: number; sequence_sends: { send_days: string; from_minute: number; to_minute: number }; mail_asked_at: string | null; chat_asked_at: string | null; joined: Joined[]; admins: string[]; apps?: App[]; teams?: Teams; settings?: MailSettings; connections: Conn[]; contact_offers: number }
+export interface Connections { sealing: boolean; passwords: boolean; shared: boolean; systems: string[]; sequence_daily_limit: number; sequence_sends: { send_days: string; from_minute: number; to_minute: number }; mail_asked_at: string | null; chat_asked_at: string | null; joined: Joined[]; admins: string[]; apps?: App[]; teams?: Teams; settings?: MailSettings; connections: Conn[]; contact_offers: number }
 
 export interface Step { id?: number; kind: 'mail' | 'task'; wait_days: number; email_template_id: number | null; is_reply: boolean; task_subject: string | null; task_type?: string | null; sent?: number; practice?: number; waiting?: number; replied?: number; booked?: number }
 export interface Sequence { id: number; name: string; user_id: number | null; send_days: string; from_minute: number; to_minute: number; is_active: boolean; steps: Step[]; active_enrolments: number; stopped: Record<string, number>; among?: { id: number; steps_done: number }[] }
@@ -152,6 +156,18 @@ export class MailApi {
     localStorage.removeItem(`crm.draft.mail.${record}.${d.reply_to || 0}`);
     await this.send({ ...d, send_at: at, key: crypto.randomUUID() });
   }
+  /** The page to come back to once a mailbox is connected. */
+  comeBack() { sessionStorage.setItem(backKey, location.pathname + location.search); }
+  private readonly drafts = signal(0);
+  /** A letter's draft was kept or let go. */
+  drafted() { this.drafts.update(n => n + 1); }
+  /** Whether a letter begun on a record, or on a message of its, is kept here unfinished. */
+  unfinished(record: number, reply = 0) {
+    this.drafts();
+    return typeof localStorage !== 'undefined' && !!JSON.parse(localStorage.getItem(`crm.draft.mail.${record}.${reply}`) ?? '{}').body?.trim();
+  }
+  sendOnceMore(item: number) { return firstValueFrom(this.http.post(`/api/mail/${item}/again`, null)); }
+  forgetReminder(item: number) { return firstValueFrom(this.http.delete(`/api/mail/${item}/reminder`)); }
   private(item: number, on: boolean) { return firstValueFrom(this.http.post(`/api/mail/${item}/private`, { private: on })); }
   /** An address's mail is kept out of the CRM from now on. */
   ignore(address: string) { return firstValueFrom(this.http.post('/api/mail/ignore', { address, stop: true })); }

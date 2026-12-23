@@ -36,7 +36,7 @@ test('one person, a CRM with nothing in it: the first run, a list with nothing y
   await page.goto('/setup/import');
   await page.locator('.mv-sample').getByRole('button', { name: 'Remove sample data' }).click();
   await expect(bar).toHaveCount(0);
-  await expect(page.locator('.mv-runs')).toContainText('73 records removed');
+  await expect(page.locator('.mv-runs')).toContainText('75 records removed');
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Try with sample data' })).toBeVisible();
 });

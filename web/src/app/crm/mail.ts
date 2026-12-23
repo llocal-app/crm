@@ -6,7 +6,7 @@ import { FileInfo, RecordApi } from '../base/record/api';
 import { Draft, Drafted, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
 import { t } from '../base/i18n';
 import { Toasts } from '../ui';
-import { dayTime, first, instant, since, timeOf, wall } from '../base/format';
+import { dayTime, first, instant, timeOf, wall } from '../base/format';
 import { Face, FileMark, Glyph, Info, Key, Share } from '../base/marks/marks';
 import { State } from '../base/marks/state';
 import { mergeField, putWords, readWords } from '../base/form/words';
@@ -121,11 +121,8 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
               <button type="button" class="btn primary ml-lt" aria-label="Send later" title="Send later" [attr.aria-expanded]="laterOpen()" [disabled]="busy()" (click)="can() ? later() : lacking()"><span>{{ t('mail.later', 'Later') }}</span><app-i [m]="laterOpen() ? 'folds' : 'opens'" [s]="14" [b]="true" /></button>
             </span>
           } @else {
-            <span class="ml-nobox"><app-i m="mail" [s]="16" />No mailbox connected<app-info [text]="t('mail.kept', 'What you write is kept on this device until a mailbox is connected.')" /></span>
-            @for (k of systems(); track k) {<button type="button" class="btn" [class.primary]="$first" (click)="connect(k)">{{ systems().length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}
-            @if (!systems().length) {
-              @if (api.admin()) {<a class="btn primary" routerLink="/setup/connections">Set up mail</a>} @else if (askedAt()) {<span class="ml-asked" role="status"><app-i m="done" [s]="14" [b]="true" />{{ t('mail.asked', 'Your Admins were asked · {when}', { when: since(askedAt()!) }) }}</span>} @else {<button type="button" class="btn primary" (click)="ask()">{{ t('mail.ask', 'Ask an Admin') }}</button>}
-            }
+            <span class="ml-nobox"><app-i m="mail" [s]="16" />{{ again() ? t('mail.box_again', 'Your mailbox must be connected again') : t('mail.no_box', 'No mailbox connected') }}<app-info [text]="t('mail.kept', 'What you write is kept on this device until a mailbox is connected.')" /></span>
+            <a class="btn primary" routerLink="/connections" (click)="mail.comeBack()">{{ again() ? t('mail.connect_again', 'Connect again') : t('mail.connect_mine', 'Connect my mailbox') }}</a>
           }
         </div>
       }
@@ -195,10 +192,8 @@ export class MailComposer {
   protected readonly system = computed(() => this.writers().find(w => w.address === this.from())?.system ?? '');
   /** In how many days with no answer the person is reminded; 0: not at all. */
   protected readonly remind = signal(0);
-  protected readonly systems = signal<string[]>([]);
-  /** When this person asked their Admins to set mail up, if they have in the last day. */
-  protected readonly askedAt = signal<string | null>(null);
-  protected readonly since = since;
+  /** Their mailbox only needs to be connected again. */
+  protected readonly again = signal(false);
   protected readonly to = signal<string[]>([]);
   protected readonly cc = signal<string[]>([]);
   protected readonly bcc = signal<string[]>([]);
@@ -289,7 +284,6 @@ export class MailComposer {
   }
 
   protected list(l: Line) { return l === 'to' ? this.to : l === 'cc' ? this.cc : this.bcc; }
-  protected connectTo(kind: string) { return kind === 'google' ? 'Connect Google' : 'Connect Microsoft 365'; }
   protected soonest() { const d = new Date(Date.now() + 300_000); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); }
   protected custom(local: string) { return new Date(local).toISOString().slice(0, 19) + 'Z'; }
   protected when(local: string) { return dayTime(this.custom(local)); }
@@ -336,7 +330,7 @@ export class MailComposer {
       const pdf = this.quote() && !kept.files ? await this.mail.quotePdf(this.quote()!) : undefined;
       if (pdf) { this.attached.set([pdf.id]); this.filed.emit(); }
       if (kept.files?.length || pdf) this.onRecord.set(await this.records.files(this.object(), this.id()));
-      if (!d.from) { const c = await this.mail.connections(); this.systems.set(c.systems); this.askedAt.set(c.mail_asked_at); }
+      if (!d.from) this.again.set((await this.mail.connections()).connections.some(c => c.user_id === this.api.me()?.id && c.state === 'reconnect' && c.mailboxes.some(m => m.kind === 'personal')));
       this.ready.set(true);
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);
@@ -383,6 +377,7 @@ export class MailComposer {
     this.errors.set({});
     const d: Kept = { from: this.from(), remind: this.remind(), to: this.to(), cc: this.cc(), bcc: this.bcc(), subject: this.subject(), body: this.body(), files: this.attached(), names: [...this.names()], at: this.wasAt() || undefined, kept: new Date().toISOString(), tpl: this.tpl || undefined };
     localStorage.setItem(this.store(), JSON.stringify(d));
+    this.mail.drafted();
   }
 
   // ---- Who it is to.
@@ -502,13 +497,6 @@ export class MailComposer {
   }
 
   /** Asks the Admins, and puts the person back in their words: the press they made is gone from under them. */
-  protected async ask() {
-    try { this.askedAt.set((await this.mail.askForMail()).asked_at); this.bodyEl()?.nativeElement.focus(); } catch (e) { this.toasts.show(refusal(e).lines[0].text); }
-  }
-  protected async connect(kind: string) {
-    try { await this.mail.connect(kind); } catch (e) { this.toasts.show(refusal(e).lines[0].text); }
-  }
-
   /** Escape puts the later times away first, then the composer. */
   protected escape(e: Event) {
     e.stopPropagation();
@@ -518,14 +506,14 @@ export class MailComposer {
   }
   /** The kept draft goes, and a new message starts. */
   protected throwAway() {
-    localStorage.removeItem(this.store());
+    localStorage.removeItem(this.store()); this.mail.drafted();
     this.touched = false;
     this.tpl = '';
     this.open();
   }
   /** Put away: what was written stays on the device for next time. */
   protected cancel() {
-    if (!this.touched) localStorage.removeItem(this.store());
+    if (!this.touched) { localStorage.removeItem(this.store()); this.mail.drafted(); }
     this.closed.emit();
   }
 
@@ -547,7 +535,7 @@ export class MailComposer {
     this.errors.set({});
     try {
       const sent = await this.mail.send(d);
-      localStorage.removeItem(this.store());
+      localStorage.removeItem(this.store()); this.mail.drafted();
       this.key = crypto.randomUUID();
       this.touched = false;
       this.laterOpen.set(false); this.inPlace.set(''); this.picked.set(''); this.wasAt.set('');

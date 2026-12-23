@@ -77,6 +77,9 @@ func (a *App) connectionRoutes(on shared) {
 		}
 		return nil, a.E.WriteAs(r.Context(), v, ID(r), in)
 	}))
+	on.Put("/api/mailboxes/{id}/addresses/{address}/first", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.WriteFirst(r.Context(), v, ID(r), r.PathValue("address"))
+	}))
 	on.Delete("/api/mailboxes/{id}/addresses/{address}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, a.E.WriteAsNoMore(r.Context(), v, ID(r), r.PathValue("address"))
 	}))

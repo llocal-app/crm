@@ -20,6 +20,7 @@ func (e *Engine) noticeMail() {
 		"mail_asked":  i18n.T("notice.mail_asked", "Someone asks for the CRM's mail to be set up"),
 		"booking":     i18n.T("notice.booking", "A meeting was booked with you"),
 		"wrote":       i18n.T("notice.wrote", "A lead or contact wrote to you"),
+		"stranger":    i18n.T("notice.stranger", "Someone new wrote to your business address"),
 	})
 	e.Untold("booking")
 	e.ByMail("mail_asked")

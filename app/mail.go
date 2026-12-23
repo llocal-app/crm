@@ -32,6 +32,8 @@ import (
 //	POST   /api/mail/draft                         {record_id, person_id, from, to, cc, bcc, subject, body, template_id, quote_id, reply_to}: the message filled in (merge fields, signature, the address it goes from and in writers those it could), writing nothing; unfilled names the merge fields the record has nothing for; with quote_id and no words, the quote's own, its link's place marked {{Quote.Link}}
 //	POST   /api/mail/send                          the same with file_ids, send_at, remind_days (with no answer by then, a task) and key (sent twice with one key, it goes once): logged at once, sent from the person's own mailbox; with quote_id, the quote is shared as it goes and its link put in its place
 //	DELETE /api/mail/{item}                        take back a message of one's own that hasn't gone yet: what it was, {record_id, from, to, cc, bcc, subject, body, file_ids, reply_to, remind_days}, to write again
+//	POST   /api/mail/{item}/again                  send again a message of one's own that could not go
+//	DELETE /api/mail/{item}/reminder               take back the reminder set beside Send
 //	POST   /api/mail/{item}/private                {private}: a thread from one's own mailbox read by them alone, or not
 //	POST   /api/mail/{item}/save                   {record_id}: the whole message, as an .eml file, on a record
 //	POST   /api/mail/ignore                        {address, stop}: an address's mail kept out of the CRM, or let in again
@@ -146,6 +148,14 @@ func (a *api) mailRoutes() {
 		n, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
 		return n
 	}
+	a.Post("/api/mail/{item}/again", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		item, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
+		return nil, a.e.SendAgain(r.Context(), v, item)
+	}))
+	a.Delete("/api/mail/{item}/reminder", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		item, _ := strconv.ParseInt(r.PathValue("item"), 10, 64)
+		return nil, a.e.ForgetReminder(r.Context(), v, item)
+	}))
 	a.Delete("/api/mail/{item}", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		return a.e.CancelSend(r.Context(), v, item(r))
 	}))

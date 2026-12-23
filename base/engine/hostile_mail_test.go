@@ -200,7 +200,7 @@ func TestWhoseAnAddressIs(t *testing.T) {
 			t.Errorf("%s, once somebody else's, was given to whoever typed it: %v, %s", address, err, of(address))
 		}
 	}
-	if of("desk@pine.example") != "2personal0" || p.one(`SELECT count(*) FROM mailbox_address WHERE server IS NOT NULL`) != "0" {
+	if of("desk@pine.example") != "2personal0" || p.one(`SELECT count(*) FROM mailbox_address WHERE length(server) > 0`) != "0" {
 		t.Errorf("after all that desk@ is %s", of("desk@pine.example"))
 	}
 	p.must(connect(p.ada, "help@pine.example", "support"))

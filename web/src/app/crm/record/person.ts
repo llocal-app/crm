@@ -7,7 +7,7 @@ import { Glyph } from '../../base/marks/marks';
 import type { RelatedList } from '../../base/record/api';
 import { Act, Doing, List, RecordView } from '../../base/record/kind';
 import type { Item, Reading } from '../../base/talk/kind';
-import { Enrolment, MailApi } from '../../mail-api';
+import { Enrolment } from '../../mail-api';
 import { Toasts } from '../../ui';
 import { Running } from './lines';
 import { Sold } from './sold';
@@ -61,7 +61,6 @@ class PersonTalk extends SalesTalk {
 }
 
 export class Person extends Sold {
-  private readonly mail = inject(MailApi);
   private readonly toasts = inject(Toasts);
   override readonly talk: PersonTalk = new PersonTalk(this.page, this);
   override readonly leads = false;

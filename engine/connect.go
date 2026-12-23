@@ -40,6 +40,8 @@ func (e *Engine) connections() {
 	e.Owns(func(ctx context.Context, v *base.Viewer, address string) error {
 		return e.canBeOwn(ctx, v, address, "address")
 	})
+	e.Writes(func(w *base.Work, mailbox int64, address string) error { return e.with(w).writesAs(mailbox, address) })
+	e.WritersHear("message", "case_reply")
 }
 
 func slackNotes(*base.System) []i18n.Msg {
