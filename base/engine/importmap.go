@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -246,7 +247,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 			if k := keptObject(so.Name); k != nil {
 				for i := range k.Fields {
 					if k.Fields[i].Source == sf.Name {
-						keptField = &k.Fields[i]
+						keptField = c.still(om.To, k.Fields[i])
 					}
 				}
 			}
@@ -272,6 +273,22 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 	var err error
 	out.Users, err = e.peopleThere(ctx, r, kept)
 	return out, err
+}
+
+// still is what a mapping kept says of a field, without what an undone move took away: a field it made, or a status.
+func (c *Catalog) still(object string, k FieldMap) *FieldMap {
+	if k.To == "" || k.Make || object == "" {
+		return &k
+	}
+	f := target(c, object, k.To)
+	if f == nil {
+		return nil
+	}
+	if f.Type == "stage" {
+		k.Values = maps.Clone(k.Values)
+		maps.DeleteFunc(k.Values, func(_, to string) bool { return to != newStage && c.stageNamed(object, to) == nil })
+	}
+	return &k
 }
 
 // peopleThere are the people and the teams of a run, each with who it is here: as somebody said, else by the email, else by a name

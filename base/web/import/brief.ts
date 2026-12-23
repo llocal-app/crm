@@ -167,11 +167,17 @@ interface Kind { object: string; came: number; short: number; name: string }
         }
 
         @if (map(); as m) {
+          @if (r.state === 'mapping') {
+            <section class="card mb-now">
+              <h2>{{ problems() ? t('brief.unsaid', 'Say where what is red goes') : t('brief.said', 'Everything has its place') }}</h2>
+              <div class="mv-act"><button type="button" class="btn primary" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('brief.check', 'Check it') }}</button>
+                <button type="button" class="btn quiet" [disabled]="saving()" (click)="discard()">{{ t('common.cancel', 'Cancel') }}</button></div>
+            </section>
+          }
           @if (editable()) {
             <details class="mb-columns" [open]="!!problems()">
               <summary class="btn quiet">{{ t('brief.columns', 'Columns') }}<app-i m="opens" [s]="16" /></summary>
               <app-move-map [mapping]="m" [plan]="p" [run]="r" [editable]="true" [withPeople]="false" (changed)="edited($event)" />
-              @if (r.state === 'mapping' && !problems()) {<div class="mv-act"><button type="button" class="btn primary" [disabled]="saving()" (click)="start(true)">{{ t('brief.check', 'Check it') }}</button></div>}
             </details>
           }
         }
