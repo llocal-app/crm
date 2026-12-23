@@ -2802,7 +2802,7 @@
   "query.page_gone": "Tej strony już nie ma: zacznij listę od nowa.",
   "query.scopes": "Lista obejmuje: {scopes}.",
   "query.too_deep": "{path} przechodzi przez więcej niż dwa odnośniki.",
-  "query.too_many": "Za dużo dopasowań, by odczytać je naraz. Dodaj filtr, aby je zawęzić.",
+  "query.too_many": "Odczyt trwał zbyt długo. Dodaj filtr albo spróbuj ponownie.",
   "query.was": "Podaj, czym było pole {field}.",
   "query.when": "{value} to nie dzień ani czas, na przykład 2026-12-05 albo 2026-12-05T15:04:05Z.",
   "rank.none": "Rekordy „{plural}” nie mają własnej kolejności.",

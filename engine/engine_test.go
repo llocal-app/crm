@@ -241,9 +241,9 @@ func TestAReadHasItsTime(t *testing.T) {
 	was := base.ReadFor
 	base.ReadFor = time.Nanosecond
 	t.Cleanup(func() { base.ReadFor = was })
-	refused(t, second(e.List(ctx, ben, base.Query{Object: "account"})), 400, "Too many matches")
-	refused(t, second(e.Totals(ctx, ben, base.Query{Object: "account"}, nil, "")), 400, "Too many matches")
-	refused(t, second(e.Find(ctx, ben, "acme", "", false, 20)), 400, "Too many matches")
+	refused(t, second(e.List(ctx, ben, base.Query{Object: "account"})), 400, "took too long")
+	refused(t, second(e.Totals(ctx, ben, base.Query{Object: "account"}, nil, "")), 400, "took too long")
+	refused(t, second(e.Find(ctx, ben, "acme", "", false, 20)), 400, "took too long")
 	gone, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := e.List(gone, ben, base.Query{Object: "account"}); !errors.Is(err, context.Canceled) {
