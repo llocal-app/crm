@@ -290,6 +290,7 @@ type supportBox struct {
 	*base.Box
 	give    sql.NullString // how its cases are given out in its team, if they are
 	capture *capturer      // what a personal mailbox's mail is judged by, read once a slice
+	only    []string       // the addresses and domains a stranger's mail is kept for; nil: all of it is
 }
 
 func (e *Engine) supportBox(ctx context.Context, id int64) (*supportBox, error) {
@@ -423,7 +424,7 @@ func (e *Engine) answers(ctx context.Context, m Message) (id int64, err error) {
 	}
 	to, _ := json.Marshal(slices.Concat(m.To, m.Cc))
 	err = e.DB().QueryRowContext(ctx, `SELECT s.id FROM item i JOIN support_case s ON s.conversation_id = i.conversation_id JOIN record r ON r.id = s.id LEFT JOIN person p ON p.id = s.contact_id
-		WHERE i.ref_key IN (SELECT value FROM json_each(?1)) AND r.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)
+		WHERE (i.ref_key IN (SELECT value FROM json_each(?1)) OR i.first_key IN (SELECT value FROM json_each(?1))) AND r.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)
 		AND EXISTS (SELECT 1 FROM endpoint ep WHERE ep.kind = 'email' AND ep.address IN (SELECT value FROM json_each(?3)) AND (ep.person_id = s.contact_id OR ep.address = coalesce(nullif(p.email, ''), s.supplied_email)))
 		ORDER BY i.id DESC LIMIT 1`, refKeys(m), base.RefKey(base.MailRef(m.ID)), string(to)).Scan(&id)
 	return id, base.Ignore(err, sql.ErrNoRows)
@@ -618,7 +619,7 @@ func (w *work) threadOf(m Message, from int64) (*kase, error) {
 			continue
 		}
 		var c int64
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT s.id FROM item i JOIN support_case s ON s.conversation_id = i.conversation_id WHERE i.ref_key = ? AND i.ref = ?`, base.RefKey(r), r).Scan(&c)
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT s.id FROM item i JOIN support_case s ON s.conversation_id = i.conversation_id WHERE i.ref_key = ?1 AND i.ref = ?2 OR i.first_key = ?1`, base.RefKey(r), r).Scan(&c)
 		if err == sql.ErrNoRows {
 			continue
 		} else if err != nil {

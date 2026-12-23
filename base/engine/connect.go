@@ -300,9 +300,8 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 		return 0, err
 	}
 	var expires any
-	_, domain, _ := strings.Cut(account, "@")
-	if kind == "google" && slices.Contains([]string{"gmail.com", "googlemail.com"}, domain) {
-		expires = e.Now().AddDate(0, 0, 7).UTC().Format(Stamp)
+	if tok.LastsFor > 0 {
+		expires = e.Now().Add(time.Duration(tok.LastsFor) * time.Second).UTC().Format(Stamp)
 	}
 	var connection, box int64
 	err = e.Write(ctx, v, func(w *Work) error {
@@ -339,6 +338,13 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 			connection, account, mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}
+		if err := w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?1, tested_as = ?2, updated_at = ?1 WHERE kind = ?3 AND state <> 'ready'`, w.Now, account, kind); err != nil {
+			return err
+		}
+		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'mailbox' AND body = ? AND read_at IS NULL`, w.Now, v.ID, account); err != nil {
+			return err
+		}
+		w.Events = append(w.Events, Event{"notification", v.ID})
 		b := &Box{ID: box, Connection: connection, Address: account, System: kind, Kind: mailbox, User: sql.NullInt64{Int64: v.ID, Valid: mailbox != "support"}, Team: team, Passed: passed}
 		if err := w.boxJoined(b); err != nil {
 			return err
@@ -436,15 +442,16 @@ type Connection struct {
 }
 
 type MailboxStatus struct {
-	ID         int64   `json:"id"`
-	Address    string  `json:"address"`
-	Kind       string  `json:"kind"`
-	Team       *int64  `json:"team_id"`
-	Active     bool    `json:"is_active"`
-	SyncedAt   *string `json:"synced_at"`
-	FilledBack *string `json:"filled_back_to_at"`
-	FillBackTo *string `json:"fill_back_to_at"`
-	Error      string  `json:"error"`
+	ID         int64     `json:"id"`
+	Address    string    `json:"address"`
+	Kind       string    `json:"kind"`
+	Team       *int64    `json:"team_id"`
+	Active     bool      `json:"is_active"`
+	SyncedAt   *string   `json:"synced_at"`
+	FilledBack *string   `json:"filled_back_to_at"`
+	FillBackTo *string   `json:"fill_back_to_at"`
+	Error      string    `json:"error"`
+	SendsAs    []SendsAs `json:"sends_as"`
 }
 
 type SliceFailure struct {
@@ -486,6 +493,12 @@ func (e *Engine) Connections(ctx context.Context, v *Viewer) ([]Connection, erro
 				return err
 			}); err != nil {
 			return nil, err
+		}
+		for i := range c.Mailboxes {
+			var err error
+			if c.Mailboxes[i].SendsAs, err = e.sendsAs(ctx, c.Mailboxes[i].ID); err != nil {
+				return nil, err
+			}
 		}
 		if err := Each(ctx, e.db, `SELECT id, mailbox_id, stream, slice_from, slice_to, error, tries, failed_at, retry_at FROM sync_failure WHERE connection_id = ? ORDER BY failed_at DESC LIMIT 50`,
 			[]any{c.ID}, func(rows *sql.Rows) error {

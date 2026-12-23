@@ -68,7 +68,7 @@ func googleNotes(s *System) []i18n.Msg {
 	return []i18n.Msg{
 		i18n.T("connect.google_project", "In Google Cloud's console: a project (a new one, or one the company keeps for {app}), {calendar, select, yes {the Gmail and Calendar APIs} other {the Gmail API}} switched on, the sign-in screen (Google Auth Platform), and a client of type Web application with this return address. Download its client file and give it here.", "calendar", calendar),
 		i18n.T("connect.google_internal", "Audience Internal needs no review by Google and works for everyone in the Google Workspace the project is in."),
-		i18n.T("connect.google_testing", "A gmail.com mailbox, or one outside the project's Workspace, needs Audience External in Testing, with each address listed as a test user, connected again every 7 days. Never Make internal then: Google would refuse it (org_internal)."),
+		i18n.T("connect.google_testing", "One person with a gmail.com address makes an app of type Personal, on one page of Google's: no review, and it stays connected. Several, or a mailbox outside the project's Workspace, need Audience External, published: while it is in Testing each connects again every 7 days. Never Make internal then: Google would refuse it (org_internal)."),
 	}
 }
 

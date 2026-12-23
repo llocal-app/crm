@@ -74,6 +74,8 @@ func (o outlook) message(g graphMessage) Message {
 			m.InReplyTo = v
 		case "references":
 			m.References = strings.Fields(v)
+		case "reply-to":
+			m.ReplyTo = v
 		case "auto-submitted", "precedence", "x-autoreply", "x-autorespond", "x-loop", "list-id", "list-unsubscribe":
 			m.Headers[h.Name] = v
 		case "content-type":

@@ -207,6 +207,9 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
+- A mailbox writes as each address in `mailbox_address` (a connection's `sends_as`), which Gmail is asked for at every pass. A letter
+  goes from its row's `from_address`, else a personal mailbox's default or a shared one's own, with the name beside it.
+- A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
   letter, written as it leaves for what they may still see and still want, and at once for the kinds `AtOnce`.

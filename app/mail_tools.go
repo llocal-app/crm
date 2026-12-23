@@ -11,7 +11,7 @@ import (
 func (a *api) mailTools() {
 	a.Tool("GET /api/setup/connections", kit.Tool{Name: "connection_setup", Title: "What to enter at Google or Microsoft",
 		Description: "For an Admin: what to make at Google Cloud's console or Microsoft Entra so the company's own mail and calendar connect: each app's name, the return address to enter, " +
-			"the permissions to add, and notes (Google: a consent screen of type Internal; a personal gmail.com only in Testing mode, connected again weekly; Microsoft: the certificate to upload, " +
+			"the permissions to add, and notes (Google: a consent screen of type Personal for one person with a gmail.com address, Internal for a Workspace; Microsoft: the certificate to upload, " +
 			"so no secret crosses). The same for Slack (the manifest to make its app from, and whether a sleeping app can miss Slack's three seconds), Zoom (its Server-to-Server OAuth app's scopes), " +
 			"and Teams (its channels, and how a channel's workflow address is made). Also whether secrets can be kept yet (sealing: CRM_SEAL_KEY is set), and the mail settings. Nothing here is a secret."})
 	a.Tool("GET /api/connections", kit.Tool{Name: "connection_status", Title: "See connected mailboxes",
@@ -19,10 +19,11 @@ func (a *api) mailTools() {
 			"and error, and each mailbox's sync: when it last read, how far back its first sync has got, and slices that failed with when they are tried again. Tokens are never shown."})
 	a.Tool("POST /api/mail/draft", kit.Tool{Name: "draft_email", Title: "Draft an email",
 		Description: "Fills in an email from a record without sending it: a template's words or the ones given, merge fields like {{Contact.FirstName}} worked out on the record, " +
-			"the person's signature, the address it would go from and to. A merge field the record has nothing for is left as written and named in unfilled: " +
+			"the person's signature, the address it would go from and to (writers: every address of theirs it could go from). A merge field the record has nothing for is left as written and named in unfilled: " +
 			"write it in or take it out, since send_email refuses while one is left. Show it to the person before send_email.",
 		Input: app.Args("record_id integer: the record it is written on", "person_id? integer: a lead or contact it is to", "to? strings: addresses it goes to",
 			"cc? strings: addresses to copy", "bcc? strings: addresses to copy unseen by the rest", "subject? string: the subject", "body? string: the words, as plain text",
+			"reply_to? integer: the message it answers: it goes from the address that was written to", "from? string: another of the person's own addresses",
 			"template_id? integer: a template, from list_templates", "quote_id? integer: a quote it sends, written on its opportunity: with no words given, the quote's own, {{Quote.Link}} where its link will go")})
 	a.Tool("POST /api/mail/send", kit.Tool{Name: "send_email", Title: "Send an email",
 		Description: "Sends an email from a record through the person's own connected mailbox: logged on the record at once and sent within a minute, or at send_at. " +
@@ -31,11 +32,12 @@ func (a *api) mailTools() {
 		Input: app.Args("record_id integer: the record it is written on", "person_id? integer: a lead or contact it is to", "to? strings: addresses it goes to",
 			"cc? strings: addresses to copy", "bcc? strings: addresses to copy unseen by the rest", "subject? string: the subject", "body? string: the words, as plain text",
 			"template_id? integer: a template, from list_templates", "file_ids? integers: files on the record to attach", "reply_to? integer: the message it answers",
+			"from? string: another of the person's own addresses, from draft_email's writers", "remind_days? integer: with no answer in so many days, 1 to 90, a task to follow up is made for the person",
 			"send_at? string: send later, like 2026-12-08T15:00:00Z", "key? string: a key of your own for this message: sent again with the same key, it goes once",
 			"quote_id? integer: a quote the mail sends")})
 	a.Tool("DELETE /api/mail/{item}", kit.Tool{Name: "take_back_email", Title: "Take back an email that hasn't gone",
-		Description: "Takes back a message the person sent for later, before it goes: nothing is sent, and it leaves the record. Answers what it was (record_id, to, cc, bcc, " +
-			"subject, body, file_ids, reply_to), to write again or send with send_email. Ask the person first.",
+		Description: "Takes back a message the person sent for later, before it goes: nothing is sent, and it leaves the record. Answers what it was (record_id, from, to, cc, bcc, " +
+			"subject, body, file_ids, reply_to, remind_days), to write again or send with send_email. Ask the person first.",
 		Input: app.Args("item integer: the message, from the record's timeline")})
 	a.Tool("GET /api/templates", kit.Tool{Name: "list_templates", Title: "List email templates",
 		Description: "The email templates the person may use: their own, and those in shared folders, each with its subject, body with merge fields, and whose fields they are."})

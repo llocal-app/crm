@@ -3,7 +3,7 @@ import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, inp
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../base/api';
 import { FileInfo, RecordApi } from '../base/record/api';
-import { Draft, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
+import { Draft, Drafted, MailApi, Template, Who, bytesMost, filesMost, quoteLink, size } from '../mail-api';
 import { t } from '../base/i18n';
 import { Toasts } from '../ui';
 import { dayTime, first, instant, since, timeOf, wall } from '../base/format';
@@ -15,7 +15,7 @@ import { mergeField, putWords, readWords } from '../base/form/words';
 export interface ReplyTo { id: number; subject: string; who: string; to: Who[]; cc: Who[] }
 type Line = 'to' | 'cc' | 'bcc';
 /** What is written, kept on the device; with at, it was taken back from going then. */
-interface Kept { to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; files: number[]; names: [string, string][]; at?: string; /** when it was last written to */ kept?: string; /** the words a template put in */ tpl?: string }
+interface Kept { from?: string; remind?: number; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; files: number[]; names: [string, string][]; at?: string; /** when it was last written to */ kept?: string; /** the words a template put in */ tpl?: string }
 const address = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
 /**
@@ -48,6 +48,9 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
         <!-- A draft kept from before says so, and goes in one press: nothing written comes back unseen. -->
         @if (keptFrom(); as k) {<p class="ml-kept" role="status"><app-i m="saved" [s]="14" /><span>{{ t('mail.kept_draft', 'Your draft from {when}', { when: dayTime(k, true) }) }}</span><button type="button" class="btn quiet sm" (click)="throwAway()">{{ t('mail.throw_away', 'Throw it away') }}</button></p>}
         @if (wasAt(); as w) {<p class="ml-was"><app-i m="date" [s]="14" /><span>{{ t('mail.was_to_go_at', 'Was to go {when}', { when: dayTime(w, true) }) }}</span><button type="button" class="chip" [disabled]="busy()" (click)="send(w)">{{ t('mail.send_at', 'Send at {time}', { time: timeOf(w) }) }}</button></p>}
+        @if (writers().length > 1) {
+          <div class="ml-row"><span class="ml-l">{{ t('mail.from_label', 'From') }}</span><label class="chip pickc"><select [attr.aria-label]="t('mail.from_label', 'From')" (change)="from.set($any($event.target).value); touch()">@for (w of writers(); track w.address) {<option [value]="w.address" [selected]="w.address === from()">{{ w.address }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label></div>
+        }
         @for (l of lines(); track l) {
           <div class="ml-row" [class.bad]="l === 'to' && !!errors()['to']">
             <span class="ml-l">{{ label[l] }}</span>
@@ -106,9 +109,13 @@ const apart = (s: string) => s.replace(/(\d)\u2011(?=\d)/g, '$1-').replace(/\)\u
           <!-- The clip is known everywhere; the bookmark is not, so on a computer it says what it holds. -->
           <button type="button" class="btn quiet sm ml-tpl" aria-label="Templates" [attr.aria-expanded]="inPlace() === 'templates'" (click)="openTemplates()"><app-i m="saved" [s]="18" /><span class="hide-phone">{{ t('mail.template', 'Template') }}</span></button>
           <button type="button" class="btn quiet sm icon" aria-label="Attach a file" title="Attach a file" [attr.aria-expanded]="inPlace() === 'files'" (click)="openFiles()"><app-i m="attach" [s]="18" /></button>
+          @if (from()) {
+            <label class="btn quiet sm ml-chase" [class.on]="remind()" [title]="t('mail.remind_about', 'With no answer by then, a task to follow up comes to you')"><app-i m="wait" [s]="18" /><span [class.hide-phone]="!remind()">{{ remind() ? t('mail.remind_set', '{n, plural, one {Remind in # day} other {Remind in # days}}', { n: remind() }) : t('mail.remind_label', 'Remind me') }}</span>
+              <select [attr.aria-label]="t('mail.remind_label', 'Remind me')" (change)="remind.set(+$any($event.target).value); touch()">@for (n of [0, 1, 3, 7, 14]; track n) {<option [value]="n" [selected]="n === remind()">{{ t('mail.remind_in', '{n, plural, =0 {No reminder} one {If no answer in # day} other {If no answer in # days}}', { n }) }}</option>}</select></label>
+          }
           <span class="grow"></span>
           @if (from()) {
-            <span class="ml-from"><span class="ml-addr" [title]="'Goes from ' + from()">{{ from() }}</span>@if (system() === 'standin') {<span class="ml-pn"><span class="chip ml-prac">Practice</span>{{ t('mail.goes_nobody', 'goes to nobody') }}<app-info text="A practice mailbox: what you send is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real." /></span>}</span>
+            <span class="ml-from">@if (writers().length < 2) {<span class="ml-addr" [title]="'Goes from ' + from()">{{ from() }}</span>}@if (system() === 'standin') {<span class="ml-pn"><span class="chip ml-prac">Practice</span>{{ t('mail.goes_nobody', 'goes to nobody') }}<app-info text="A practice mailbox: what you send is kept on the record and goes to nobody. Connect Google or Microsoft 365 to send for real." /></span>}</span>
             <span class="ml-send">
               <button class="btn primary" [disabled]="busy()"><app-i class="only-phone" m="send" [s]="18" /><span>Send</span><app-key>⌘↵</app-key></button>
               <button type="button" class="btn primary ml-lt" aria-label="Send later" title="Send later" [attr.aria-expanded]="laterOpen()" [disabled]="busy()" (click)="can() ? later() : lacking()"><span>{{ t('mail.later', 'Later') }}</span><app-i [m]="laterOpen() ? 'folds' : 'opens'" [s]="14" [b]="true" /></button>
@@ -184,7 +191,10 @@ export class MailComposer {
   protected readonly over = signal(false);
   protected readonly adding = signal(false);
   protected readonly from = signal('');
-  protected readonly system = signal('');
+  protected readonly writers = signal<Drafted['writers']>([]);
+  protected readonly system = computed(() => this.writers().find(w => w.address === this.from())?.system ?? '');
+  /** In how many days with no answer the person is reminded; 0: not at all. */
+  protected readonly remind = signal(0);
   protected readonly systems = signal<string[]>([]);
   /** When this person asked their Admins to set mail up, if they have in the last day. */
   protected readonly askedAt = signal<string | null>(null);
@@ -308,7 +318,7 @@ export class MailComposer {
     this.wasAt.set(kept.at && Date.parse(kept.at) > Date.now() + 60_000 ? kept.at : '');
     try {
       // What was kept is the person's own words: only who it goes to is asked of the server again, never the words.
-      const d = await this.mail.draft({ record_id: this.id(), ...(kept.to || r || !first ? {} : { person_id: first.id }), to: kept.to ?? r?.to.map(w => w.address) ?? [], cc: kept.cc ?? r?.cc.map(w => w.address) ?? [], bcc: kept.bcc ?? [], quote_id: this.quote() });
+      const d = await this.mail.draft({ record_id: this.id(), reply_to: r?.id, ...(kept.to || r || !first ? {} : { person_id: first.id }), to: kept.to ?? r?.to.map(w => w.address) ?? [], cc: kept.cc ?? r?.cc.map(w => w.address) ?? [], bcc: kept.bcc ?? [], quote_id: this.quote() });
       d.body = together(d.body);
       // A quote's words come filled in: only a message begun from nothing is its signature alone.
       this.signature = this.quote() ? '' : d.body.trim();
@@ -317,7 +327,7 @@ export class MailComposer {
       if (!kept.to && !r && first && d.to[0]) names.set(d.to[0], this.people().find(p => p.id === first.id)?.name ?? d.to[0]);
       this.names.set(names);
       this.asked.set(new Set(!kept.to && !r && first ? [first.id] : []));
-      this.from.set(d.from); this.system.set(d.system); this.to.set(d.to); this.cc.set(d.cc); this.bcc.set(d.bcc); this.out.set(new Set(d.opted_out));
+      this.writers.set(d.writers); this.from.set(d.writers.find(w => w.address === kept.from)?.address ?? d.from); this.remind.set(kept.remind ?? 0); this.to.set(d.to); this.cc.set(d.cc); this.bcc.set(d.bcc); this.out.set(new Set(d.opted_out));
       this.showCc.set(!!d.cc.length); this.showBcc.set(!!d.bcc.length);
       this.subject.set(kept.subject ?? (r ? (/^re:/i.test(r.subject) ? r.subject : `Re: ${r.subject}`) : d.subject));
       this.body.set(together(kept.body ?? d.body));
@@ -371,7 +381,7 @@ export class MailComposer {
   protected touch() {
     this.touched = true;
     this.errors.set({});
-    const d: Kept = { to: this.to(), cc: this.cc(), bcc: this.bcc(), subject: this.subject(), body: this.body(), files: this.attached(), names: [...this.names()], at: this.wasAt() || undefined, kept: new Date().toISOString(), tpl: this.tpl || undefined };
+    const d: Kept = { from: this.from(), remind: this.remind(), to: this.to(), cc: this.cc(), bcc: this.bcc(), subject: this.subject(), body: this.body(), files: this.attached(), names: [...this.names()], at: this.wasAt() || undefined, kept: new Date().toISOString(), tpl: this.tpl || undefined };
     localStorage.setItem(this.store(), JSON.stringify(d));
   }
 
@@ -532,7 +542,7 @@ export class MailComposer {
   protected async send(at?: string) {
     if (this.busy() || !this.from()) return;
     if (!this.can()) return this.lacking();
-    const d: Draft = { record_id: this.id(), to: this.to(), cc: this.cc(), bcc: this.bcc(), subject: this.subject().trim(), body: apart(this.body().trimEnd()), file_ids: this.attached(), reply_to: this.reply()?.id, send_at: at, key: this.key, quote_id: this.quote() };
+    const d: Draft = { record_id: this.id(), from: this.from(), remind_days: this.remind(), to: this.to(), cc: this.cc(), bcc: this.bcc(), subject: this.subject().trim(), body: apart(this.body().trimEnd()), file_ids: this.attached(), reply_to: this.reply()?.id, send_at: at, key: this.key, quote_id: this.quote() };
     this.busy.set(true);
     this.errors.set({});
     try {
