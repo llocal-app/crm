@@ -29,18 +29,18 @@ type resting struct {
 	made map[spot]map[string]any
 	with map[spot][]spot
 	// of are the parts of a record, as a vote of an issue. A part stays with it where all else it holds of that kind does too.
-	of   map[int64][]part
+	of   map[int64][]belonging
 	stay map[spot]bool
 }
 
-type part struct {
+type belonging struct {
 	id   int64
 	ends []int64
 }
 
 func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
 	r := &resting{e: e, ctx: context.WithoutCancel(ctx), run: run, by: fmt.Sprintf(`(SELECT id FROM import_run WHERE id = %d OR state = 'undone' AND source = (SELECT source FROM import_run WHERE id = %[1]d))`, run),
-		kind: map[int64]*Object{}, made: map[spot]map[string]any{}, with: map[spot][]spot{}, of: map[int64][]part{}, stay: map[spot]bool{}}
+		kind: map[int64]*Object{}, made: map[spot]map[string]any{}, with: map[spot][]spot{}, of: map[int64][]belonging{}, stay: map[spot]bool{}}
 	c, came := e.Catalog(), `(SELECT record_id FROM external_ref WHERE import_run_id IN `+r.by+`)`
 	if err := Each(ctx, e.db, `SELECT id, object_id FROM record WHERE id IN `+came, nil, func(rows *sql.Rows) error {
 		var id, kind int64
@@ -99,7 +99,7 @@ func (r *resting) partsOf(o *Object, came string) error {
 		}
 	}
 	return Each(r.ctx, r.e.db, fmt.Sprintf(`SELECT id, %s FROM %s WHERE id IN %s`, strings.Join(columns, ` || ';' || `), Ident(o.Table), came), nil, func(rows *sql.Rows) error {
-		var one part
+		var one belonging
 		var held string
 		err := rows.Scan(&one.id, &held)
 		for _, id := range strings.Split(held, ";") {
