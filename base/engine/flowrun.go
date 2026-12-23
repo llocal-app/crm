@@ -729,7 +729,6 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 // step does one step in one write, with what it leaves of its run.
 func (x *exec) step(ctx context.Context, i int, began time.Time) (out outcome, err error) {
 	e, r := x.e, x.r
-	x.allowMoment()
 	of, blank := x.may.Work, slices.Clone(x.blank)
 	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter, came: r.came, alone: r.f.spec.Alone}
 	if r.f.kept() { // what it sets off has nobody to act as
@@ -741,6 +740,8 @@ func (x *exec) step(ctx context.Context, i int, began time.Time) (out outcome, e
 		was.kept.Each = &each
 	}
 	err = e.joined(context.WithValue(ctx, running{}, in), x.V, func(w *Work) error {
+		x.allowMoment()
+		of = x.may.Work
 		if e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM flow_run WHERE id = ? AND turn = ? AND state IN ('running', 'waiting')`, r.id, r.turn) != nil {
 			return errTaken
 		}
