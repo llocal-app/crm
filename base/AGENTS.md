@@ -305,6 +305,8 @@ In an app's engine:
 - `e.KeptTo(engine.Teams, engine.Roles(titles))` lets a note be kept to a team or a role the writer is
   in, or to an `Audience` of the app's own, the same as things are shared with; `Among` is told the record the note
   is on, and `Offered` leaves out what its writer may not keep to. Every road reads the one rule in `engine/kept.go`; whoever wrote it reads it, an admin doesn't;
+- a note `Answers` another: it is one more item of the same conversation, one level deep, so its readers are that note's. A `Spoken` says
+  whose it is a reply to, a timeline has them as `replies`, and a `TalkKind` whose `replies` is true has the button for one;
 - a write that takes words takes a `Prose`, and `w.Reads(prose)` gives its plain words and its document.
   `w.Note` does all of it; a kind of item an app writes itself calls `w.Takes(item, reading, …)` after.
 
