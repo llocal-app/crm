@@ -61,13 +61,25 @@ func TestTheAPIForMachines(t *testing.T) {
 	status, said = c.machine(key, "GET", "/api/v1/openapi", nil)
 	var doc struct {
 		Servers    []struct{ URL string }
-		Paths      map[string]any
+		Paths      map[string]map[string]struct{ OperationID, Summary string }
 		Components struct {
 			Schemas map[string]struct{ Properties map[string]any }
 		}
 	}
 	if json.Unmarshal([]byte(said), &doc); status != 200 || doc.Servers[0].URL != crmAt+"/api/v1" || doc.Paths["/records/lead/upsert"] == nil || doc.Components.Schemas["lead"].Properties["shop_id__c"] == nil {
 		t.Errorf("the OpenAPI description: %d %.300s", status, said)
+	}
+	for path, methods := range doc.Paths {
+		for method, one := range methods {
+			if one.OperationID == "" || one.Summary == "" {
+				t.Errorf("%s %s isn't said to do anything", method, path)
+			}
+		}
+	}
+	for _, path := range []string{"/records/{object}/{id}/files", "/uploads/{id}", "/dashboards", "/setup/audit", "/records/{object}/{id}/followers/{person}"} {
+		if doc.Paths[path] == nil {
+			t.Errorf("%s answers a key and isn't in the description", path)
+		}
 	}
 	for _, path := range []string{"/api/v1/setup/access", "/api/v1/me/settings", "/api/v1/events", "/api/v1/setup/keys", "/api/v1/records/lead/1/view"} {
 		if status, _ := c.machine(key, "GET", path, nil); status != 404 {
