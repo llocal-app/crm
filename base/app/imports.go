@@ -206,8 +206,8 @@ func (a *App) importTools(on shared) {
 			"fixed before loading, and nearest, for each stage there with none here, the stage here nearest it (a value of + makes it a new stage); adds are the picklist values it " +
 			"will add; no_match says a field is left out because nothing here is like it, and note second with by that another field there fills it. People are matched by email, " +
 			"then by name (matched_by); a record with no owner there has none here, or is the mover's where every record has an owner. Also what it moves by kind (of: records, " +
-			"activities, files), what the mapping has made in Setup (made), the disk it will take against what is free, whether a schedule runs {app}'s work (runs_by_itself: if not, it " +
-			"advances only while a page of {app} is open in a browser), and what does not move (automations, reports) to rebuild.",
+			"activities, files), what the mapping has made in Setup (made), the disk it will take against what is free, " +
+			"and what does not move (automations, reports) to rebuild. A move goes on by itself, with no page open.",
 		Input: Args(run)})
 	on.Tool("PUT /api/setup/imports/{id}/mapping", kit.Tool{Name: "map_import", Title: "Change an import's mapping",
 		Description: "For an Admin: saves an import's mapping, the whole of it as import_status gives it, and makes what it says to make (custom objects and fields, picklist values). " +

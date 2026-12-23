@@ -11,7 +11,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -102,7 +101,6 @@ type ImportPlan struct {
 	Of        Kinds               `json:"of"`
 	Need      int64               `json:"need_bytes"`
 	Free      int64               `json:"free_bytes"`
-	ByItself  bool                `json:"runs_by_itself"`
 	Made      []Made              `json:"made,omitempty"`
 	Pipelines []bundle.Pipeline   `json:"pipelines,omitempty"`
 	NotMoved  []bundle.Automation `json:"not_moved"`
@@ -590,13 +588,6 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 		return nil, err
 	}
 	p := &ImportPlan{Run: r, Pipelines: r.Manifest.Pipelines, NotMoved: append([]bundle.Automation{}, r.Manifest.Automations...), Drafted: r.Summary.Drafted, Made: r.Summary.Made}
-	var ticked sql.NullString
-	if err := e.db.QueryRowContext(ctx, `SELECT ticked_at FROM company`).Scan(&ticked); err != nil {
-		return nil, err
-	}
-	if at, err := time.Parse(Stamp, ticked.String); err == nil {
-		p.ByItself = e.Now().Sub(at) < 20*time.Minute
-	}
 	if !r.Held && r.State == "receiving" || r.State == "failed" && (r.Source == "" || r.FailedIn == "receiving") {
 		return p, nil
 	}

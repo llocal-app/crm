@@ -147,7 +147,7 @@ export interface UserMap { source: string; name: string; email?: string; to?: nu
 /** As it was when it was read: sent back once somebody has answered since, it is refused. */
 export interface Mapping { objects: ObjectMap[]; users: UserMap[]; as_of?: string }
 export interface Automation { id?: string; name: string; kind: string; object?: string; does: string; is_active?: boolean; draft?: { kind: string; object: string }; note?: string }
-export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; runs_by_itself: boolean; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; beside?: { name: string; label: string }[]; earlier?: { source: string; started_at: string }[] }
+export interface ImportPlan { run: ImportRun; mapping: Mapping; is_kept: boolean; problems: number; rows: number; of: Kinds; need_bytes: number; free_bytes: number; made?: Made[]; not_moved: Automation[]; drafted?: Record<number, string>; beside?: { name: string; label: string }[]; earlier?: { source: string; started_at: string }[] }
 export interface CheckObject { source: string; object: string; said: number; rows: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; came: number; look: number; twice?: number; twice_joined?: number; records: number }
 export interface Pair { field: string; label: string; source_field: string; there: unknown; here: unknown; is_same: boolean; there_id?: string; is_kept?: boolean; is_filled?: boolean }
 export interface Sampled { object: string; source: string; source_id: string; record_id: number; name: string; fields: Pair[] }

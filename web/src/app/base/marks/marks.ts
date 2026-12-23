@@ -106,7 +106,7 @@ export class Req {
 @Component({
   selector: 'app-info',
   imports: [Glyph],
-  template: `<button type="button" class="tip" [attr.aria-label]="text()" [attr.aria-expanded]="below() ? open() : null" (click)="open.set(!open())" (blur)="!below() && open.set(false)" (keydown.escape)="(open() || over()) && shut($event)" (pointerenter)="near($event, true)" (pointerleave)="near($event, false)"><app-i [m]="m()" [s]="12" [b]="true" />@if ((open() || over()) && !below()) {<span class="ipop" role="tooltip" #pop>{{ text() }}</span>}</button>`,
+  template: `<button type="button" class="tip" [attr.aria-label]="text()" [attr.aria-expanded]="below() ? open() : null" (click)="open.set(!open())" (blur)="below() || open.set(false)" (keydown.escape)="open() || over() ? shut($event) : undefined" (pointerenter)="near($event, true)" (pointerleave)="near($event, false)"><app-i [m]="m()" [s]="12" [b]="true" />@if ((open() || over()) && !below()) {<span class="ipop" role="tooltip" #pop>{{ text() }}</span>}</button>`,
 })
 export class Info {
   readonly text = input.required<string>();

@@ -1,5 +1,7 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Hit, Rec } from '../api';
+import { namesLike } from '../names';
 import { blank } from '../editor/doc';
 import { Editor } from '../editor/editor';
 import { Day } from './day';
@@ -25,7 +27,7 @@ import { t } from '../i18n';
         <button type="button" class="lk-x" [attr.aria-label]="t('common.clear', 'Clear')" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
       }
     </div>
-    <app-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
+    <app-pop #pop look="pop lk-pop" role="listbox" [label]="target()?.plural_label ?? ''" [hold]="true" [under]="true">
       @for (hit of hits(); track hit.id; let i = $index) {
         <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="pick(hit)">
           <app-tile [object]="hit.object" /><span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>
@@ -59,6 +61,7 @@ export class Lookup {
   readonly picked = output<Hit | null>();
   readonly make = output<string>();
   protected readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   protected readonly text = signal('');
   protected readonly hits = signal<Hit[]>([]);
   protected readonly at = signal(0);
@@ -91,7 +94,7 @@ export class Lookup {
   protected async typed(q: string, box: HTMLElement, said = true) {
     if (said) this.text.set(q);
     const mine = ++this.asked, all = this.everyone(), words = q.trim().toLowerCase();
-    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await this.api.names(this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
+    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await namesLike(this.http, this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
     if (mine !== this.asked) return;
     this.hits.set(hits);
     this.at.set(0);

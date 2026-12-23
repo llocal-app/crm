@@ -1,7 +1,9 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, ViewEncapsulation, computed, effect, inject, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { namesLike } from './base/names';
 import { Dialog } from './base/form/form';
 import { dayTime, list, minuteOf, since, weekdayName } from './base/format';
 import { plural } from './plural';
@@ -217,6 +219,7 @@ const waitWords = (days: number) => (days === 0 ? 'At once' : days === 1 ? '1 da
 })
 export class Sequences {
   protected readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly mail = inject(MailApi);
   private readonly toasts = inject(Toasts);
   private readonly router = inject(Router);
@@ -422,7 +425,7 @@ export class Sequences {
     const mine = ++this.finds;
     this.q.set(q);
     if (q.trim().length < 2) return this.found.set([]);
-    const got = (await Promise.all(['lead', 'contact'].map(o => this.api.names(o, q.trim()).catch(() => [])))).flat();
+    const got = (await Promise.all(['lead', 'contact'].map(o => namesLike(this.http, o, q.trim()).catch(() => [])))).flat();
     if (mine === this.finds) this.found.set(got.filter(h => !this.pickedIds().includes(h.id)).slice(0, 6));
   }
   protected add(h: { id: number; name: string }) {

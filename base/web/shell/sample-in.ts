@@ -36,7 +36,7 @@ import { Toasts } from '../../ui/toasts';
     a{color:inherit;text-decoration:underline}
     .btn .dots{margin-inline-end:4px}
     .num{min-width:4ch;text-align:end}
-    @media (max-width:639.98px){.sample-in{justify-content:space-between;text-align:start}.sample-b{flex:1 1 4rem}.sample-w{order:3;flex-basis:100%}}
+    @media (max-width:639.98px){.sample-in{justify-content:space-between;text-align:start}.sample-b{flex:1 1 4rem}.sample-w{display:none}}
   `,
 })
 export class SampleIn {

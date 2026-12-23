@@ -85,7 +85,7 @@ func TestSampleData(t *testing.T) {
 
 	// A move waits until it is out.
 	if status, said, _ := c.ask(ana, "POST", "/api/setup/imports", map[string]any{"file_name": "accounts.csv", "total_bytes": 10}); status != 409 ||
-		said != "Sample data is in: remove it first, so what you move in is never mixed with it." {
+		said != "Remove the sample data first, so nothing is mixed with it." {
 		t.Errorf("a move while sample data is in: %d %s", status, said)
 	}
 	if status, _, _ := c.ask(ana, "POST", "/api/setup/sample", nil); status != 409 {

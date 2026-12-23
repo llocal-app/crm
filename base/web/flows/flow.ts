@@ -25,6 +25,7 @@ import { vowel } from './words';
   providers: [FlowDraft],
   template: `
     <a class="back" [routerLink]="place.root()"><app-i m="back" [s]="14" [b]="true" />{{ t('move.setup.flow', 'Flows') }}</a>
+    <h1 class="sr-only">{{ t('setup.page.flow', 'Flow') }}</h1>
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('flow.page.failed', 'The flow didn’t load') }}</h2><p>{{ failed() }}</p><div class="state-a"><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button><a class="btn quiet" [routerLink]="place.root()">{{ t('flow.page.all', 'All flows') }}</a></div></div>
     } @else if (!draft.spec()) {

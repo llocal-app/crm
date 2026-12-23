@@ -147,24 +147,26 @@ export class MailApi {
   /** A message taken back, waiting where its composer reads it as it was written, with no time; the page it was written on opens it again. */
   readonly retaken = signal<{ record: number; object: string; reply: number; open: boolean } | undefined>(undefined);
   giveBack(d: TakenBack, names: [string, string][], record = d.record_id, at?: string) {
-    localStorage.setItem(`crm.draft.mail.${record}.${d.reply_to || 0}`, JSON.stringify({ from: d.from, remind: d.remind_days, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, files: d.file_ids, names, at }));
+    localStorage.setItem(this.kept(record, d.reply_to), JSON.stringify({ from: d.from, remind: d.remind_days, to: d.to, cc: d.cc, bcc: d.bcc, subject: d.subject, body: d.body, files: d.file_ids, names, at }));
     this.retaken.set({ record, object: d.object, reply: d.reply_to || 0, open: true });
   }
   /** Put back to go at its time after all: its composer closes, and what was kept for it there goes. */
   async sendAgain(d: TakenBack, at: string, record = d.record_id) {
     this.retaken.set({ record, object: d.object, reply: d.reply_to || 0, open: false });
-    localStorage.removeItem(`crm.draft.mail.${record}.${d.reply_to || 0}`);
+    localStorage.removeItem(this.kept(record, d.reply_to));
     await this.send({ ...d, send_at: at, key: crypto.randomUUID() });
   }
   /** The page to come back to once a mailbox is connected. */
   comeBack() { sessionStorage.setItem(backKey, location.pathname + location.search); }
+  /** Where a letter the person has begun is kept. */
+  kept(record: number, reply?: number | null) { return `crm.draft.${this.api.me()?.id}.mail.${record}.${reply || 0}`; }
   private readonly drafts = signal(0);
   /** A letter's draft was kept or let go. */
   drafted() { this.drafts.update(n => n + 1); }
   /** Whether a letter begun on a record, or on a message of its, is kept here unfinished. */
   unfinished(record: number, reply = 0) {
     this.drafts();
-    return typeof localStorage !== 'undefined' && !!JSON.parse(localStorage.getItem(`crm.draft.mail.${record}.${reply}`) ?? '{}').body?.trim();
+    return typeof localStorage !== 'undefined' && !!JSON.parse(localStorage.getItem(this.kept(record, reply)) ?? '{}').body?.trim();
   }
   sendOnceMore(item: number) { return firstValueFrom(this.http.post(`/api/mail/${item}/again`, null)); }
   forgetReminder(item: number) { return firstValueFrom(this.http.delete(`/api/mail/${item}/reminder`)); }

@@ -10,7 +10,7 @@ import { SetupApi } from '../setup/api';
   imports: [Glyph],
   template: `
     <div class="mv-sample" role="note">
-      <p><app-i m="records" [s]="18" />{{ t('sample.first', 'Sample data is in: remove it first, so what you move in is never mixed with it.') }}</p>
+      <p><app-i m="records" [s]="18" />{{ t('sample.first', 'Remove the sample data first, so nothing is mixed with it.') }}</p>
       <button type="button" class="btn primary" [disabled]="removing()" (click)="remove()">@if (removing()) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ removing() ? t('sample.removing', 'Removing…') : t('sample.remove', 'Remove sample data') }}</button>
     </div>
   `,

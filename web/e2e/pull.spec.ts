@@ -38,7 +38,7 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await whole(page, '26-pull-begun');
 
   // Pulling: the CRM's nouns with Zendesk's behind them, each with how far it has come.
-  await answer(page, /\/api\/setup\/imports\/900$/, { ...p['pulling'], runs_by_itself: true });
+  await answer(page, /\/api\/setup\/imports\/900$/, p['pulling']);
   await page.goto('/setup/import/900');
   await expect(pulling.getByRole('heading')).toContainText('Pulling from Zendesk');
   await expect(pulling.getByRole('heading')).toContainText('northwind.zendesk.com');
@@ -57,8 +57,8 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await flat(page);
   await whole(page, '26-pull-progress');
 
-  // Waiting on Zendesk's limit: why, and that it goes on. Where the CRM is run on a schedule, the page may be left.
-  await answer(page, /\/api\/setup\/imports\/900$/, { ...p['waiting'], runs_by_itself: true });
+  // Waiting on Zendesk's limit: why, and that it goes on.
+  await answer(page, /\/api\/setup\/imports\/900$/, p['waiting']);
   await page.reload();
   await expect(pulling.getByText('Zendesk asked the CRM to slow down: the pull waits for its limit, then carries on.')).toBeVisible();
   await expect(pulling.getByText('You can leave')).toBeVisible();

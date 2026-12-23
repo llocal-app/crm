@@ -107,7 +107,7 @@ const roleName = (roles: Role[], name: string) => roles.find(r => r.name === nam
     } @else if (!hooks()) {
       <div class="sheet" role="status" [attr.aria-label]="t('outside.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" style="width:22%"></span><span class="skel" style="width:34%"></span></div>}</div>
     } @else if (!shown().length && !adding() && !made()) {
-      <div class="state"><app-outside-pic way="out" /><h2>{{ t('out.none', 'No addresses yet') }}</h2><p>{{ t('out.none_about', 'A flow can call an address of yours with the record, signed with a secret only you two know, and try again by itself until it answers.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('out.new', 'New address') }}</button></div>
+      <div class="state"><app-outside-pic way="out" /><h2>{{ t('out.none', 'No addresses yet') }}</h2><p>{{ t('out.none_about', 'A flow can call an address of yours, signed, and try again until it answers.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('out.new', 'New address') }}</button></div>
     } @else if (shown().length && !made()) {
       <ul class="sheet wh-l ox-l">
         @for (h of shown(); track h.id) {
@@ -383,7 +383,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
     } @else if (!list()) {
       <div class="sheet" role="status" [attr.aria-label]="t('outside.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" style="width:22%"></span><span class="skel" style="width:34%"></span></div>}</div>
     } @else if (!list()!.length && !editing() && !made()) {
-      <div class="state"><app-outside-pic way="in" /><h2>{{ t('in.none', 'No addresses in yet') }}</h2><p>{{ t('in.none_about', 'Give Zapier, Make, n8n, a form elsewhere or your own code an address, and what it posts becomes records here.') }}</p><button type="button" class="btn primary" (click)="edit()">{{ t('in.new', 'New address') }}</button></div>
+      <div class="state"><app-outside-pic way="in" /><h2>{{ t('in.none', 'No addresses in yet') }}</h2><p>{{ t('in.none_about', 'For Zapier, Make, n8n, a form or your own code: what it posts becomes a record.') }}</p><button type="button" class="btn primary" (click)="edit()">{{ t('in.new', 'New address') }}</button></div>
     } @else if (list()!.length && !made() && !editing()) {
       <ul class="sheet wh-l ox-l">
         @for (a of list(); track a.id) {
@@ -654,7 +654,7 @@ export class SetupIn {
     } @else if (!keys()) {
       <div class="sheet" role="status" [attr.aria-label]="t('outside.loading', 'Loading')">@for (r of [0, 1]; track r) {<div class="skel-r"><span class="skel sq"></span><span class="skel" style="width:22%"></span><span class="skel" style="width:34%"></span></div>}</div>
     } @else if (!keys()!.length && !adding() && !made()) {
-      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'A key lets a machine use {app}’s API with one role’s access: Zapier, a warehouse system, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
+      <div class="state"><app-outside-pic way="key" /><h2>{{ t('apikeys.none', 'No keys yet') }}</h2><p>{{ t('apikeys.none_about', 'For a machine, with one role’s access: Zapier, a warehouse, your own code.') }}</p><button type="button" class="btn primary" (click)="start()">{{ t('apikeys.new', 'New key') }}</button></div>
     } @else if (keys()!.length && !made()) {
       <ul class="sheet wh-l ox-l">
         @for (k of keys(); track k.id) {

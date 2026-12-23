@@ -1,7 +1,9 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
 import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, nouns, plotted, ringable, unadded, unfinished } from './api';
 import { monthName, num, pct, toDate } from '../format';
+import { drawn } from '../list/value';
 import { Delta, Glyph, Late } from '../marks/marks';
 import { Bands } from '../plots/bands';
 import { Bubbles } from '../plots/bubbles';
@@ -56,7 +58,7 @@ let pen: CanvasRenderingContext2D | undefined;
 
 @Component({
   selector: 'app-chart',
-  imports: [Bands, Bubbles, Burn, Days, Delta, Dots, Glyph, Heat, Late, Pairs, Road, TipBox],
+  imports: [Bands, Bubbles, Burn, Days, Delta, Dots, Glyph, Heat, Late, NgComponentOutlet, Pairs, Road, TipBox],
   styleUrl: '../plots/plots.css',
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ch', '[class.sm]': 'compact()', '(pointerleave)': 'tip.set(undefined); at.set(0)' },
@@ -187,7 +189,7 @@ let pen: CanvasRenderingContext2D | undefined;
           </svg>
           <ul>
             @for (k of listed(); track $index) {
-              <li><button type="button" class="ch-arc" (click)="cut(k)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">@if (slices().includes(k)) {{{ portion(shares()[$index]) }}}</span></button></li>
+              <li><button type="button" class="ch-arc" (click)="cut(k)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === none()">@if (choices()?.get(k); as rec) {<ng-container *ngComponentOutlet="choices()!.is; inputs: { rec }" />} @else {{{ k.label }}}</span><b>{{ say(k.value) }}</b><span class="meta">@if (slices().includes(k)) {{{ portion(shares()[$index]) }}}</span></button></li>
             }
           </ul>
         </div>
@@ -269,6 +271,11 @@ export class Chart {
     const marks = this.model().marks, rest = marks.slice(sliced), sum = (of: (k: Mark) => number) => rest.reduce((s, k) => s + of(k), 0);
     if (rest.length < 2) return marks;
     return [...marks.slice(0, sliced), { ...rest[0], label: t('chart.others', '{n, number} others', { n: rest.length }), value: sum(k => k.value), color: mute, cell: { values: [], count: sum(k => k.cell.count) }, tone: undefined, rest: true }];
+  });
+  /** A choice is drawn as lists draw it, with a mark of its own. */
+  protected readonly choices = computed(() => {
+    const { field, kind } = this.answer().levels[0], is = kind === 'picklist' ? drawn(this.answer().object, field)?.is : undefined;
+    return is && Object.assign(new Map(this.listed().filter(k => !k.rest && k.at[0]?.value != null).map(k => [k, { [field]: k.at[0]!.value }])), { is });
   });
   protected readonly listed = computed(() => (this.all() ? this.model().marks : this.slices()));
   protected cut(k: Mark) { if (k.rest) this.all.update(all => !all); else this.pick(k.at, k.label, k.cell); }
@@ -362,7 +369,7 @@ export class Chart {
     const out = { w, h, top, bottom, left, right, ticks: tk.map((v, i) => ({ y: y(v), label: labels[i] })), columns: [] as any[], lines: [] as any[], xs: [] as any[], points: [] as any[], area: '', pace: undefined as undefined | { d: string; x: number; y: number }, after: undefined as undefined | { x: number; y: number; anchor: string; said: string } };
     const n = m.marks.length, room = w - left - right;
     if (!line) {
-      const slot = room / Math.max(1, n), cw = Math.min(56, slot * 0.68), initials = a.levels[0]?.by === 'month' && slot < 32, every = initials ? 1 : Math.ceil((a.levels[0]?.by === 'month' ? 32 : 52) / slot);
+      const slot = room / Math.max(1, n), cw = Math.min(56, slot * 0.68), initials = a.levels[0]?.by === 'month' && slot < 32, every = initials ? 1 : Math.ceil((a.levels[0]?.by === 'month' ? 32 : Math.max(52, ...m.marks.map(k => this.wide(k.label) + 10))) / slot);
       out.columns = m.marks.map((mark, i) => {
         let from = 0;
         const parts = mark.parts.filter(p => p.value > 0).map(part => { const y1 = y(from + part.value), ph = y(from) - y1; from += part.value; return { part, y: y1, h: Math.max(0, ph - 1) }; });
@@ -417,7 +424,7 @@ export class Chart {
       }
     }
     if (!out.xs.length) {
-      const every = Math.max(1, Math.ceil(64 / (room / Math.max(1, n - 1))));
+      const every = Math.max(1, Math.ceil(Math.max(64, ...m.marks.map(k => this.wide(k.label) + 10)) / (room / Math.max(1, n - 1))));
       out.xs = m.marks.flatMap((k, i) => ((n - 1 - i) % every === 0 ? [{ x: x(i), anchor: i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle', label: k.label }] : []));
     }
     return out;

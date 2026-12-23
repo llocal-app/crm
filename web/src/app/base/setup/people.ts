@@ -3,7 +3,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
 import { first, fold, list, when } from '../format';
-import { Face, Glyph, Hidden, Steps, Tile, mayDo } from '../marks/marks';
+import { Face, Glyph, Hidden, Info, Steps, Tile, mayDo } from '../marks/marks';
 import { t } from '../i18n';
 import { AccessSettings, Member, ObjectAccess, Others, Rights, SetupApi, stepsSaid } from './api';
 import { can, level } from './access';
@@ -32,13 +32,12 @@ export function reach(a: AccessSettings, p: Member): Reach[] {
 
 @Component({
   selector: 'app-setup-people',
-  imports: [Face, Glyph, RouterLink],
+  imports: [Face, Glyph, Info, RouterLink],
   template: `
-    <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1>
+    <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1><app-info [text]="t('people.from', 'People, their roles and their teams come from llocal, or from the people file when {app} runs by itself, and are changed there. What a role may do is set under Access.')" />
       @if (a()?.people_at === 'llocal') {<a class="btn outbtn" [href]="llocalPeople" target="_blank"><app-i m="people" [s]="18" />{{ t('people.change_at_llocal', 'Add or change at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}
     </header>
-    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when {app} runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
-    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not {app}’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, {app} has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
+    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Passwords, sessions and single sign-on are kept where people sign in.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('people.failed', 'People didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!a()) {
@@ -108,7 +107,7 @@ function seenWords(p: Member) {
 
 @Component({
   selector: 'app-setup-person',
-  imports: [Face, Glyph, Hidden, NgComponentOutlet, RouterLink, Steps, Tile],
+  imports: [Face, Glyph, Hidden, Info, NgComponentOutlet, RouterLink, Steps, Tile],
   template: `
     <header class="su-head"><a class="btn quiet icon" routerLink="/setup/people" [attr.aria-label]="t('people.back', 'Back to People')"><app-i m="back" [s]="18" /></a>
       @if (p(); as p) {<app-face [name]="p.name" size="lg" /><div class="pe-who"><h1>{{ p.name }}</h1><span class="meta">{{ p.email }}</span></div>} @else {<h1>{{ t('people.title', 'People') }}</h1>}
@@ -123,16 +122,15 @@ function seenWords(p: Member) {
       @let pe = p()!;
       <section class="card pe-card" [attr.aria-label]="t('people.about', 'About {name}', { name: pe.name })">
         <dl class="pe-facts">
-          <dt>{{ t('people.roles', 'Roles') }}</dt><dd>@for (r of titles(); track r) {<span class="chip sm">{{ r }}</span>}</dd>
+          <dt>{{ t('people.roles', 'Roles') }}<app-info [text]="more()" /></dt><dd>@for (r of titles(); track r) {<span class="chip sm">{{ r }}</span>}</dd>
           <dt>{{ t('people.teams', 'Teams') }}</dt><dd>@for (tm of teams(); track tm) {<span class="pe-tm"><app-face [name]="tm" size="sm" [team]="true" />{{ tm }}</span>} @empty {<span class="meta">{{ t('people.no_teams', 'None') }}</span>}</dd>
           <dt>{{ t('people.visited', 'Visited') }}</dt><dd>{{ seen() }}</dd>
         </dl>
-        <p class="meta pe-how">{{ more() }}</p>
         <div class="pe-acts">@if (a()!.people_at === 'llocal') {<a class="btn sm" [href]="llocalPeople" target="_blank">{{ t('people.open_llocal_people', 'Open People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}<a class="btn sm" routerLink="/setup/access">{{ t('people.change_role_rights', 'Change what a role may do') }}</a></div>
       </section>
       <ng-container *ngComponentOutlet="own.person ?? null; inputs: { person: pe }" />
       <section class="sheet pe-may" [attr.aria-label]="t('people.may', 'What {name} may do', { name: first(pe.name) })">
-        <p class="pe-may-h"><b>{{ t('people.may', 'What {name} may do', { name: first(pe.name) }) }}</b><span class="meta">{{ t('people.steps_say', 'The steps: see, create, change, delete. A person: their own records. Two: their teams’. None: every record.') }}</span></p>
+        <p class="pe-may-h"><b>{{ t('people.may', 'What {name} may do', { name: first(pe.name) }) }}</b><app-info [text]="t('people.steps_say', 'The steps: see, create, change, delete. A person: their own records. Two: their teams’. None: every record.')" /></p>
         <ul>
           @for (x of reach(); track x.o.object) {
             <li [class.none]="!x.rights.read">
@@ -168,8 +166,8 @@ export class SetupPerson {
   protected readonly more = computed(() => {
     const p = this.p()!, name = first(p.name);
     if (p.is_owner || p.roles.includes('admin')) return t('people.more_admin', '{name} is an Admin: everything, always.', { name });
-    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this app. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
-    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this app gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    if (this.a()!.people_at === 'llocal') return t('people.more', 'To let {name} do more than {roles} allows, give {name} a second role on llocal’s People page. A person may do whatever any of their roles may.', { name, roles: list(this.titles()) });
+    return t('people.more_here', 'To let {name} do more than {roles} allows, give {name} a second role in the people file and start {app} again. A person may do whatever any of their roles may.', { name, roles: list(this.titles()) });
   });
 
   constructor() {

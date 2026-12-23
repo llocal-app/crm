@@ -48,12 +48,26 @@ test('a page keeps to itself: llocal’s button works on it, no other site frame
   };
   expect(await lately()).toContain(name);
   await expect(page.getByRole('link', { name }).first()).toBeVisible();
-  await page.goto('/_llocal/switch?to=1');
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // A reply begun is there for who began it alone, and how the last person had things goes with them.
+  const reply = page.getByRole('textbox', { name: 'Reply', exact: true }), as = (who: number) => page.goto(`/_llocal/switch?to=${who}`);
+  await as(3);
+  const mine = encodeURIComponent(JSON.stringify([{ field: 'is_closed', op: '=', value: false }]));
+  const { records: [open] } = await (await page.request.get(`/api/records/case?scope=mine&limit=1&fields=number&filter=${mine}`)).json();
+  await as(0);
+  await page.goto(`/o/case/${open.id}`);
+  await reply.fill('Only Maya wrote this');
+  await page.evaluate(() => localStorage.setItem('crm.view.account', '999'));
+  await as(3);
+  await page.goto(`/o/case/${open.id}`);
+  await expect(reply).toBeVisible();
+  await expect(reply).toHaveValue('');
+  expect(await page.evaluate(() => localStorage.getItem('crm.view.account'))).toBeNull();
   await page.keyboard.press('Control+k');
   await expect(page.getByRole('listbox')).toBeVisible();
   await expect(page.getByRole('listbox')).not.toContainText(name);
+  await as(0);
+  await page.goto(`/o/case/${open.id}`);
+  await expect(reply).toHaveValue('Only Maya wrote this');
 
   await page.goto('/connections?refused=Your+key+was+stolen');
   await expect(page.getByRole('alert').first()).toContainText('didn’t work');
