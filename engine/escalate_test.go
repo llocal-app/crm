@@ -159,6 +159,19 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 			t.Errorf("%s's case says of its fix: %q; want %q", who.Name, got, want)
 		}
 	}
+	news.Did, news.Stand = "changed", base.Stand{Tone: "out", Over: true}
+	must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, news))(t)
+	for who, want := range map[*base.Viewer]int{cy: 1, ben: 0} {
+		n := 0
+		for _, view := range must(e.CaseViews(ctx, who, 0))(t) {
+			if view.Name == "fixed" {
+				n = int(view.Count)
+			}
+		}
+		if page := must(e.CaseQueue(ctx, who, "fixed", 0, nil, "", 0))(t); n != want || len(page.Records) != want {
+			t.Errorf("%s has %d cases whose fix is out, %d in the list; want %d", who.Name, n, len(page.Records), want)
+		}
+	}
 	notes := must(e.CaseConversation(ctx, cy, other, 0, 0))(t).Items
 	if last := notes[len(notes)-1]; last.Kind != "note" || !strings.Contains(fmt.Sprintf("%+v", last), "Priya Shah · Projects") || !strings.Contains(fmt.Sprintf("%+v", last), "new") {
 		t.Errorf("what was written for support arrived as %+v", last)
