@@ -2,6 +2,7 @@ import { Component, ViewEncapsulation, inject, input, output, signal } from '@an
 import { refusal } from '../api';
 import { t } from '../i18n';
 import { Add, Glyph, Info, Late } from '../marks/marks';
+import { Secret } from '../marks/secret';
 import { PasswordApi, SendsAs } from './api';
 
 /** The addresses a mailbox by password writes as, each through the mailbox's server or one of its own. */
@@ -10,7 +11,7 @@ import { PasswordApi, SendsAs } from './api';
   styleUrl: './mail.css',
   encapsulation: ViewEncapsulation.None,
   host: { class: 'wa' },
-  imports: [Add, Glyph, Info, Late],
+  imports: [Add, Glyph, Info, Late, Secret],
   template: `
     <div class="wa-l" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="wa-h">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
       @for (s of addresses(); track s.address) {<span class="chip" [class.on]="s.is_default && !s.error && addresses().length > 1" [title]="s.name">@if (s.is_default || s.error) {{{ s.address }}} @else {<button type="button" class="wa-first" [title]="t('mail.make_first', 'Have new mail go from this one')" (click)="first(s.address)">{{ s.address }}</button>}@if (s.address !== own()) {<button type="button" class="x" [attr.aria-label]="t('mail.write_as_no_more', 'Stop writing as {address}', { address: s.address })" (click)="drop(s.address)"><app-i m="close" [s]="12" /></button>}</span>}
@@ -27,7 +28,7 @@ import { PasswordApi, SendsAs } from './api';
           <div class="bp-two">
             <div class="field"><label for="wa-s">{{ t('mail.smtp', 'Outgoing server') }}</label><input id="wa-s" name="smtp" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.smtp_example', 'smtp.example.com')" /></div>
             <div class="field"><label for="wa-u">{{ t('mail.user', 'User name, if not the address') }}</label><input id="wa-u" name="user" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="320" /></div>
-            <div class="field"><label for="wa-p">{{ t('mail.password', 'Password') }}</label><input id="wa-p" name="password" type="password" autocomplete="off" maxlength="500" /></div>
+            <div class="field"><label for="wa-p">{{ t('mail.password', 'Password') }}</label><input id="wa-p" maxlength="500" (appSecret)="password.set($event)" /></div>
           </div>
         }
         @if (gmail() && !server()) {<p class="bp-say">{{ t('mail.gmail_as', 'Gmail must know it first, or it puts your own address in its place.') }} <a [href]="'https://mail.google.com/mail/?authuser=' + own() + '#settings/accounts'" target="_blank" rel="noopener noreferrer">{{ t('mail.gmail_send_as', 'Send mail as, in Gmail') }}</a></p>}
@@ -48,13 +49,15 @@ export class WritesAs {
   private readonly mail = inject(PasswordApi);
   protected readonly adding = signal(false);
   protected readonly server = signal(false);
+  private readonly password = signal('');
   protected readonly busy = signal(false);
   protected readonly said = signal('');
 
   protected add(form: HTMLFormElement) {
     const typed = new FormData(form), of = (field: string) => String(typed.get(field) ?? '');
     return this.ask(async () => {
-      await this.mail.writeAs(this.mailbox(), of('address'), of('name'), of('smtp'), of('user'), of('password'));
+      await this.mail.writeAs(this.mailbox(), of('address'), of('name'), of('smtp'), of('user'), this.server() ? this.password() : '');
+      this.password.set('');
       this.adding.set(false);
       this.server.set(false);
     });

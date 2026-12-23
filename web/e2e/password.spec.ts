@@ -35,6 +35,8 @@ test('a mailbox by its address and a password: refused, connected, read, written
   await expect(page.getByRole('alert')).toContainText('The mail server said');
   await fits('password-refused');
   await page.getByLabel('App password').fill('practice only');
+  await page.getByLabel('App password').blur();
+  await expect(page.getByLabel('App password')).toHaveValue(/^•+$/);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(page.locator('app-mailbox')).toContainText('Working');
   await work();
