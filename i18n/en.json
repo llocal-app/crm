@@ -1509,6 +1509,7 @@
   "record.sequence_stopped_toast": "Stopped {sequence} for {name}",
   "record.sequences": "Sequences",
   "record.unfinished": "Unfinished letter",
+  "record.unfinished_short": "Unfinished",
   "record.unqualified": "Mark unqualified",
   "record.write_email": "Write the email",
   "report.case_hours": "Counted in business hours only, from when each case came in",

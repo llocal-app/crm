@@ -223,9 +223,12 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
   else's here is passed on by an Admin alone. `e.SharedMail` has an app take no mailbox of a person's own. `e.Owns` has an app say no to an
   address, `AllowPasswords` switches the whole road off, and the form is `web/mail/password.ts`. Its mail is trusted as
   someone's answer only where the provider's own verdict is known (`Login.verdict`). An address there may have a server of
-  its own (`WriteAs`). `mailtest` stands in for a host in tests, `cmd/mailhost` on a laptop, through `<NAME>_HOSTS`.
+  its own (`WriteAs`); Gmail puts the mailbox's own in place of one it doesn't know, which the first letter's copy shows
+  (`fromAnother`), and `MayWrite` leaves such an address out. `e.Writes` is told of each address. `mailtest` stands in for a host in tests, `cmd/mailhost` on a laptop, through `<NAME>_HOSTS`.
 - A mailbox writes as each address in `mailbox_address` (a connection's `sends_as`), which Gmail is asked for at every pass. A letter
   goes from its row's `from_address`, else a personal mailbox's default or a shared one's own, with the name beside it.
+- A letter whose mailbox must be connected again waits for it. `e.WritersHear(purposes…)` rings `unsent` for whoever wrote
+  one that could not go; the app draws that kind, `from_another` and `passwords_off` beside `mailbox`.
 - A connection that ends, by whatever hand, stops its mailboxes and drops their keys (`connection_ended`), and somebody who
   leaves takes their own with them (`user_left`).
 - An address header is read with `ParseAddress` and `ParseAddresses`, never `net/mail` alone: a long one costs its square.

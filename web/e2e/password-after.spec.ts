@@ -37,7 +37,7 @@ test('one person’s mail from the first letter on: a stranger seen before anyth
   await page.getByLabel('Email address').fill('sam@kitchen.example');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.getByLabel('Incoming server')).toBeVisible();
-  await expect(page.getByText('It only forwards your mail?')).toBeVisible();
+  await expect(page.getByText('It only forwards your mail?', { exact: false })).toBeVisible();
   await both(page, 'after-unknown-host');
   await page.getByRole('button', { name: 'Change', exact: true }).click();
   await page.getByLabel('Email address').fill(email);
@@ -66,6 +66,9 @@ test('one person’s mail from the first letter on: a stranger seen before anyth
 
   // Someone new writes to it: the bell rings, and Home and More lead there.
   await arrive(page, 'Lee Park <lee@park.example>', own, 'A bench for our cafe');
+  // Its next look is minutes away: saving what it keeps has it look at once.
+  const box = (await page.request.get('/api/connections').then(r => r.json())).connections[0].mailboxes[0];
+  await page.request.put(`/api/capture/mailboxes/${box.id}`, { data: { only: box.strangers } });
   await work(page);
   await page.goto('/');
   await page.getByRole('button', { name: /^Notifications/ }).click();

@@ -270,11 +270,11 @@ abstract class Page {
   }
   /** Leaves for Google or Microsoft, and comes back to this page: from a test or a support mailbox, to its card. */
   /** Where the person was sent here from, to connect a mailbox: they go back there once one is. */
-  protected from = '';
+  protected readonly from = signal('');
   protected go(kind: string, mailbox: 'personal' | 'support' | 'test', team?: number) {
     this.act(async () => {
       const to = await this.mail.start(kind, mailbox, team);
-      sessionStorage.setItem(backKey, mailbox === 'personal' && this.from || location.pathname + (mailbox === 'personal' ? '' : mailbox === 'support' ? '#cx-support' : '#cx-' + kind));
+      sessionStorage.setItem(backKey, mailbox === 'personal' && this.from() || location.pathname + (mailbox === 'personal' ? '' : mailbox === 'support' ? '#cx-support' : '#cx-' + kind));
       location.assign(to.url);
     });
   }
@@ -374,6 +374,11 @@ export class Connections extends Page {
   constructor() {
     super();
     this.mail.myCapture().then(m => this.myCapture.set(m), () => undefined);
+    // Word of the mailbox may come before the form's own answer, which goes with the form.
+    effect(() => {
+      const back = this.from();
+      if (back && this.mine().some(c => c.state === 'connected')) untracked(() => { this.from.set(''); this.mail.work(); this.router.navigateByUrl(back); });
+    });
     inject(ActivatedRoute).queryParamMap.subscribe(q => {
       if (!q.keys.length && this.data()) return;
       const back = sessionStorage.getItem(backKey), start = q.get('connect') === '1';
@@ -381,7 +386,7 @@ export class Connections extends Page {
       // Back from Google or Microsoft: what happened is said, and the person is back where they started.
       if (q.get('refused')) (back && back !== '/connections' ? this.toasts.show(q.get('refused')!) : this.said.set(q.get('refused')!));
       else if (q.get('connected')) this.toasts.show(q.get('connected') === '0' ? 'The test passed' : 'Mailbox connected');
-      if (!q.get('refused') && !q.get('connected')) this.from = back ?? '';
+      if (!q.get('refused') && !q.get('connected')) this.from.set(back ?? '');
       if (back && back !== '/connections' && (q.get('refused') || q.get('connected'))) return void this.router.navigateByUrl(back, { replaceUrl: true });
       if (q.keys.length) this.router.navigate([], { queryParams: {}, replaceUrl: true });
       this.load().then(() => {
@@ -393,10 +398,7 @@ export class Connections extends Page {
     const stop = this.api.onChange(object => (object === 'connection' || object === '*') && this.load());
     effect(onCleanup => onCleanup(stop));
   }
-  protected joined() {
-    this.act(async () => { this.known.set(''); this.mail.work(); }, t('connections.joined', 'Mailbox connected'));
-    if (this.from) this.router.navigateByUrl(this.from);
-  }
+  protected joined() { this.act(async () => { this.known.set(''); this.mail.work(); }, t('connections.joined', 'Mailbox connected')); }
   /** Who reads the mail a personal mailbox brings, by the company's setting. */
   protected reads() { return this.data()!.shared ? t('connections.read_by_all', 'Whoever may read a record reads the mail on it.') : t('connections.read_by_you', 'Only you read what it brings, until you share it.'); }
   protected practice() { this.act(async () => { await this.mail.practice(); this.mail.work(); }, 'Practice mailbox connected'); }

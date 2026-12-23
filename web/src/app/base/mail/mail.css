@@ -15,3 +15,4 @@
 .wa-f{display:grid;gap:12px;padding:12px;border-radius:var(--radius);background:var(--wash)}
 .wa-first{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 .wa .chip.on{font-weight:var(--weight-medium)}
+.wa .late,.bp .late{align-items:start;white-space:normal}

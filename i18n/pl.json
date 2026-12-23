@@ -1509,6 +1509,7 @@
   "record.sequence_stopped_toast": "Zatrzymano {sequence} dla: {name}",
   "record.sequences": "Sekwencje",
   "record.unfinished": "Niedokończona wiadomość",
+  "record.unfinished_short": "Niedokończona",
   "record.unqualified": "Oznacz jako niekwalifikowany",
   "record.write_email": "Napisz e-mail",
   "report.case_hours": "Liczone tylko w godzinach pracy, od chwili, gdy zgłoszenie przyszło",

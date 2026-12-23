@@ -39,8 +39,7 @@ import { PasswordApi, Servers } from './api';
       @if (s.by === 'password' || s.by === 'ask') {
         <form class="bp-f" autocomplete="off" (submit)="$event.preventDefault(); connect()">
           @if (s.by === 'ask') {
-            <p class="bp-say">{{ t('mail.not_found', 'Its servers weren’t found. Your mail company calls these the incoming and outgoing server.') }}</p>
-            <p class="bp-say">{{ t('mail.only_forwards', 'It only forwards your mail? Connect the mailbox it goes to.') }}</p>
+            <p class="bp-say">{{ t('mail.not_found', 'Its servers weren’t found. Your mail company calls these the incoming and outgoing server. It only forwards your mail? Connect the mailbox it goes to.') }}</p>
           }
           <p class="bp-say">{{ t('mail.opens_all', 'This password opens the whole mailbox.') }}{{ about() && ' ' + about() }}
             @if (narrower()) { <a [routerLink]="setup()" [queryParams]="{ guide: 'google' }">{{ t('mail.narrower', 'Google’s Personal type opens less.') }}</a>}</p>
