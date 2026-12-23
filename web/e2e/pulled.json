@@ -580,7 +580,7 @@
     "of": 1
    },
    "empty_lookups": 0,
-   "touched": 3,
+   "touched": 1,
    "merged": [
     {
      "object": "organizations",
@@ -1046,7 +1046,8 @@
       "records": 0,
       "is_team": true
      }
-    ]
+    ],
+    "as_of": "6d9a0bb1e7d24cad"
    },
    "is_kept": true,
    "problems": 0,
@@ -1621,7 +1622,8 @@
      "records": 0,
      "is_team": true
     }
-   ]
+   ],
+   "as_of": "6d9a0bb1e7d24cad"
   },
   "is_kept": true,
   "problems": 0,
@@ -2157,7 +2159,8 @@
      "records": 0,
      "is_team": true
     }
-   ]
+   ],
+   "as_of": "74234e98afe7498f"
   },
   "is_kept": false,
   "problems": 0,
@@ -3159,7 +3162,8 @@
       "records": 0,
       "is_team": true
      }
-    ]
+    ],
+    "as_of": "6d9a0bb1e7d24cad"
    },
    "is_kept": true,
    "problems": 0,

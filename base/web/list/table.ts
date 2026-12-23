@@ -2,6 +2,8 @@ import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, ElementRef, OutputEmitterRef, afterNextRender, computed, effect, inject, input, model, output, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
+import { valueDashes } from '../marks/path';
+import { ListApi } from './api';
 import { Toasts } from '../../ui';
 import { called, daysTo, span, stalled } from '../format';
 import { t } from '../i18n';
@@ -155,7 +157,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             <b>@if (ticks()) {<app-task [done]="api.closed(o.name, r)" />}@if (numbered() && r['subject']) {{{ r['subject'] }} <span class="meta">{{ called(r[nameOf()]) }}</span>} @else {{{ called(r[nameOf()]) }}}</b>
             @if (sum().amount; as f) {<span class="amt">@if (r[f.name] != null) {{{ api.money(r[f.name]) }}}</span>}
             <span class="l2">
-              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (!api.isPath(api.pipeline(o.name))) {<app-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</app-status>} @else {<app-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (r[path() ?? '']; as v) {<app-stage [n]="api.valueDashes(o.name, v)" [label]="v" />@if (!lineOf(r).length) {<span class="stn">{{ v }}</span>}}
+              @if (sum().stage; as f) {@if (r[f.name] == null) {} @else if (!api.isPath(api.pipeline(o.name))) {<app-status [tone]="api.tone(r[f.name])">{{ api.stage(r[f.name])?.name }}</app-status>} @else {<app-stage [n]="api.dashes(r[f.name])" [label]="api.stage(r[f.name])?.name ?? ''" />@if (!lineOf(r).length) {<span class="stn">{{ api.stage(r[f.name])?.name }}</span>}}} @else if (r[path() ?? '']; as v) {<app-stage [n]="valueDashes(api, o.name, v)" [label]="v" />@if (!lineOf(r).length) {<span class="stn">{{ v }}</span>}}
               <span class="nx">
                 @for (f of lineOf(r); track f.name) {
                   <span class="nxp"><app-value [object]="o.name" [field]="f" [rec]="r" [bare]="true" [plain]="true" /></span>
@@ -261,6 +263,8 @@ export class Table {
     setTimeout(() => this.host.nativeElement.querySelector<HTMLElement>(`th[data-f="${f.name}"] .th-b`)?.focus());
   }
   protected readonly api = inject(Api);
+  protected readonly valueDashes = valueDashes;
+  private readonly lists = inject(ListApi);
   private readonly toasts = inject(Toasts);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
@@ -321,7 +325,7 @@ export class Table {
   protected readonly widest = computed(() => Math.max(1, ...this.rows().map(r => +(r[this.sum().amount?.name ?? ''] ?? 0))));
   protected readonly t = t;
   protected readonly called = called;
-  protected stallSpan() { return span(this.api.stallDays(this.object().name) * 1440); }
+  protected stallSpan() { return span(this.lists.stallDays(this.object().name) * 1440); }
   protected waited(since: string) { return span((Date.now() - Date.parse(since)) / 60000); }
   protected readonly editing = signal<{ id: number; field: string } | undefined>(undefined);
   protected readonly draft = signal<Rec>({});

@@ -33,7 +33,12 @@ func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 		want         string
 	}{
 		{"GET", "/api/bound?object=boat&ids=1", nil, "403 403 200 403"},
-		{"POST", "/api/bound/boat/1", map[string]any{"kind": "chore", "from": 5}, "403 403 404 403"},
+		{"POST", "/api/bound/boat/1", map[string]any{"kind": "chore", "from": 5}, "403 403 404 404"},
+		{"GET", "/api/bound/boat/1", nil, "405 405 405 405"},
+		{"POST", "/api/bound/boat/1/part", map[string]any{"kind": "chore", "from": 5}, "404 404 404 404"},
+		{"GET", "/api/linked/boat/1", nil, "200 200 200 403"},
+		{"POST", "/api/linked/boat/1", map[string]any{"app": "yard", "kind": "chore", "there": 5}, "404 404 404 403"},
+		{"POST", "/api/linked/boat/1/part", map[string]any{"app": "yard", "kind": "chore", "there": 5}, "404 404 404 403"},
 		{"POST", "/api/bound", map[string]any{"object": "boat", "id": 1, "kind": "chore", "from": 5, "did": "gone"}, "403 403 403 200"},
 		{"GET", "/api/bound/tools", nil, "403 403 200 200"},
 		{"GET", "/api/records/boat", nil, "200 200 200 200"},

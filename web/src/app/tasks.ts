@@ -1,6 +1,7 @@
 import { Component, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, input, signal, viewChild, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from './base/api';
+import { RecordApi } from './base/record/api';
 import { SalesApi } from './sales-api';
 import { daysTo, isoDay, toDate, today, when } from './base/format';
 import { plural } from './plural';
@@ -128,6 +129,7 @@ type Load = { state: 'loading' } | { state: 'ready'; tasks: Rec[]; next?: string
 })
 export class Tasks {
   protected readonly api = inject(Api);
+  private readonly records = inject(RecordApi);
   private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
@@ -300,7 +302,7 @@ export class Tasks {
   protected async take(task: Rec) {
     const me = this.api.me()!.id;
     try {
-      await this.api.take('task', task['id']);
+      await this.records.take('task', task['id']);
       this.toasts.show(t('tasks.took', 'You took {subject}', { subject: task['subject'] }), {
         undo: async () => {
           await this.api.change('task', task['id'], { owner_id: null }, { owner_id: me }).catch(e => this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')));

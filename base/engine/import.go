@@ -96,38 +96,39 @@ CREATE TABLE setup_count (
 ) STRICT, WITHOUT ROWID;`
 
 type ImportRun struct {
-	ID         int64      `json:"id"`
-	Kind       string     `json:"kind"`
-	Source     string     `json:"source"`
-	Name       string     `json:"file_name"`
-	State      string     `json:"state"`
-	DryRun     bool       `json:"is_dry_run"`
-	FlowsOn    bool       `json:"has_flows_on"`
-	Received   int64      `json:"received_bytes"`
-	Total      int64      `json:"total_bytes"`
-	Error      string     `json:"error,omitempty"`
-	StartedAt  string     `json:"started_at"`
-	StartedBy  *int64     `json:"started_by"`
-	FinishedAt *string    `json:"finished_at"`
-	Reading    bool       `json:"is_reading,omitempty"`
-	Undoing    bool       `json:"is_undoing,omitempty"`
-	UndoBy     string     `json:"undo_until,omitempty"`
-	Progress   *Tally     `json:"progress,omitempty"`
-	Share      int64      `json:"share,omitempty"`
-	Phase      string     `json:"phase,omitempty"`
-	Tried      bool       `json:"is_tried,omitempty"`
-	StuckJob   int64      `json:"stuck_job,omitempty"`
-	FailedIn   string     `json:"failed_in,omitempty"`
-	KeyRefused bool       `json:"is_key_refused,omitempty"`
-	Line       string     `json:"line,omitempty"`
-	DayFirst   bool       `json:"is_day_first,omitempty"`
-	Undone     *Undid     `json:"undo,omitempty"`
-	Pulled     []PullStep `json:"pulled"`
-	Waiting    string     `json:"waiting,omitempty"`
-	Since      *string    `json:"since_at,omitempty"`
-	HasToken   bool       `json:"has_token,omitempty"`
-	IsPull     bool       `json:"is_pull,omitempty"`
-	From       string     `json:"from,omitempty"`
+	ID         int64   `json:"id"`
+	Kind       string  `json:"kind"`
+	Source     string  `json:"source"`
+	Name       string  `json:"file_name"`
+	State      string  `json:"state"`
+	DryRun     bool    `json:"is_dry_run"`
+	FlowsOn    bool    `json:"has_flows_on"`
+	Received   int64   `json:"received_bytes"`
+	Total      int64   `json:"total_bytes"`
+	Error      string  `json:"error,omitempty"`
+	StartedAt  string  `json:"started_at"`
+	StartedBy  *int64  `json:"started_by"`
+	FinishedAt *string `json:"finished_at"`
+	Reading    bool    `json:"is_reading,omitempty"`
+	Undoing    bool    `json:"is_undoing,omitempty"`
+	UndoBy     string  `json:"undo_until,omitempty"`
+	Progress   *Tally  `json:"progress,omitempty"`
+	Share      int64   `json:"share,omitempty"`
+	Phase      string  `json:"phase,omitempty"`
+	Tried      bool    `json:"is_tried,omitempty"`
+	StuckJob   int64   `json:"stuck_job,omitempty"`
+	FailedIn   string  `json:"failed_in,omitempty"`
+	KeyRefused bool    `json:"is_key_refused,omitempty"`
+	Line       string  `json:"line,omitempty"`
+	// DayFirst is what 5/12/2026 is, once somebody has said.
+	DayFirst *bool      `json:"is_day_first,omitempty"`
+	Undone   *Undid     `json:"undo,omitempty"`
+	Pulled   []PullStep `json:"pulled"`
+	Waiting  string     `json:"waiting,omitempty"`
+	Since    *string    `json:"since_at,omitempty"`
+	HasToken bool       `json:"has_token,omitempty"`
+	IsPull   bool       `json:"is_pull,omitempty"`
+	From     string     `json:"from,omitempty"`
 	// Held is a pull that waits for whoever began it to read its Survey and go on.
 	Held   bool            `json:"is_held,omitempty"`
 	Survey json.RawMessage `json:"survey,omitempty"`
@@ -185,7 +186,7 @@ type Summary struct {
 	Drafted    map[int]string    `json:"drafted,omitempty"`
 	Made       []Made            `json:"made,omitempty"`
 	File       string            `json:"file,omitempty"`
-	DayFirst   bool              `json:"day_first,omitempty"`
+	DayFirst   *bool             `json:"day_first,omitempty"`
 	Spread     []bundle.Object   `json:"spread,omitempty"`
 	IsSpread   bool              `json:"is_spread,omitempty"`
 	FailedIn   string            `json:"failed_in,omitempty"`
@@ -206,7 +207,10 @@ type quiet struct{}
 
 func hushed(ctx context.Context) bool { return ctx.Value(quiet{}) != nil }
 
+const importRun = "import_run"
+
 func (e *Engine) imports() {
+	e.Signal(importRun, false)
 	e.jobs["import_pull"] = e.PullJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {
@@ -511,6 +515,7 @@ func (e *Engine) StopImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, Refusing(409, i18n.T("import.not_loading", "This import isn't loading."))
 	}
+	e.Changed(Event{Object: importRun, ID: id})
 	return e.RunOf(ctx, id)
 }
 
@@ -532,6 +537,7 @@ func (e *Engine) ReadDays(ctx context.Context, v *Viewer, id int64, dayFirst boo
 	if err := e.Queue(ctx, e.db, "import_stage", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 
@@ -585,8 +591,20 @@ func (e *Engine) DropStaging(id int64) {
 func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 	abs := e.importAbs(id, "db")
 	if fresh {
-		for _, ext := range []string{"db", "db-wal", "db-shm"} {
+		// Made under another name first: a page may look at any moment, and finds it whole or not at all.
+		for _, ext := range []string{"db", "db-wal", "db-shm", "new"} {
 			e.Data.Remove(e.importFile(id, ext))
+		}
+		db, err := sql.Open("sqlite", e.importAbs(id, "new"))
+		if err != nil {
+			return nil, err
+		}
+		_, err = db.Exec(StagingSQL)
+		if err = errors.Join(err, db.Close()); err == nil {
+			err = e.Data.Rename(e.importFile(id, "new"), e.importFile(id, "db"))
+		}
+		if err != nil {
+			return nil, err
 		}
 	} else if _, err := os.Stat(abs); err != nil {
 		return nil, Refusing(400, i18n.T("import.staging_gone", "This import's staging is gone: it is removed a week after a run is left. Upload the file again."))
@@ -596,12 +614,6 @@ func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if fresh {
-		if _, err := db.Exec(StagingSQL); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
 	return db, nil
 }
 
@@ -843,10 +855,12 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 }
 
 func (e *Engine) how(r *ImportRun) bundle.How {
-	if e.sheet == nil {
-		return bundle.UsualHow
+	how := bundle.UsualHow
+	if e.sheet != nil {
+		how = bundle.How{Folds: true, Zone: e.Catalog().zone, IDs: e.sheet.IDs, Picks: true, Mostly: true}
 	}
-	return bundle.How{Folds: true, Zone: e.Catalog().zone, DayFirst: r.Summary.DayFirst, IDs: e.sheet.IDs, Picks: true, Mostly: true}
+	how.DayFirst = r.Summary.DayFirst != nil && *r.Summary.DayFirst
+	return how
 }
 
 func (l *loader) how() bundle.How { return l.e.how(l.r) }

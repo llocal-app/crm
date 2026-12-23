@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	base "github.com/llocal-app/crm/base/engine"
@@ -55,6 +56,8 @@ func (e *Engine) escalations() {
 			k.Bad("trigger_detail.to", base.Refusing(400, i18n.T("flow.issue_to", "An issue moves to do, in progress or done, or is closed without a fix.")))
 		}
 	}})
+	e.Notices(map[string]i18n.Msg{sameIssue: i18n.T("notice.same_issue", "An issue turned out to be the same as another")})
+	e.NoticeSays(e.saysWhichIssue)
 	e.Trigger("issue_released", base.Trigger{App: tracker, Check: onCases})
 	tells := func(words string) []base.Step {
 		return []base.Step{{Do: "tell", Owner: true, Message: words}, {Do: "tell", Field: "escalated_by_id", If: "EscalatedById <> OwnerId", Message: words}}
@@ -78,6 +81,15 @@ func heardOfIssue(w *base.Work, h base.Heard) error {
 	if h.Did == "bound" || h.Was.Tone == h.Now.Tone {
 		return nil
 	}
+	if h.Now.Tone == same {
+		people, err := w.IDs(`SELECT u.id FROM _user u WHERE u.gone_at IS NULL AND u.id IN (SELECT owner_id FROM record WHERE id = ?1 UNION SELECT escalated_by_id FROM support_case WHERE id = ?1)`, h.Record)
+		for _, who := range people {
+			err = base.CmpErr(err, w.NotifyWith(who, sameIssue, h.Record, "", ""))
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if h.Now.Tone == "out" {
 		if err := w.StartFlows("issue_released", kase, h.Record, "", nil, nil, nil); err != nil {
 			return err
@@ -90,6 +102,42 @@ func heardOfIssue(w *base.Work, h base.Heard) error {
 		to := own.(*IssueMoved).To
 		return to == "" || to == now
 	})
+}
+
+// same is how an issue stands that was closed as the same as another, until that one is over too, and sameIssue the notice of it.
+const (
+	same      = "same"
+	sameIssue = "same_issue"
+)
+
+// saysWhichIssue says of such a notice which issue it is the same as and how that is, as the tracker tells whoever opens the bell.
+func (e *Engine) saysWhichIssue(ctx context.Context, v *base.Viewer, all []base.Notice) error {
+	soon, done := context.WithTimeout(ctx, 3*time.Second)
+	defer done()
+	said := map[int64]string{}
+	for i, n := range all {
+		kase := base.Num(n.Record)
+		if n.Kind != sameIssue || kase == 0 {
+			continue
+		}
+		words, known := said[kase]
+		if !known {
+			// A tracker that doesn't answer leaves the bell as it is.
+			bound, _ := e.BoundTo(soon, v, "case", kase)
+			for _, b := range bound {
+				for _, is := range b.Records {
+					if slices.ContainsFunc(is.Ends, func(x base.End) bool { return x.Tone == same }) {
+						words = is.Key + ": " + is.Note
+					}
+				}
+			}
+			said[kase] = words
+		}
+		if words != "" {
+			all[i].Says = words
+		}
+	}
+	return nil
 }
 
 // reached is where an issue is on its way: one that is out was done before.
@@ -164,7 +212,8 @@ type Escalating struct {
 	quoted   *base.Prose
 }
 
-// EscalatesTo starts with a type and a project asked for, and offers what is broken as a bug where none is.
+// EscalatesTo starts with the first project where none is asked for, and with what is broken as a bug where the type asked for isn't one
+// of its. A project asked for that takes no issue from the person is no other instead: Project is empty.
 func (e *Engine) EscalatesTo(ctx context.Context, v *base.Viewer, project, typ string) (*Where, error) {
 	if err := e.LinkedTo(tracker); err != nil {
 		return nil, err
@@ -188,11 +237,18 @@ func (e *Engine) EscalatesTo(ctx context.Context, v *base.Viewer, project, typ s
 	if err := ask("list_projects", map[string]any{"takes_issues": true}, &there); err != nil {
 		return nil, err
 	}
-	if len(there.Records) == 0 {
+	out := &Where{Projects: there.Records, Priorities: there.Priorities, Needs: []Need{}}
+	i := slices.IndexFunc(there.Records, func(p Takes) bool { return project == "" || p.Key == project })
+	switch {
+	case i < 0 && !v.Present():
+		return nil, base.Refusing(403, i18n.T("escalate.let_in", "{project} isn’t open to {app} by itself yet. In {there}, add it under that project’s Access, as a member.", "project", project, "there", e.LinkedApp(tracker).Name))
+	case len(there.Records) == 0:
 		return nil, base.Refusing(403, i18n.T("escalate.nowhere", "There’s no project there you may make an issue in."))
+	case i < 0:
+		return out, nil
 	}
-	at := there.Records[max(0, slices.IndexFunc(there.Records, func(p Takes) bool { return p.Key == project }))]
-	out := &Where{Project: at.Key, Type: typ, Projects: there.Records, Priorities: there.Priorities, Needs: []Need{}}
+	at := there.Records[i]
+	out.Project, out.Type = at.Key, typ
 	if !slices.Contains(at.Types, typ) {
 		if out.Type = at.Bug; out.Type == "" && len(at.Types) > 0 {
 			out.Type = at.Types[0]
@@ -216,12 +272,19 @@ func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64, proje
 	if !e.MayChange(ctx, v, "case", id) {
 		return nil, base.Refusing(403, i18n.T("escalate.cant", "You can’t change this case, so you can’t escalate it."))
 	}
-	if project == "" {
+	asked := project
+	if asked == "" {
 		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT project, type FROM escalated WHERE team_id = ?`, row["owner_team_id"]).Scan(&project, &typ), sql.ErrNoRows); err != nil {
 			return nil, err
 		}
 	}
 	where, err := e.EscalatesTo(ctx, v, project, typ)
+	if err == nil && where.Project == "" {
+		if asked != "" {
+			return nil, closed(asked)
+		}
+		where, err = e.EscalatesTo(ctx, v, "", "")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -423,8 +486,19 @@ func (e *Engine) escalateStep() {
 			if err != nil {
 				return nil, err
 			}
-			if where.Project != own.Project {
-				return []base.FieldError{base.WrongAs("project", base.Refusing(400, i18n.T("flow.escalate_gone", "You can’t make issues in {project}: choose another project.", "project", own.Project)))}, nil
+			if where.Project == "" {
+				return []base.FieldError{base.WrongAs("project", closed(own.Project))}, nil
+			}
+			// Whoever saves it may do there what the flow, which is nobody, may not.
+			var no *base.Error
+			if _, err := e.goes(ctx, own); errors.As(err, &no) {
+				on := "project"
+				for _, f := range no.Fields {
+					on = f.Field
+				}
+				return []base.FieldError{base.WrongAs(on, err)}, nil
+			} else if err != nil {
+				return nil, err
 			}
 			for _, need := range where.Needs {
 				if v := own.Fields[need.Name]; v == nil || v == "" {
@@ -433,6 +507,19 @@ func (e *Engine) escalateStep() {
 			}
 			return wrong, nil
 		}})
+}
+
+func closed(project string) error {
+	return base.Refusing(403, i18n.T("flow.escalate_gone", "You can’t make issues in {project}: choose another project.", "project", project))
+}
+
+// goes is where the step's issue goes with nobody there, which is where it says and nowhere else.
+func (e *Engine) goes(ctx context.Context, own *EscalateStep) (*Where, error) {
+	where, err := e.EscalatesTo(ctx, nil, own.Project, own.Type)
+	if err == nil && own.Type != "" && where.Type != own.Type {
+		err = base.RefusingOn("type", i18n.T("flow.escalate_type", "{project} has no {type}: choose another type.", "project", own.Project, "type", own.Type))
+	}
+	return where, err
 }
 
 func (e *Engine) hasIssue(ctx context.Context, q base.Queryer, id int64) bool {
@@ -444,7 +531,7 @@ func (e *Engine) escalateAhead(d *base.Doing) (string, error) {
 	if e.hasIssue(d.Ctx, d.Q, id) {
 		return "", nil
 	}
-	where, err := e.EscalatesTo(d.Ctx, nil, own.Project, own.Type)
+	where, err := e.goes(d.Ctx, own)
 	if err != nil {
 		return "", err
 	}
@@ -466,7 +553,7 @@ func (e *Engine) escalateAhead(d *base.Doing) (string, error) {
 	if reporter.Valid {
 		values["reporter"] = reporter.String
 	}
-	answer, err := e.Siblings.AsUs(d.Ctx, tracker, "add_issue", map[string]any{"issues": []any{values}})
+	answer, err := e.Siblings.AsUs(d.Ctx, tracker, "add_issue", map[string]any{"issues": []any{values}, "for": map[string]any{"kind": "case", "id": id}})
 	if err != nil {
 		return "", err
 	}
@@ -475,6 +562,9 @@ func (e *Engine) escalateAhead(d *base.Doing) (string, error) {
 		return "", err
 	}
 	if made.Stand, err = e.AskBound(d.Ctx, "case", id, tracker, issue, made.ID); err != nil {
+		if refused := (*base.Error)(nil); errors.As(err, &refused) {
+			err = base.Refusing(http.StatusBadGateway, i18n.T("flow.escalate_unlinked", "{key} was made, but linking it to the case failed: {why} Tried again, it is {key} that is linked.", "key", made.Key, "why", refused.Error()))
+		}
 		return "", err
 	}
 	kept, err := json.Marshal(made)

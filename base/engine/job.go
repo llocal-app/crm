@@ -210,6 +210,32 @@ func (e *Engine) hurry() {
 	}()
 }
 
+// goesOn tells the pages that show a move what was done to it elsewhere, and has it go on with no page open until it waits for
+// somebody, ends or fails. Where the app stops first, the tick goes on with it.
+func (e *Engine) goesOn(run int64) {
+	e.Changed(Event{Object: importRun, ID: run})
+	if !e.hurries || e.going.Add(1) > 1 {
+		return
+	}
+	go func() {
+		for {
+			seen := e.going.Load()
+			for e.Exists(context.Background(), e.db, `SELECT 1 FROM job WHERE kind IN ('import_pull', 'import_stage', 'import_load', 'import_undo') AND failed_at IS NULL AND run_at <= ?`, e.Now().Add(soon).UTC().Format(Stamp)) == nil {
+				// Another at work on it, as an open page is, has its slice for a moment.
+				if worked, _, err := e.WorkFor(context.Background(), time.Minute); err != nil {
+					log.Printf("a move under way: %v", err)
+					break
+				} else if worked == 0 {
+					e.Sleep(time.Second)
+				}
+			}
+			if e.going.Add(-seen) == 0 {
+				return
+			}
+		}
+	}()
+}
+
 // later looks again once a moment has passed.
 func (e *Engine) later() {
 	if e.hurries {
@@ -296,7 +322,7 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
+	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", hiding: "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", setUp: "Starting flows on a change to the settings", "flow_clock": "A flow’s clock", "flow_check": "Checking that flows can still run",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
@@ -559,6 +585,9 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 	}
 	return nil
 }
+
+// hiding writes an object's records into search again without a field that was hidden from somebody.
+const hiding = "hide"
 
 func (e *Engine) reindex(ctx context.Context, j *Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)

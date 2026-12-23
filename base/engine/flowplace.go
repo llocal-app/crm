@@ -27,6 +27,8 @@ type FlowPlaces struct {
 	Page func(ctx context.Context, q Queryer, place int64) (string, error)
 	// People are who works there, whom work may be handed round.
 	People func(ctx context.Context, q Queryer, place int64) ([]int64, error)
+	// Suits says whether a ready-made flow can do what it says in a place.
+	Suits func(ctx context.Context, q Queryer, place int64, f FlowSpec) (bool, error)
 }
 
 func (e *Engine) FlowsKeptTo(p FlowPlaces) { e.flowPlaces = &p }

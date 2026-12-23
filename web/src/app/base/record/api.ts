@@ -28,6 +28,7 @@ export class RecordApi {
   private readonly api = inject(Api);
   private readonly injector = inject(Injector);
 
+  take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
   path(object: string, id: number) { return firstValueFrom(this.http.get<Path>(`/api/records/${object}/${id}/path`)); }
   next(object: string, id: number) { return firstValueFrom(this.http.get<Next>(`/api/records/${object}/${id}/next`)); }
   move(object: string, id: number, stage: number, values: Rec = {}, was: Rec = {}) { return firstValueFrom(this.http.post<{ moved: boolean; record?: Rec; needs?: Need[]; held?: string }>(`/api/records/${object}/${id}/move`, { stage, values, was })).then(held); }

@@ -51,6 +51,7 @@ type Engine struct {
 	hurries   bool
 	hurried   atomic.Int32
 	runner    sync.Mutex
+	going     atomic.Int64
 	Outside   func(netip.AddrPort) bool
 	Free      func() (int64, error) // what is left of the disk, in bytes
 	PullHosts func(vendor, host string) bool
@@ -209,7 +210,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	e := &Engine{App: app, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
 		ToAll: func(v *Viewer, kind string) bool { return kind != "view" || v.Admin }}
 	e.jobs = map[string]func(context.Context, *Job) error{
-		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
+		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts, e.Free = e.VendorHost, e.free
 	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {

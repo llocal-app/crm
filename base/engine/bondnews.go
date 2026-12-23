@@ -216,7 +216,7 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 			h.Now = n.Stand
 			moved := h.Now.Tone != h.Was.Tone
 			if err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?1, tone = ?2, is_over = ?3, gone_at = NULL, called = NULL, moved_at = iif(?4, ?5, moved_at),
-				ends = iif(?4 AND ?3, json_insert(ends, '$[#]', json_object('at', ?5, 'tone', ?2)), ends) WHERE id = ?6`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, moved, w.Now, id); err == nil && gone {
+				ends = iif(?4 AND (?3 OR ?2 = 'same'), json_insert(ends, '$[#]', json_object('at', ?5, 'tone', ?2)), ends) WHERE id = ?6`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, moved, w.Now, id); err == nil && gone {
 				err = w.mark(b, n.ID, n.From, "back", nil, whose)
 			}
 		}

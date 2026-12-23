@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, input, signal, untracked } from '@
 import { Rec } from '../../base/api';
 import { daysTo, first, when } from '../../base/format';
 import { t } from '../../base/i18n';
+import { ListApi } from '../../base/list/api';
 import type { RelatedList } from '../../base/record/api';
 import { Act, List, RecordKind, RecordView, Way } from '../../base/record/kind';
 import { SalesApi } from '../../sales-api';
@@ -21,6 +22,7 @@ class OpenTasks {
 }
 
 export class Sold extends RecordKind {
+  private readonly many = inject(ListApi);
   protected readonly sales = inject(SalesApi);
   protected readonly mail = inject(MailApi);
   override readonly talk: SalesTalk = new SalesTalk(this.page, this);
@@ -81,6 +83,6 @@ export class Sold extends RecordKind {
   }
   override hand() {
     const tasks = this.moves() ? this.open() : [];
-    return async (owner: number) => { if (tasks.length) await this.api.bulk('task', tasks, { values: { owner_id: owner } }); };
+    return async (owner: number) => { if (tasks.length) await this.many.bulk('task', tasks, { values: { owner_id: owner } }); };
   }
 }

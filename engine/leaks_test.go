@@ -73,6 +73,16 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 		t.Fatalf("a searchable field is not found: %v", hits)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "notes__c", map[string]string{"viewer": "hidden"}))
+	// Nothing else is gone meanwhile: he finds it by its name, and whoever sees the field by what is in it.
+	for _, finds := range []struct {
+		who   *base.Viewer
+		words string
+	}{{viewerVic, "acme"}, {ana, "acme"}, {ana, "quagmire"}} {
+		hits, page := must(e.Find(ctx, finds.who, finds.words, "", false, 20))(t), must(e.List(ctx, finds.who, base.Query{Object: "account", Words: finds.words}))(t)
+		if len(hits) != 1 || len(page.Records) != 1 {
+			t.Errorf("%s finds the account by %q: %d, and in a list %d", finds.who.Name, finds.words, len(hits), len(page.Records))
+		}
+	}
 	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 0 {
 		t.Errorf("a field hidden from Vic is still searched for him: %v", hits)
 	}
@@ -91,7 +101,7 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Memo", Type: "text", Searchable: true}))(t)
 	ok(t, e.Update(ctx, ana, "account", must(e.Find(ctx, ana, "acme", "", false, 20))(t)[0].ID, map[string]any{"memo__c": "kerfuffle"}, nil))
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "phone", map[string]string{"viewer": "read_only"}))
-	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind = 'reindex'`); err != nil {
+	if _, err := e.DB().Exec(`UPDATE job SET progress = json_object('after', (SELECT max(id) FROM record)) WHERE kind IN ('reindex', 'hide')`); err != nil {
 		t.Fatal(err)
 	}
 	ok(t, e.SetFieldAccess(ctx, ana, "account", "memo__c", map[string]string{"viewer": "hidden"}))
@@ -100,6 +110,19 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	}
 	if hits := must(e.Find(ctx, viewerVic, "kerfuffle", "", false, 20))(t); len(hits) != 0 {
 		t.Errorf("a field hidden while search was being written again is still searched: %v", hits)
+	}
+}
+
+// Taken out of search and then hidden, a field is still in what search holds, and he doesn't find it by that.
+func TestAFieldOutOfSearchIsHiddenAtOnce(t *testing.T) {
+	e := start(t)
+	cast(t, e)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Notes", Type: "text", Searchable: true}))(t)
+	must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme", "notes__c": "quagmire"}))(t)
+	ok(t, e.ChangeField(ctx, ana, "account", "notes__c", map[string]any{"is_searchable": false}))
+	ok(t, e.SetFieldAccess(ctx, ana, "account", "notes__c", map[string]string{"viewer": "hidden"}))
+	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 0 {
+		t.Errorf("a field hidden from Vic is still searched for him: %v", hits)
 	}
 }
 
