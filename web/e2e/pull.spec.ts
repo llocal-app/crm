@@ -85,11 +85,10 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await page.getByRole('button', { name: 'Pull again' }).click();
   await page.waitForURL(/\/setup\/import\/905$/);
   await expect(pulling.getByText('Reading what is there')).toBeVisible();
-  // A page that can no longer look says so, with a way to look again, rather than seeming to read on.
+  // A page that can no longer look says so, and asks again by itself.
   await page.unroute(/\/api\/setup\/imports\/905$/);
   await page.route(/\/api\/setup\/imports\/905$/, r => r.abort());
-  await expect(page.getByRole('alert').getByRole('heading')).toHaveText('This move didn’t load', { timeout: 10_000 });
-  await expect(page.getByRole('alert').getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(pulling.getByText('No answer just now. This page asks again by itself.')).toBeVisible({ timeout: 20_000 });
   await whole(page, '26-pull-unreachable');
   await page.unroute(/\/api\/setup\/imports\/905$/);
   // A key Zendesk no longer takes can't pull again: connecting again with a new one is the one way on, as its sentence says.
