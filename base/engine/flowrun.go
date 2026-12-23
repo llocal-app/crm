@@ -725,7 +725,7 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		out, err := x.step(ctx, i, began)
 		if x.long != nil {
 			// What an outside address answered isn't asked for twice.
-			if err = x.workOut(ctx); err == nil && x.ahead == nil && time.Since(began) > Slice {
+			if err = x.workOut(ctx); err == nil && x.ahead == nil && time.Since(began) > apiece {
 				err = x.later()
 			}
 			if err == nil {
