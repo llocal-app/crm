@@ -2,13 +2,15 @@
 //
 //	go run github.com/llocal-app/crm/base/cmd/mailhost -user ada.pine@gmail.com -gmail
 //
-// It prints what to set as <APP>_HOSTS, so that the app reaches it in place of the real one.
+// It prints what to set as <APP>_HOSTS, so that the app reaches it in place of the real one. On its fourth port,
+// /arrive?from=&to=&subject=&text= has a message come and /password?is= changes the password.
 package main
 
 import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"strings"
 	"time"
@@ -22,7 +24,7 @@ func main() {
 	gmail := flag.Bool("gmail", false, "answer as Gmail does")
 	imap := flag.String("imap", "", "the IMAP server it stands in for")
 	smtp := flag.String("smtp", "", "the SMTP server it stands in for")
-	port := flag.Int("port", 8810, "the first of its three ports")
+	port := flag.Int("port", 8810, "the first of its four ports")
 	flag.Parse()
 	names := []string{"imap.pine.example", "smtp.pine.example"}
 	if *gmail {
@@ -44,5 +46,9 @@ func main() {
 		hosts = append(hosts, at+"="+stand)
 	}
 	fmt.Println(strings.Join(hosts, ","))
-	select {}
+	http.HandleFunc("/arrive", func(_ http.ResponseWriter, r *http.Request) {
+		h.Arrive(fmt.Sprintf("From: %s\nTo: %s\nSubject: %s\nMessage-ID: <%d@arrives.example>\n\n%s\n", r.FormValue("from"), r.FormValue("to"), r.FormValue("subject"), time.Now().UnixNano(), r.FormValue("text")), time.Now())
+	})
+	http.HandleFunc("/password", func(_ http.ResponseWriter, r *http.Request) { h.Change(r.FormValue("is")) })
+	log.Fatal(http.ListenAndServe(fmt.Sprintf("127.0.0.1:%d", *port+3), nil))
 }

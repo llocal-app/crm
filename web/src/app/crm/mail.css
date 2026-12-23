@@ -233,3 +233,4 @@ app-free{display:grid;gap:8px;min-width:0}
   .gs-guess b{flex:1 0 auto;max-width:calc(100% - 36px);overflow:hidden;text-overflow:ellipsis}
   .gs-guess .btn{min-height:44px}
 }
+.th-remind{gap:4px}.th-remind .x{display:grid;place-items:center;min-height:0;margin-inline-end:-4px}

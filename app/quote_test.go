@@ -60,6 +60,9 @@ func TestAQuoteIsADocument(t *testing.T) {
 	if status, said, field := c.ask(ana, "PUT", "/api/setup/company", map[string]any{"name": "N", "currency": "USD", "time_zone": "UTC", "document_email": "not an address"}); status != 400 || field != "document_email" {
 		t.Errorf("a document email that is no address: %d %s %s", status, field, said)
 	}
+	if got := c.get(ana, "PUT", "/api/setup/company", map[string]any{"name": "Northwind", "currency": "USD", "time_zone": "UTC", "hours": []any{}}); got["document_address"] != settings["document_address"] || got["tax_rate"] != 6.6 {
+		t.Errorf("what wasn't sent of the company's papers: %v", got)
+	}
 	q := c.aQuote("Acme: 40 seats", nil)
 	if q["terms"] != "Net 30. Prices hold while the quote does." || !strings.HasPrefix(q["number"].(string), "Q-") || strings.HasPrefix(q["number"].(string), "Q-0") {
 		t.Errorf("a new quote: %v %v", q["terms"], q["number"])
