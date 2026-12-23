@@ -51,6 +51,15 @@ func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) 
 	return err
 }
 
+// Carries refuses files that are too much for one letter: no mailbox sends more.
+func (w *Work) Carries(files []int64) error {
+	var size int64
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(sum(size), 0) FROM file WHERE id IN (`+Ints(files)+`)`).Scan(&size); err != nil || size <= FileMost {
+		return err
+	}
+	return RefusingOn("file_ids", i18n.T("mail.heavy", "These files come to {size}, and a letter carries 25 MB. Leave some out, or send a link.", "size", Bytes(size)))
+}
+
 func (e *Engine) mail() {
 	e.mailSystems()
 	e.Sending(e.unseen)

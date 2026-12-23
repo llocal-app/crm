@@ -72,7 +72,6 @@ type registry struct {
 	filed        []func(w *Work, f *FileInfo, added bool) error
 	guard        func(w *Work, record int64) error
 	approved     map[string]func(*Work, Decision) error
-	largest      func() int64
 }
 
 func newRegistry() registry {

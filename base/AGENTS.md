@@ -93,7 +93,7 @@ own, by name:
 - `Loading` for what it keeps in memory beside the catalog, `Renaming` for what keeps a field by its name;
 - a step that waits for people: `w.Ask("kind", record, round, request, people...)` puts it in each one's bell and mail, and
   `e.Approved("kind", func(w, decision))` says what comes of each answer. `w.Unask` takes back what is still asked;
-- `CompanyPart` for what its company's settings hold beside the shared ones; `LargestFile` for one that keeps smaller files;
+- `CompanyPart` for what its company's settings hold beside the shared ones;
 - `Reports`, `Gadgets`, `Saves` and `SharedWith`, under "What is saved and shared";
 - a `Vendor` a move comes from, a `Signal` pages listen for, `SetupParts` an export carries, a `Demo`.
 
@@ -119,6 +119,10 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - A `Vendor` whose steps end with `There` is asked again what it has once all is in, for `Checks` to count by. `Busy` tells
   a refusal that is a wait, `Named` what a line is called there and its page, and `Unread` is the field in which a line says
   what of it was left out.
+
+A file over 8 MB comes a piece at a time (`engine/upload.go`): `StartUpload` says at once whether it fits in what the company
+lets one be (`company.largest_file`) and in the room there is, `AddPiece` writes what comes as it comes, and what a lost
+connection brought is kept. `RecordApi.addFile` does it in a page. Nothing holds a file in memory: `StageFile` and `File` stream.
 
 A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its history, flows and
 duplicates with it. What it reads, people too (`w.person`), it reads through itself: asking for another connection waits

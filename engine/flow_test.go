@@ -171,7 +171,7 @@ func TestTheRunner(t *testing.T) {
 		t.Errorf("a crash is told as %q", crash)
 	}
 	refused(t, e.RetryJob(ctx, ana, stuck[0].ID), 404, "no such job")
-	if state := must(e.WorkState(ctx, ana))(t); state.Due != 1 || state.GaveUp != 0 || state.ByItself {
+	if state := must(e.WorkState(ctx, ana))(t); state.Due != 0 || state.GaveUp != 0 || state.ByItself {
 		t.Errorf("the state of work: %+v", state)
 	}
 	if _, _, err := e.Tick(ctx); err != nil {
