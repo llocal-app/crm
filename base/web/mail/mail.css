@@ -13,3 +13,5 @@
 .wa-h{display:inline-flex;align-items:center;gap:6px;min-width:132px;color:var(--ink-soft)}
 .wa-l .x{margin-inline-end:-4px}
 .wa-f{display:grid;gap:12px;padding:12px;border-radius:var(--radius);background:var(--wash)}
+.wa-first{padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
+.wa .chip.on{font-weight:var(--weight-medium)}

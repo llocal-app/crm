@@ -38,12 +38,16 @@ import { PasswordApi, Servers } from './api';
       }
       @if (s.by === 'password' || s.by === 'ask') {
         <form class="bp-f" autocomplete="off" (submit)="$event.preventDefault(); connect()">
-          <p class="bp-say">{{ t('mail.opens_all', 'This password opens the whole mailbox.') }}
+          @if (s.by === 'ask') {
+            <p class="bp-say">{{ t('mail.not_found', 'Its servers weren’t found. Your mail company calls these the incoming and outgoing server.') }}</p>
+            <p class="bp-say">{{ t('mail.only_forwards', 'It only forwards your mail? Connect the mailbox it goes to.') }}</p>
+          }
+          <p class="bp-say">{{ t('mail.opens_all', 'This password opens the whole mailbox.') }}{{ about() && ' ' + about() }}
             @if (narrower()) { <a [routerLink]="setup()" [queryParams]="{ guide: 'google' }">{{ t('mail.narrower', 'Google’s Personal type opens less.') }}</a>}</p>
           @if (servers() || s.by === 'ask') {
             <div class="bp-two">
-              <div class="field"><label for="bp-i">{{ t('mail.imap', 'Reads from (IMAP)') }}</label><input id="bp-i" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.imap_example', 'imap.example.com')" [value]="imap()" (input)="imap.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['imap'] || null" /></div>
-              <div class="field"><label for="bp-s">{{ t('mail.smtp', 'Sends through (SMTP)') }}<app-info [text]="t('mail.smtp_about', 'On port 465. For 587, write it after the name: smtp.example.com:587.')" /></label><input id="bp-s" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.smtp_example', 'smtp.example.com')" [value]="smtp()" (input)="smtp.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['smtp'] || null" /></div>
+              <div class="field"><label for="bp-i">{{ t('mail.imap', 'Incoming server') }}<app-info [text]="t('mail.imap_about', 'The one for IMAP, on port 993.')" /></label><input id="bp-i" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.imap_example', 'imap.example.com')" [value]="imap()" (input)="imap.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['imap'] || null" /></div>
+              <div class="field"><label for="bp-s">{{ t('mail.smtp', 'Outgoing server') }}<app-info [text]="t('mail.smtp_about', 'The one for SMTP, on port 465. For 587, write it after the name: smtp.example.com:587.')" /></label><input id="bp-s" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.smtp_example', 'smtp.example.com')" [value]="smtp()" (input)="smtp.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['smtp'] || null" /></div>
               <div class="field"><label for="bp-u">{{ t('mail.user', 'User name, if not the address') }}</label><input id="bp-u" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="320" [value]="user()" (input)="user.set($any($event.target).value)" /></div>
             </div>
           }
@@ -65,6 +69,8 @@ export class ByPassword {
   readonly team = input<number>();
   /** The address of a mailbox connected before: only its password is asked again. */
   readonly known = input('');
+  /** Who reads what it brings, said before the password is typed. */
+  readonly about = input('');
   /** What the company's own apps can sign in to, and where an Admin sets one up. */
   readonly systems = input<string[]>([]);
   readonly setup = input('/setup/connections');
@@ -97,6 +103,7 @@ export class ByPassword {
       const s = await this.mail.servers(this.address());
       this.imap.set(s.imap);
       this.smtp.set(s.smtp);
+      this.user.set(s.user ?? '');
       this.servers.set(false);
       this.at.set(s);
     });

@@ -38,6 +38,7 @@ export const crm: Manifest = {
   more: [
     { label: () => t('shell.forecast', 'Forecast'), link: ['/forecast'], glyph: 'forecast', when: api => !!api.object('opportunity') },
     'duplicates', 'event', 'campaign', 'product', 'price_book',
+    { label: () => t('unfiled.title', 'From outside'), link: ['/unfiled'], glyph: 'mail', ...writes },
     { label: () => t('shell.prospecting', 'Prospecting'), link: ['/prospecting'], ...writes },
     { label: () => t('shell.sequences', 'Sequences'), link: ['/sequences'], glyph: 'sequence', ...writes },
     { label: () => t('shell.templates', 'Templates'), link: ['/templates'], glyph: 'saved', ...writes },
