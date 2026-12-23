@@ -2,7 +2,6 @@ import { Component, DestroyRef, computed, effect, inject, signal, untracked } fr
 import { Router, RouterLink } from '@angular/router';
 import { Api, linkedApps, refusal } from '../api';
 import { t } from '../i18n';
-import { app } from '../manifest';
 import { Glyph } from '../marks/marks';
 import { SetupApi } from '../setup/api';
 import { Toasts } from '../../ui/toasts';
@@ -59,10 +58,12 @@ export class SampleIn {
       alive = false;
       queueMicrotask(() => this.gone());
     });
-    // Whichever sample came first, the two are linked once: what someone parts after stays apart.
+    // Whichever sample came first, an Admin who opens either app has the two linked: the server knows which pairs are, or were.
+    let asked: number | undefined;
     effect(() => {
-      const done = `${app.id}.sample_linked`, run = String(this.api.cat()?.sample);
-      if (this.state() === 'done' && this.admin() && linkedApps().length && localStorage.getItem(done) !== run) untracked(() => this.setup.linkSample().then(x => x.linked && localStorage.setItem(done, run), () => {}));
+      const run = this.state() === 'done' && this.admin() && linkedApps().length ? this.api.cat()?.sample : undefined;
+      if (run && run !== asked) untracked(() => this.setup.linkSample().catch(() => {}));
+      asked = run;
     });
     effect(() => {
       if (!this.busy() || !this.admin()) return;

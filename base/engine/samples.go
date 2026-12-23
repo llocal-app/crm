@@ -26,7 +26,15 @@ type Demo struct {
 	Linked []Pairing
 }
 
-type Pairing struct{ Object, Title, App, Kind, Words string }
+// Pairing is a record of the sample and the one of a linked app's sample that goes with it, each by its whole title: Words is the other's.
+// Link puts the two together where that is no bond, and answers the record it made for it.
+type Pairing struct {
+	Object, Title, App, Kind, Words string
+	Link                            func(ctx context.Context, v *Viewer, here, there int64) (made int64, err error)
+}
+
+// pairedWith marks what Link made, by the app whose sample it is for.
+const pairedWith = "paired:"
 
 const SampleTag = "Sample"
 
@@ -88,33 +96,65 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	return e.RunOf(ctx, id)
 }
 
+// LinkSample links the sample here to that of a linked app, whichever came in first, as an Admin who may link both. No record that isn't
+// of a sample is touched, and two that somebody parted stay apart.
 func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
-	if _, state, err := e.SampleState(ctx); err != nil || state != "done" {
+	run, state, err := e.SampleState(ctx)
+	if err != nil || state != "done" {
 		return 0, err
 	}
 	for _, p := range e.demo.Linked {
-		if e.sibling(p.App) == nil {
-			continue
-		}
-		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{e.Catalog().ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
+		here, err := e.unpaired(ctx, v, p, run)
 		if err != nil {
 			return linked, err
+		}
+		if here == 0 {
+			continue
 		}
 		there, err := e.FindThere(ctx, v, p.App, p.Words, p.Kind)
 		if err != nil {
 			return linked, err
 		}
-		if i := slices.IndexFunc(there, func(x LinkedRecord) bool { return x.Sample && x.Tone != "done" }); i >= 0 && len(here.Records) > 0 {
-			if _, err := e.Bind(ctx, v, p.Object, Num(here.Records[0]["id"]), p.App, p.Kind, there[i].ID); err != nil {
-				return linked, err
-			}
-			linked++
+		i := slices.IndexFunc(there, func(x LinkedRecord) bool { return x.Sample && x.Title == p.Words && x.Tone != "done" })
+		if i < 0 {
+			continue
 		}
+		if p.Link == nil {
+			_, err = e.Bind(ctx, v, p.Object, here, p.App, p.Kind, there[i].ID)
+		} else if made, failed := p.Link(ctx, v, here, there[i].ID); failed != nil {
+			err = failed
+		} else {
+			_, err = e.db.ExecContext(ctx, `INSERT INTO external_ref (ref, record_id, import_run_id) VALUES (?, ?, ?)`, p.mark(), made, run)
+		}
+		if err != nil {
+			return linked, err
+		}
+		linked++
 	}
 	return linked, nil
+}
+
+func (p Pairing) mark() string { return pairedWith + p.App + ":" + p.Kind + ":" + p.Words }
+
+// unpaired is the sample's record of a pair that was never linked, or 0.
+func (e *Engine) unpaired(ctx context.Context, v *Viewer, p Pairing, run int64) (int64, error) {
+	if e.sibling(p.App) == nil || e.Exists(ctx, e.db, `SELECT 1 FROM external_ref WHERE ref = ?`, p.mark()) == nil {
+		return 0, nil
+	}
+	found, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{e.Catalog().ByName[p.Object].title.Name, "=", p.Title}}, Limit: 20})
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range found.Records {
+		if e.Exists(ctx, e.db, `SELECT 1 FROM external_ref WHERE record_id = ?1 AND import_run_id = ?2 AND NOT EXISTS (SELECT 1 FROM field_history WHERE record_id = ?1 AND event = 'bond' AND old_value LIKE ?3 || ' ' || ?4 || ' %')`,
+			r["id"], run, p.App, p.Kind) == nil {
+			return Num(r["id"]), nil
+		}
+	}
+	return 0, nil
 }
 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.
