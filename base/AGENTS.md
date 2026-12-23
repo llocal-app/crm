@@ -276,6 +276,7 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
   letter, written as it leaves for what they may still see and still want, and a second after the write for the kinds `AtOnce`.
+  Its `Shown` is the letter a test sends.
 - `e.Tells(object)` leaves telling people of an object's changes to the app, which calls `w.Ring`; `e.Apart` keeps
   kinds in the bell's second tab, `e.NoticeSays` fills in what each says, and `e.Watching` says who may have someone
   else follow a record.
@@ -462,7 +463,9 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 
 - a route, `a.Get(path, a.As(func(v, r) (any, error)))` or `a.Stream` for a download, and `a.Tool(route, …)`
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
-  adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
+  adds words and arguments to a shared tool, and `a.Alias` gives one an old name. An agent takes 32 KB at once: a reading tool with
+  nothing to narrow it by takes `rest`, and gives a longer answer a piece at a time (`long.go`);
+- what changes a whole thing says so in its tool's words, or keeps what it isn't sent: an app's own company settings do (`ownOf`);
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
 - `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did, the most of its route first;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`; the tools on those that change something are
