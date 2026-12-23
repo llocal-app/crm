@@ -77,8 +77,13 @@ def moved_in(crm):
     plan = crm.ask("GET", f"/api/setup/imports/{run}")
     crm.ask("PUT", f"/api/setup/imports/{run}/mapping", plan["mapping"])
     crm.ask("POST", f"/api/setup/imports/{run}/load", {"dry_run": False})
-    crm.work()
-    done = crm.ask("GET", f"/api/setup/imports/{run}")["run"]
+    # It goes on by itself too, beside what is asked here.
+    for _ in range(120):
+        crm.work()
+        done = crm.ask("GET", f"/api/setup/imports/{run}")["run"]
+        if done["state"] != "loading":
+            break
+        time.sleep(0.5)
     if done["state"] != "done":
         sys.exit(f"the file did not come across: {done}")
 
