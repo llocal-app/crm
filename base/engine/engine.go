@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"database/sql"
@@ -37,6 +38,9 @@ type Engine struct {
 
 	registry
 	flows     atomic.Pointer[flowSet]
+	hurries   bool
+	hurried   atomic.Int32
+	runner    sync.Mutex
 	Outside   func(netip.AddrPort) bool
 	PullHosts func(vendor, host string) bool
 	PullTLS   *tls.Config
@@ -108,6 +112,7 @@ type Error struct {
 type FieldError struct {
 	Field, Text string
 	Msg         *i18n.Msg `json:"-"`
+	Ask         string    `json:"-"` // as an Error's
 }
 
 func (f FieldError) In(lang string) string {
@@ -155,14 +160,25 @@ func RefusingOn(field string, m i18n.Msg) *Error {
 	return e
 }
 
-func Wrong(field string, m i18n.Msg) FieldError { return FieldError{field, m.String(), &m} }
+func Wrong(field string, m i18n.Msg) FieldError {
+	return FieldError{Field: field, Text: m.String(), Msg: &m}
+}
+
+// AllWrong refuses what several things are wrong with. It asks an Admin for what the first of them that does asks.
+func AllWrong(fields []FieldError) *Error {
+	e := &Error{Status: 400, Fields: fields}
+	for _, f := range fields {
+		e.Ask = cmp.Or(e.Ask, f.Ask)
+	}
+	return e
+}
 
 func WrongAs(field string, err error) FieldError {
 	var refused *Error
 	if errors.As(err, &refused) {
-		return FieldError{field, refused.Error(), refused.Msg}
+		return FieldError{field, refused.Error(), refused.Msg, refused.Ask}
 	}
-	return FieldError{field, err.Error(), nil}
+	return FieldError{Field: field, Text: err.Error()}
 }
 
 const Stamp = "2006-01-02T15:04:05Z"

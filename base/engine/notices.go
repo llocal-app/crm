@@ -28,6 +28,7 @@ var noticeWords = map[string]i18n.Msg{
 	"followed":   i18n.T("notice.followed", "A record you follow changed"),
 	"approval":   i18n.T("notice.approval", "An approval waits for you"),
 	"ask":        i18n.T("notice.ask", "Someone asks an Admin"),
+	"allowed":    i18n.T("notice.allowed", "An Admin allowed what you asked for"),
 	"flow":       i18n.T("notice.flow", "A flow tells you"),
 	"import":     i18n.T("notice.import", "An import finished"),
 	"failed_job": i18n.T("notice.failed_job", "Work in {app} failed"),

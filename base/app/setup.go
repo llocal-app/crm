@@ -20,6 +20,9 @@ func (a *App) setupRoutes(on shared) {
 	on.Post("/api/setup/fields", a.As(a.makeField))
 	on.Patch("/api/setup/fields/{object}/{field}", a.As(a.changeField))
 	on.Delete("/api/setup/fields/{object}/{field}", a.As(a.removeField))
+	on.Get("/api/setup/fields/{object}/{field}/flows", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return a.E.FlowsWithout(r.Context(), v, r.PathValue("object"), r.PathValue("field"))
+	}))
 	on.Post("/api/setup/fields/{id}/restore", a.As(a.restoreField))
 	on.Post("/api/setup/rules/{object}", a.As(a.saveRule))
 	on.Delete("/api/setup/rules/{id}", a.As(a.removeRule))

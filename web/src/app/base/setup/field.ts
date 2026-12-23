@@ -349,6 +349,7 @@ export class FieldPanel {
   protected readonly busy = signal(false);
   protected readonly removing = signal(false);
   protected readonly place = signal(0);
+  private readonly stops = signal<{ id: number; name: string }[]>([]);
   protected readonly breaks = computed(() => {
     const f = this.field(), o = this.object();
     if (!f) return [];
@@ -357,6 +358,7 @@ export class FieldPanel {
       ...((o as { rules?: { name: string; criteria: string }[] }).rules ?? []).filter(r => names.test(r.criteria)).map(r => ({ what: t('audit.rule', 'Rule'), name: r.name })),
       ...o.fields.filter(x => x.name !== f.name && names.test((x as { formula?: string }).formula ?? '')).map(x => ({ what: t('setup.type.formula', 'Formula'), name: x.label })),
       ...(o.sections ?? []).filter(sec => sec.fields.includes(f.name)).map(sec => ({ what: t('audit.section', 'Section'), name: sec.label })),
+      ...this.stops().map(x => ({ what: t('setup.page.flow', 'Flow'), name: x.name })),
     ];
   });
   protected drag = -1;
@@ -792,7 +794,10 @@ export class FieldPanel {
     }
   }
 
-  protected askRemove() { this.removing.set(true); }
+  protected async askRemove() {
+    this.removing.set(true);
+    this.stops.set(await this.setup.flowsWithout(this.object().name, this.field()!.name).catch(() => []));
+  }
 
   protected async remove() {
     this.busy.set(true);

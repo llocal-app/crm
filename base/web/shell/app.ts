@@ -3,12 +3,14 @@ import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, eff
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { Api, Rec } from '../api';
 import { t, useLanguage } from '../i18n';
+import { Leaving } from '../leaving';
 import { app } from '../manifest';
 import { Banner } from './banner';
 import { Bell } from './bell';
 import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
+import { Leave } from './leave';
 import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
 import { Pop } from '../marks/pop';
@@ -16,10 +18,18 @@ import { Shell, Tab } from './shell';
 import type { Toasts } from '../../ui/toasts';
 import { ToastOutlet } from '../../ui/toasts';
 
+// Back goes to where the page was left, once what is on it has come again: until then it is too short.
+function returnTo(y: number) {
+  const seen = new ResizeObserver(() => { scrollTo(0, y); if (scrollY > y - 2) stop(); }), stop = () => { seen.disconnect(); clearTimeout(soon); removeEventListener('pointerdown', stop); removeEventListener('wheel', stop); }, soon = setTimeout(stop, 5000);
+  addEventListener('pointerdown', stop);
+  addEventListener('wheel', stop);
+  if (y) seen.observe(document.body); else stop();
+}
+
 @Component({
   selector: 'app-root',
-  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
-  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)' },
+  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
+  host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)', '(window:beforeunload)': 'leaving.unload($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
     @if (api.cat()?.company?.banner; as says) {@defer (on immediate) {<app-banner [says]="says" [to]="api.cat()!.company.banner_url" />}}
@@ -111,6 +121,7 @@ import { ToastOutlet } from '../../ui/toasts';
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
     @defer (on idle) {<ui-toasts />}
+    @if (leaving.asking(); as answer) {@defer (on immediate) {<app-leave [answer]="answer" />}}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -122,6 +133,7 @@ import { ToastOutlet } from '../../ui/toasts';
 export class App {
   protected readonly api = inject(Api);
   protected readonly shell = inject(Shell);
+  protected readonly leaving = inject(Leaving);
   protected readonly t = t;
   protected readonly app = app;
   protected readonly lang = this.api.lang;
@@ -148,10 +160,12 @@ export class App {
   constructor() {
     if (this.api.browser) app.beside?.().then(c => this.beside.set(c));
     let back = false;
+    const left = new Map<string, number>();
     this.router.events.subscribe(e => {
-      if (e instanceof NavigationStart) back = e.navigationTrigger === 'popstate';
+      if (e instanceof NavigationStart) { back = e.navigationTrigger === 'popstate'; if (this.url()) left.set(this.url(), scrollY); }
       if (!(e instanceof NavigationEnd)) return;
-      if (!back && this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
+      if (back) returnTo(left.get(e.urlAfterRedirects) ?? 0);
+      else if (this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
       this.from = this.url();
       this.url.set(e.urlAfterRedirects);
     });

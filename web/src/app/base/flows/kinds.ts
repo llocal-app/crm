@@ -16,12 +16,12 @@ export interface Telling { name(id: number): string; names: Names; api: Api; obj
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; why(run: Run): string }
-/** `many` is one that says which records a step finds, as well as whether the one at hand holds. */
-export interface OwnCondition { add: Said; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
+/** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
+export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
 export interface OwnSource { on: string[]; label: Said; step: Partial<Step> }
 /** Where flows may be kept, the names for it, and what one kept there may hold. */
-export interface Kept { word: Said; all: Said; as: Said; holds: Said; people?: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
+export interface Kept { object: string; word: Said; all: Said; as: Said; holds: Said; people?: Said; places: () => Promise<Choice[]>; held: () => Promise<Choice[]> }
 export interface Channels { slack: boolean; slackChannels?: SlackChannel[]; teamsChannels?: { id: number; name: string }[] }
 
 export interface FlowKind {
@@ -30,9 +30,13 @@ export interface FlowKind {
   conditions?: Record<string, OwnCondition>;
   sources?: OwnSource[];
   kept?: Kept;
+  /** What the owner of a record is called, and the objects whose owner is someone to tell. */
+  owner?: { word: Said; on: string[] };
   /** A ready-made flow's name says what it does: its steps wait until it is opened. */
   brief?: boolean;
-  /** Steps by name, starts as 'on changed' and conditions as 'if related' that this app has no use for. */
+  /** Whether a mail can list what was looked up, as the app draws it. */
+  lists?: boolean;
+  /** Steps by name, starts as 'on changed', conditions as 'if related' and people as 'whom manager' that this app has no use for. */
   without?: string[];
   values?: Record<string, Said>;
   fewest?: { on: string[]; about: Said };

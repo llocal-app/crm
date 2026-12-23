@@ -11,6 +11,8 @@ import (
 type Letter struct {
 	Notice, From                   int64
 	To, Words, Subject, Body, HTML string
+	// Name is whose a gathered letter is, beside the address it leaves from.
+	Name string
 	// Audience is who what a gathered letter says is kept to, which an answer to it is too.
 	Audience string
 	// About is the record it tells of, which whoever here it goes to must still see as it leaves, and Flow the flow kept to a place that wrote it.

@@ -253,8 +253,8 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'undone', summary = ? WHERE id = ?`, string(raw), id); err != nil {
 		return err
 	}
-	var left bool
-	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_run WHERE source = ? AND state NOT IN ('undone', 'failed'))`, r.Source).Scan(&left); err != nil {
+	var left, pulls bool
+	if err := e.db.QueryRowContext(ctx, `SELECT count(*) > 0, coalesce(sum(connection_id = ?), 0) > 0 FROM import_run WHERE source = ? AND state NOT IN ('undone', 'failed')`, r.Conn, r.Source).Scan(&left, &pulls); err != nil {
 		return err
 	}
 	if !left && e.undoneWhole {
@@ -263,7 +263,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
-	if !left && r.Conn != 0 {
+	if !pulls && r.Conn != 0 {
 		if err := e.disconnect(ctx, r.Conn); err != nil {
 			return err
 		}

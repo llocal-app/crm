@@ -206,7 +206,7 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 	}
 	var runs []under
 	err := Each(w.Ctx, w.Tx, `SELECT r.id, v.flow_id, v.number, r.step, r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id
-		WHERE r.record_id = ? AND r.state IN ('running', 'waiting') AND (v.stop_when <> '' OR v.steps LIKE '%"holds"%')`, []any{id}, func(rows *sql.Rows) error {
+		WHERE r.record_id = ? AND r.state IN ('running', 'waiting') AND (v.stop_when <> '' OR v.terms LIKE '%"stop_match"%' OR v.steps LIKE '%"holds"%')`, []any{id}, func(rows *sql.Rows) error {
 		var u under
 		err := rows.Scan(&u.run, &u.flow, &u.number, &u.step, &u.state)
 		runs = append(runs, u)
@@ -234,10 +234,10 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 		if err != nil {
 			return err
 		}
-		if f.stop != nil {
-			if held, err := d.Eval(f.stop); err != nil {
+		if f.stops() {
+			if held, err := d.asked(f.stop, f.spec.StopAt); err != nil {
 				return err
-			} else if held == true {
+			} else if held {
 				if err := w.stopRun(r.run, r.step, f, id); err != nil {
 					return err
 				}
