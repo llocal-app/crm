@@ -110,7 +110,8 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `SetupTables` are the tables of Setup a bundle carries, each once: `Held` the record fields that rest on its rows, `Of`
   the record its rows are part of, `Named` the column no two share, `IDs` what stands for the ids inside a document.
 - `Remarks` says in the check what the person should know of such a file.
-- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move.
+- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move. Its flows land
+  switched off, and it says which were on, for whoever began it to switch on.
 - `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
   what was made in Setup too.
 - `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,
