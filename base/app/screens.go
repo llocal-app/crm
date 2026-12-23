@@ -64,6 +64,9 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 	for _, name := range append(names(a.settings), "home_app") {
 		me[name] = mine[name]
 	}
+	if me["csv_separator"], err = a.separator(v, r); err != nil {
+		return nil, err
+	}
 	if me["starred_views"], err = a.E.Starred(r.Context(), v, "view"); err != nil {
 		return nil, err
 	}

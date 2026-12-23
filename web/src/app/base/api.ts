@@ -33,8 +33,8 @@ export interface Stage { id: number; name: string; category: string; probability
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
-  company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
+  company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; time_shown?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]> };
   alone: boolean;
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
@@ -173,7 +173,8 @@ export class Api {
   money(minor: number, exact = false) { const c = this.cat()!.company; return money(minor, c.currency, c.currency_digits, exact); }
   short(minor: number) { const c = this.cat()!.company; return short(minor, c.currency, c.currency_digits); }
   private readonly lengths = () => { const c = this.cat()!.company; return { w: c.workday * c.workdays, d: c.workday, h: 3600, m: 60, s: 1 } as Record<string, number>; };
-  spelled(seconds: number) { return spelled(seconds, this.lengths()); }
+  /** A length of time as the company has them written, or to the second, to be typed over. */
+  spelled(seconds: number, exactly = false) { const all = this.lengths(), units = exactly ? '' : this.cat()!.company.time_shown; return spelled(seconds, units ? Object.fromEntries([...units].map(u => [u, all[u]])) : all); }
   seconds(text: string) { return seconds(/\d\s*$/.test(text) ? text + (this.cat()!.company.time_unit ?? '') : text, this.lengths()); }
   toMinor(units: number) { return Math.round(units * 10 ** this.cat()!.company.currency_digits); }
   fromMinor(minor: number) { return minor / 10 ** this.cat()!.company.currency_digits; }

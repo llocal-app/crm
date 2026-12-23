@@ -192,20 +192,26 @@ func auditAsked(r *http.Request) engine.AuditAsked {
 func (a *App) auditSheet(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	var out *csv.Writer
 	lang := a.Lang(r, v)
-	begin := func() {
+	begin := func() (err error) {
 		if out == nil {
-			out = sheet(w, "audit")
-			out.Write([]string{"When", "Who", "Through", "Part", "What", "Of", "Detail"})
+			if out, err = a.sheet(v, w, r, "audit"); err == nil {
+				err = out.Write([]string{"When", "Who", "Through", "Part", "What", "Of", "Detail"})
+			}
 		}
+		return err
 	}
 	err := a.E.AuditEach(r.Context(), v, auditAsked(r), func(l engine.AuditLine) error {
-		begin()
+		if err := begin(); err != nil {
+			return err
+		}
 		return out.Write([]string{l.At, cellText(engine.Str(l.ByName)), cellText(engine.Str(l.Through)), l.Area, l.Operation, cellText(l.Target), cellText(a.inWords(l.Detail, lang))})
 	})
+	if err == nil {
+		err = begin()
+	}
 	if err != nil {
 		return err
 	}
-	begin()
 	out.Flush()
 	return out.Error()
 }

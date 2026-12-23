@@ -1902,6 +1902,7 @@
   "marks.scores": "Scores {n}",
   "marks.waits_you": "you",
   "me.away": "Away is true or false.",
+  "me.csv_separator": "CSV files are split by , or ; or null for what your language's spreadsheets expect.",
   "me.first": "Open {app} once yourself before you set your own settings.",
   "me.home": "Home is one of: {homes}.",
   "me.language": "A language is one the company offers, like en, or null for your browser's.",

@@ -1902,6 +1902,7 @@
   "marks.scores": "Ocena: {n}",
   "marks.waits_you": "czeka na Ciebie",
   "me.away": "Nieobecność to true albo false.",
+  "me.csv_separator": "Pliki CSV dzieli , albo ; albo null, by było tak, jak oczekują arkusze w twoim języku.",
   "me.first": "Zanim zmienisz własne ustawienia, otwórz raz {app} samodzielnie.",
   "me.home": "Strona główna to jedna z: {homes}.",
   "me.language": "Język to jeden z tych, które oferuje firma, na przykład en, albo null, by brać go z przeglądarki.",

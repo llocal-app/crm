@@ -151,9 +151,11 @@ func (a *App) importRoutes(on shared) {
 		return nil, a.E.ForgetImport(r.Context(), v, ID(r))
 	}))
 	on.Get("/api/setup/imports/{id}/refused.csv", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
-		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="import-%d-to-look-at.csv"`, ID(r)))
-		return a.E.ImportRefused(r.Context(), v, ID(r), w)
+		out, err := a.sheet(v, w, r, fmt.Sprintf("import-%d-to-look-at", ID(r)))
+		if err != nil {
+			return err
+		}
+		return a.E.ImportRefused(r.Context(), v, ID(r), out)
 	}))
 	on.Post("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.LoadSample(r.Context(), v) }))
 	on.Delete("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.RemoveSample(r.Context(), v) }))

@@ -182,15 +182,15 @@ func TestACSVIsASheet(t *testing.T) {
 	for _, f := range o.Fields {
 		fields = append(fields, f.Name+":"+f.Type)
 	}
-	if o.Name != "Leads" || o.Count != 2 || strings.Join(fields, " ") != "First Name:text Email:email Created:date Email (2):email Column E:text Score:text" {
+	if o.Name != "Leads" || o.Count != 2 || strings.Join(fields, " ") != "First Name:text Email:email Created:date Email (2):email Column E:text Score:number" {
 		t.Errorf("the sheet: %s %d %v", o.Name, o.Count, fields)
 	}
 	var got []string
 	s.Lines("Leads", 1, func(n int64, l Line, err error) error {
-		got = append(got, fmt.Sprint(n, " ", l.ID, " ", l.Fields["First Name"], " ", l.Fields["Created"], err))
+		got = append(got, fmt.Sprint(n, " ", l.ID, " ", l.Fields["First Name"], " ", l.Fields["Created"], " ", l.Fields["Score"], err))
 		return nil
 	})
-	if strings.Join(got, "|") != "2 row 2 Dana 2026-12-05<nil>|4 row 4 Lou\nPark 2026-01-03<nil>" {
+	if strings.Join(got, "|") != "2 row 2 Dana 2026-12-05 12<nil>|4 row 4 Lou\nPark 2026-01-03 7.5<nil>" {
 		t.Errorf("the rows: %q", got)
 	}
 	ids, _ := sheetOf(t, "People.csv", "ID,Name\n003A,Dana\n,Nobody\n")
@@ -200,6 +200,17 @@ func TestACSVIsASheet(t *testing.T) {
 		}
 		return nil
 	})
+	for file, want := range map[string]string{"Price;Of\n1.250,50;a\n0,125;b\n": "1250.50 0.125 ", "Price;Of\n1250.50;a\n0.125;b\n": "1250.50 0.125 ", "Price,Of\n\"1,250\",a\n": "1,250 "} {
+		got := ""
+		if s, err := sheetOf(t, "Prices.csv", file); err != nil || s.About().Objects[0].Fields[0].Type != "number" {
+			t.Errorf("%q isn't a sheet of numbers: %v", file, err)
+		} else {
+			s.Lines("Prices", 1, func(_ int64, l Line, _ error) error { got += fmt.Sprint(l.Fields["Price"], " "); return nil })
+		}
+		if got != want {
+			t.Errorf("%q says %q, want %q", file, got, want)
+		}
+	}
 	if _, err := sheetOf(t, "x.csv", "a,b\n\"never closed"+strings.Repeat("x\n", 9<<20)); err == nil || !strings.Contains(err.Error(), "never closed") {
 		t.Errorf("a quote never closed: %v", err)
 	}
