@@ -51,7 +51,6 @@
   },
   "need_bytes": 0,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "not_moved": []
  },
  "done": {
@@ -1059,7 +1058,6 @@
    },
    "need_bytes": 10902,
    "free_bytes": 944000000,
-   "runs_by_itself": false,
    "made": [
     {
      "object": "account",
@@ -1208,7 +1206,6 @@
   },
   "need_bytes": 0,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "not_moved": []
  },
  "finished": {
@@ -1635,7 +1632,6 @@
   },
   "need_bytes": 10902,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "made": [
    {
     "object": "account",
@@ -2172,7 +2168,6 @@
   },
   "need_bytes": 10902,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "pipelines": [
    {
     "object": "tickets",
@@ -2422,7 +2417,6 @@
   },
   "need_bytes": 0,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "pipelines": [
    {
     "object": "tickets",
@@ -2559,7 +2553,6 @@
   },
   "need_bytes": 0,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "not_moved": []
  },
  "tried": {
@@ -3175,7 +3168,6 @@
    },
    "need_bytes": 10902,
    "free_bytes": 944000000,
-   "runs_by_itself": false,
    "made": [
     {
      "object": "account",
@@ -3406,7 +3398,6 @@
   },
   "need_bytes": 0,
   "free_bytes": 944000000,
-  "runs_by_itself": false,
   "pipelines": [
    {
     "object": "tickets",

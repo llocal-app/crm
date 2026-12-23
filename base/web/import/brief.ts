@@ -68,7 +68,7 @@ interface Kind { object: string; came: number; short: number; name: string }
               @if (r.state === 'receiving') {<button type="button" class="btn quiet" [disabled]="saving()" (click)="discard()">{{ t('common.cancel', 'Cancel') }}</button>}
               @if (cut()) {<span class="meta" role="alert">{{ t('move.cut', 'No answer just now. This page asks again by itself.') }}</span>} @else if (r.waiting) {<span class="meta">{{ r.waiting }}</span>} @else if (about(); as said) {<span class="meta">{{ said }}</span>}
             </div>
-            <p class="meta">{{ leave(p) }}</p>
+            <p class="meta">{{ leave() }}</p>
           </section>
         } @else if (r.state === 'undone' && r.undo) {
           <section class="card mb-now">

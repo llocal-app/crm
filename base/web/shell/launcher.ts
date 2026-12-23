@@ -97,11 +97,12 @@ export class Launcher {
   }
 
   focus() {
-    // Focused once it is drawn open, whenever that is (a timer can come before the drawing); at once if it is open already.
-    if (this.open()) return this.input().nativeElement.focus();
+    const field = this.input().nativeElement, shut = !this.open();
     this.open.set(true);
-    this.opened.emit(true);
-    afterNextRender(() => this.input().nativeElement.focus(), { injector: this.injector });
+    if (shut) this.opened.emit(true);
+    field.focus();
+    // On a phone the box is there only once it is drawn open.
+    if (document.activeElement !== field) afterNextRender(() => field.focus(), { injector: this.injector });
   }
 
   close() {
