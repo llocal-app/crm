@@ -172,6 +172,7 @@ type Line struct {
 	Fields    map[string]any    `json:"fields"`
 	Refs      map[string]string `json:"refs,omitempty"`       // a lookup field's name to the id it points at
 	Owner     string            `json:"owner,omitempty"`      // a user's id
+	Unowned   bool              `json:"unowned,omitempty"`    // nobody has it there, rather than nothing said of who does
 	CreatedBy string            `json:"created_by,omitempty"` // a user's id
 	CreatedAt string            `json:"created_at,omitempty"`
 	UpdatedAt string            `json:"updated_at,omitempty"`
