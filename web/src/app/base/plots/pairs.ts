@@ -19,7 +19,7 @@ function apartOf(names: string[], room: number) {
   imports: [TipBox],
   template: `
     @let g = drawn();
-    <svg class="pl-svg" [attr.width]="w()" [attr.height]="h()" role="group" [attr.aria-label]="g.names.join(', ')">
+    <svg class="pl-svg" [class.tile]="compact()" [attr.width]="w()" [attr.height]="h()" role="group" [attr.aria-label]="g.names.join(', ')">
       @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" />}
       @for (p of g.pairs; track $index) {
         <g (pointermove)="over($event, p.row, p.bars)">
