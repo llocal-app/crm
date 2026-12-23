@@ -459,6 +459,9 @@ func (w *Work) moves(o *Object) []pointer {
 
 func (w *Work) move(merge int64, o *Object, keep, lose int64) ([]int64, error) {
 	var records []int64
+	if err := w.becoming(keep, `b.record_id = ?`, lose); err != nil {
+		return nil, err
+	}
 	for _, f := range w.C.holding(o) {
 		if err := w.Exec(`INSERT INTO same_moved (merge_id, table_name, column_name, row_key) SELECT ?, ?, ?, '[' || record_id || ']' FROM field_link l
 			WHERE field_id = ? AND target = ? AND NOT EXISTS (SELECT 1 FROM field_link WHERE field_id = l.field_id AND target = ? AND record_id = l.record_id)`,
@@ -613,6 +616,9 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		}
 		if loseWith.Int64 != lose.Int64 {
 			return Refusing(409, i18n.T("merge.not_away", "The record that went is no longer merged away."))
+		}
+		if err := w.becoming(lose.Int64, `b.id IN (SELECT row_key ->> 0 FROM same_moved WHERE merge_id = ? AND table_name = 'bond')`, id); err != nil {
+			return err
 		}
 		var moved []int64
 		err = Each(w.Ctx, w.Tx, `SELECT table_name, column_name, row_key FROM same_moved WHERE merge_id = ?`, []any{id}, func(rows *sql.Rows) error {

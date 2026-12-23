@@ -1398,7 +1398,7 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 		}
 		for _, p := range l.c.Pipelines {
 			for _, st := range p.Stages {
-				if p.Object == o.Name && strings.EqualFold(st.Name, name) && slices.ContainsFunc(p.Needs(st), func(n Need) bool { return n.Field == field }) {
+				if p.Object == o.Name && strings.EqualFold(st.Key, name) && slices.ContainsFunc(p.Needs(st), func(n Need) bool { return n.Field == field }) {
 					return true
 				}
 			}
@@ -2374,9 +2374,11 @@ func Cut(s string, n int) string {
 	return s
 }
 
-func Clip(s string) string {
-	if utf8.RuneCountInString(s) > 40 {
-		return string([]rune(s)[:40]) + "…"
+func Clip(s string) string { return ClipTo(s, 40) }
+
+func ClipTo(s string, most int) string {
+	if utf8.RuneCountInString(s) > most {
+		return string([]rune(s)[:most]) + "…"
 	}
 	return s
 }

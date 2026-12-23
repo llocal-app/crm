@@ -37,6 +37,7 @@ func (on shared) Tool(route string, t kit.Tool) {
 		return
 	}
 	said := on.worded(t)
+	on.toolOf[route] = said
 	on.App.App.Tool(route, said)
 	if old := on.aliases[t.Name]; old != "" {
 		method, pattern, _ := strings.Cut(route, " ")
@@ -47,8 +48,8 @@ func (on shared) Tool(route string, t kit.Tool) {
 }
 
 func (a *App) Tool(route string, t kit.Tool) {
-	a.tooled[route] = true
-	a.App.Tool(route, a.worded(t))
+	a.tooled[route], a.toolOf[route] = true, a.worded(t)
+	a.App.Tool(route, a.toolOf[route])
 }
 
 // Without takes out shared routes that an app has no use for, and the tools on them: one, or all that start with a path.
@@ -82,21 +83,24 @@ func (a *App) worded(t kit.Tool) kit.Tool {
 	if schema, some := t.Input.(json.RawMessage); some {
 		t.Input = json.RawMessage(say(string(schema)))
 	}
-	a.offered[t.Name] = t
 	return t
 }
 
 // readTools gives the words of a few tools, for an agent whose way in lists them all or none.
 func (a *App) readTools(v *engine.Viewer, r *http.Request) (any, error) {
-	out := []map[string]any{}
-	for _, name := range Several(r, "names") {
-		t, is := a.offered[name]
-		if !is {
-			return nil, engine.Refusing(http.StatusNotFound, i18n.T("tools.none", "There is no tool called {name}.", "name", name))
-		}
-		out = append(out, map[string]any{"name": t.Name, "description": t.Description, "arguments": t.Input})
+	named, tools := map[string]kit.Tool{}, []map[string]any{}
+	for _, t := range a.toolOf {
+		named[t.Name] = t
 	}
-	return map[string]any{"tools": out}, nil
+	unknown := []string{}
+	for _, name := range Several(r, "names") {
+		if t, is := named[name]; is {
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "arguments": t.Input})
+		} else {
+			unknown = append(unknown, name)
+		}
+	}
+	return map[string]any{"tools": tools, "unknown": unknown}, nil
 }
 
 func (a *App) Adds(tool, says string, args ...string) { a.adds[tool] = more{says, args} }

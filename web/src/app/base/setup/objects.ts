@@ -6,6 +6,7 @@ import { Dialog } from '../form/form';
 import { Add, Count, Glyph, Hidden, Info, Needs, Req, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { ValueOf } from '../list/value';
+import { ListApi } from '../list/api';
 import { AccessSettings, SetupApi } from './api';
 import { FieldPanel } from './field';
 import { Rules } from './rules';
@@ -264,6 +265,7 @@ export class SetupObjects {
 
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly lists = inject(ListApi);
   private readonly router = inject(Router);
   private readonly toasts = inject(Toasts);
   protected readonly kindOf = kindOf;
@@ -470,7 +472,7 @@ export class SetupObjects {
     this.problem.set('');
     try {
       if (what === 'sections') await this.setup.saveSections(this.o()!.name, this.sections());
-      else await this.api.saveView(this.o()!.name, { ...this.allView()!, columns: this.columns() });
+      else await this.lists.saveView(this.o()!.name, { ...this.allView()!, columns: this.columns() });
       this.toasts.show(what === 'sections' ? t('setup.sections.saved', 'Saved the sections') : t('setup.columns.saved', 'Saved the columns'));
     } catch (e) {
       this.problem.set(refusal(e).lines[0].text);

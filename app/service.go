@@ -16,7 +16,7 @@ import (
 // the case itself is read and changed through /api/records/case like any record. Every read
 // here is the engine's, as the person asking.
 //
-//	GET    /api/cases/views?team=                  the queue's views with their counts: mine, unassigned, skills, open, breaching, solved; with team, of that team's cases
+//	GET    /api/cases/views?team=                  the queue's views with their counts: mine, unassigned, skills, open, breaching, fixed (its issue’s fix is out, while linked), solved; with team, of that team's cases
 //	GET    /api/cases?view=&team=&fields=&after=&limit=  a page of a view's cases, soonest to run out first, then the rest by when they changed
 //	GET    /api/cases/next?view=&team=&after=&seen=  the case after one in a view (passing over those in seen), the one before, its place and the view's count: Next, "3 of 12"
 //	GET    /api/cases/{id}/conversation?before=    a case's conversation, oldest first, a page at a time: replies, the customer's messages, notes
@@ -25,6 +25,11 @@ import (
 //	GET    /api/cases/{id}/clocks?priority=        the case's promises: due, stopped, left, met, breached; with priority, those it would run under it, written nowhere
 //	PUT    /api/cases/{id}/hours                   {business_hours_id}: the hours the case counts in; none for its team's; answers its promises
 //	POST   /api/cases/{id}/merge                   {into}: fold this case into another; both conversations are kept
+//	GET    /api/cases/{id}/escalate                ?project=&type=: an escalation filled in, the projects of the linked app it may go to, and what the one it starts with needs
+//	POST   /api/cases/{id}/escalate                {project, type, summary, description, priority, fields}: the issue made there as the person, and linked
+//	GET    /api/escalation                         ?project=&type=: where a case may go, for a flow's step
+//	GET    /api/cases/{id}/issues                  the issues there that may be about the same
+//	POST   /api/cases/{id}/issues                  {key, words}: linked to an issue that exists there, and the words said on it
 //	POST   /api/cases/{id}/split                   {item_ids, values}: some of the customer's messages made a new case of their own; answers its id and number
 //	POST   /api/cases/{id}/split/undo              the case a split made taken back, while nothing but what it brought is on it; answers the case it came from
 //	GET    /api/cases/{id}/ratings                 what the customer answered to "How did we do?", with their words
@@ -98,6 +103,32 @@ func (a *api) service() {
 			return nil, err
 		}
 		return a.e.Get(r.Context(), v, "case", in.Into, nil)
+	}))
+	a.Get("/api/cases/{id}/escalate", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.Escalating(r.Context(), v, app.ID(r), r.URL.Query().Get("project"), r.URL.Query().Get("type"))
+	}))
+	a.Get("/api/escalation", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.EscalatesTo(r.Context(), v, r.URL.Query().Get("project"), r.URL.Query().Get("type"))
+	}))
+	a.Get("/api/cases/{id}/issues", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		return a.e.IssuesLike(r.Context(), v, app.ID(r))
+	}))
+	a.Post("/api/cases/{id}/escalate", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in engine.Escalation
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.e.Escalate(r.Context(), v, app.ID(r), in)
+	}))
+	a.Post("/api/cases/{id}/issues", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Key   string     `json:"key"`
+			Words base.Prose `json:"words"`
+		}
+		if err := app.Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.e.LinkCase(r.Context(), v, app.ID(r), in.Key, in.Words)
 	}))
 	a.Post("/api/cases/{id}/split", a.As(func(v *base.Viewer, r *http.Request) (any, error) {
 		var in engine.Split

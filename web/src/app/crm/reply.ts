@@ -64,7 +64,9 @@ const address = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
               }
             </div>
           } @else {
-            <span class="dk-to soft"><app-i m="internal" [s]="14" />Only your team sees this</span>
+            <span class="dk-to soft"><app-i m="internal" [s]="14" />{{ passes() && mended() ? t('case.note_theirs', 'Your team and engineering see this') : t('case.note_ours', 'Only your team sees this') }}
+              @if (mended()) {<button type="button" class="chip dk-eng" role="switch" [attr.aria-checked]="passes()" [class.on]="passes()" (click)="passes.set(!passes())"><app-i m="out" [s]="14" />{{ t('case.for_engineering', 'For engineering') }}</button>}
+            </span>
           }
         </div>
         @if (ccWrong()) {<p class="field-error" role="alert"><app-i m="late" [s]="14" [b]="true" />{{ ccWrong() }}</p>}
@@ -190,6 +192,8 @@ export class ReplyDock {
   readonly customer = input<{ name: string; email: string }>();
   /** The next case of the view the agent came from, by its number: Send goes on to it, and says so before it is pressed. */
   readonly onward = input('');
+  /** An issue linked to the case is the person's to read: a note may be said on it too. */
+  readonly mended = input(false);
   /** Something with a confirm of its own is open over the page: Send stands back, plain. */
   readonly quiet = input(false);
   /** Sent: the case as it is now, or none when what was sent gave it to someone else. */
@@ -217,6 +221,7 @@ export class ReplyDock {
   protected readonly body = signal('');
   protected readonly note = signal<Doc | undefined>(undefined);
   protected readonly caret = signal(false);
+  protected readonly passes = signal(false);
   protected readonly around = computed(() => this.records.around('case', this.kase()['id']));
   protected readonly cc = signal<string[]>([]);
   protected readonly status = signal('open');
@@ -531,13 +536,13 @@ export class ReplyDock {
     this.wrong.set('');
     try {
       const got = await this.desk.submit(id, {
-        kind, body, status: this.moves() ? this.status() : '', macro_id: this.macro()?.id,
+        kind, body, passes: (kind === 'note' && this.passes() && this.mended()) || undefined, status: this.moves() ? this.status() : '', macro_id: this.macro()?.id,
         // Answering a case nobody has takes it.
         values: reply && this.kase()['owner_id'] == null && !this.api.cat()?.alone ? { owner_id: this.api.me()!.id } : undefined,
         cc: reply ? this.cc() : [], file_ids: reply ? this.files().map(f => f.id) : [],
       });
       localStorage.removeItem(this.key_());
-      this.body.set(''); this.note.set(undefined); this.cc.set([]); this.macro.set(undefined); this.files.set([]); this.linked.set([]); this.kind.set('reply'); this.copying.set(false);
+      this.body.set(''); this.note.set(undefined); this.passes.set(false); this.cc.set([]); this.macro.set(undefined); this.files.set([]); this.linked.set([]); this.kind.set('reply'); this.copying.set(false);
       this.typing.emit('');
       (document.activeElement as HTMLElement).blur();
       this.focused.set(false);

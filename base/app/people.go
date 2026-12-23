@@ -21,6 +21,12 @@ func (a *App) Viewer(r *http.Request) (*engine.Viewer, error) {
 	if v, ok := r.Context().Value(machineKey{}).(*engine.Viewer); ok {
 		return v, nil
 	}
+	if m := kit.CurrentMachine(r); m != nil {
+		if !a.forMachines(r.Method, r.URL.Path) && r.URL.Path != "/api/bound" && r.URL.Path != "/api/bound/tools" {
+			return nil, engine.Refusing(http.StatusForbidden, i18n.T("bond.nobody", "A linked app may not do this with nobody there."))
+		}
+		return a.E.LinkedApp(m.App), nil
+	}
 	u := kit.CurrentUser(r)
 	if u == nil {
 		return nil, nil
@@ -50,7 +56,11 @@ func (a *App) Viewer(r *http.Request) (*engine.Viewer, error) {
 		}
 		return a.holder(r.Context(), role)
 	}
-	return a.seenAs(r.Context(), u.Number, u.Name, u.Email, u.Agent, roles, owner)
+	through := u.Agent
+	if through == "" && u.Via != "" {
+		through = a.E.LinkedApp(u.Via).Name
+	}
+	return a.seenAs(r.Context(), u.Number, u.Name, u.Email, through, roles, owner)
 }
 
 func (a *App) holder(ctx context.Context, role string) (*engine.Viewer, error) {

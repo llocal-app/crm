@@ -1,7 +1,8 @@
 import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { Api, refusal } from '../api';
+import { Api, linkedApps, refusal } from '../api';
 import { t } from '../i18n';
+import { app } from '../manifest';
 import { Glyph } from '../marks/marks';
 import { SetupApi } from '../setup/api';
 import { Toasts } from '../../ui/toasts';
@@ -58,6 +59,11 @@ export class SampleIn {
       alive = false;
       queueMicrotask(() => this.gone());
     });
+    // Whichever sample came first, the two are linked once: what someone parts after stays apart.
+    effect(() => {
+      const done = `${app.id}.sample_linked`, run = String(this.api.cat()?.sample);
+      if (this.state() === 'done' && this.admin() && linkedApps().length && localStorage.getItem(done) !== run) untracked(() => this.setup.linkSample().then(x => x.linked && localStorage.setItem(done, run), () => {}));
+    });
     effect(() => {
       if (!this.busy() || !this.admin()) return;
       untracked(async () => {
@@ -76,7 +82,7 @@ export class SampleIn {
   protected async remove() {
     this.removing.set(true);
     try {
-      if (await this.api.removeSample()) this.gone();
+      if (await this.setup.removeSample()) this.gone();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
       this.removing.set(false);

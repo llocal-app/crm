@@ -166,7 +166,7 @@ func (e *Engine) export(ctx context.Context, v *Viewer, w io.Writer, sheets bool
 		}
 		for _, st := range p.Stages {
 			if part == nil || x.wanted["stage"][st.ID] {
-				pl.Stages = append(pl.Stages, bundle.Stage{Name: st.Name, Category: st.Category, Probability: st.Probability})
+				pl.Stages = append(pl.Stages, bundle.Stage{Name: st.Key, Category: st.Category, Probability: st.Probability})
 			}
 		}
 		x.m.Pipelines = append(x.m.Pipelines, pl)
@@ -469,7 +469,7 @@ func (x *exporter) value(f *Field, val any) any {
 	case f.Type == "stage":
 		if st := x.c.StageByID[Num(val)]; st != nil {
 			x.wants("stage", st.ID)
-			return st.Name
+			return st.Key
 		}
 		return nil
 	}
@@ -537,7 +537,7 @@ func (x *exporter) beside(o *Object, at map[int64]*bundle.Line) error {
 			maps.Copy(at[id].Fields, more)
 		}
 	}
-	return Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, field_id, event, old_value, new_value, changed_at, changed_by, through FROM field_history WHERE record_id IN (%s) ORDER BY record_id, changed_at, id`, ids), nil, func(rows *sql.Rows) error {
+	return Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, field_id, event, old_value, new_value, changed_at, changed_by, through FROM field_history WHERE record_id IN (%s) AND event <> 'bond' ORDER BY record_id, changed_at, id`, ids), nil, func(rows *sql.Rows) error {
 		var record int64
 		var field sql.NullInt64
 		var event string

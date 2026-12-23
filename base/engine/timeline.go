@@ -343,6 +343,9 @@ func (e *Engine) changes(ctx context.Context, c *Catalog, v *Viewer, o *Object, 
 			return err
 		}
 		one := map[string]any{"id": id, "kind": "change", "event": event, "old_value": old, "new_value": now, "changed_at": at, "changed_by": by, "changed_by.name": byName, "through": through}
+		if event == "bond" {
+			one["old_value"], one["app"] = nil, e.bondApp(old)
+		}
 		if f := c.FieldByID[field.Int64]; f != nil {
 			one["field"], one["label"] = f.Name, f.Label
 			one["old_value"], one["new_value"] = f.asWords(old), f.asWords(now)
