@@ -83,6 +83,9 @@ func (e *Engine) WorkOn(ctx context.Context, id int64) error {
 	return err
 }
 
+// jobFor is the longest a job goes on: less than its lease, after which another runner may take it up.
+var jobFor = 4 * time.Minute
+
 func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	now := e.Stamp()
 	var due int
@@ -107,8 +110,8 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 			return fmt.Errorf("this version does not know the job %q", j.Kind)
 		}
 	}
-	during, over := context.WithCancel(ctx)
-	err = run(during, j)
+	during, over := context.WithTimeout(ctx, jobFor)
+	err = trying(func() error { return run(during, j) })
 	over()
 	saved, _ := json.Marshal(j.Progress)
 	switch {
@@ -131,6 +134,17 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	}
 	_, err = e.db.ExecContext(ctx, `UPDATE job SET progress = ?, run_at = ?, ran_at = ?, lease_ends_at = NULL, tries = 0, error = '' WHERE id = ? AND lease_ends_at = ?`, string(saved), next, now, j.ID, lease)
 	return true, err
+}
+
+// trying has a crash be the job's own failure, told and tried again as any other, or it would take the app with it.
+func trying(do func() error) (err error) {
+	defer func() {
+		if crash := recover(); crash != nil {
+			log.Printf("due work: %v\n%s", crash, debug.Stack())
+			err = fmt.Errorf("it broke off: %v", crash)
+		}
+	}()
+	return do()
 }
 
 const soon = 10 * time.Second

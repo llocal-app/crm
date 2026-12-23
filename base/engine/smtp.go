@@ -52,16 +52,16 @@ func (l *limited) Write(p []byte) (int, error) {
 	return l.Conn.Write(p)
 }
 
-func (e *Engine) openSMTP(ctx context.Context, at, user, password string) (*submission, error) {
-	conn, config, err := e.dialMail(ctx, at)
+func (e *Engine) openSMTP(ctx context.Context, l *Login) (*submission, error) {
+	conn, config, err := e.dialMail(ctx, l.SMTP)
 	if err != nil {
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { conn.Close() })
 	s := &submission{conn: &limited{conn, heardMost, time.Now().Add(handedIn)}}
-	if err := s.signIn(at, e.hello(), user, password, config); err != nil {
+	if err := s.signIn(l, e.hello(), config); err != nil {
 		conn.Close()
-		return nil, err
+		return nil, e.pressed(config.ServerName, err)
 	}
 	return s, nil
 }
@@ -73,8 +73,8 @@ func (e *Engine) hello() string {
 	return "localhost"
 }
 
-func (s *submission) signIn(at, hello, user, password string, config *tls.Config) error {
-	host, port, _ := net.SplitHostPort(at)
+func (s *submission) signIn(l *Login, hello string, config *tls.Config) error {
+	host, port, _ := net.SplitHostPort(l.SMTP)
 	s.conn.SetDeadline(time.Now().Add(answerIn))
 	c, err := smtp.NewClient(s.conn, host)
 	if err != nil {
@@ -95,18 +95,20 @@ func (s *submission) signIn(at, hello, user, password string, config *tls.Config
 	if !ok {
 		return Refusing(400, i18n.T("mail.no_password", "{server} takes no password.", "server", host))
 	}
-	auth := smtp.PlainAuth("", user, password, host)
+	auth := smtp.PlainAuth("", l.User, l.Password, host)
 	if !slices.Contains(strings.Fields(strings.ToUpper(ways)), "PLAIN") {
-		auth = byLogin{user, password}
+		auth = byLogin{l.User, l.Password}
 	}
+	l.given = true
 	// net/smtp sees the connection it was given, which is secure already on port 465.
 	err = c.Auth(secured{auth})
 	var no *textproto.Error
 	if errors.As(err, &no) {
-		if said := (&refusal{"", no.Msg}); no.Code >= 500 && !said.throttled() {
-			return &shut{said.said()}
+		said := &refusal{"", no.Msg}
+		if no.Code < 500 {
+			return &crowded{said.said()}
 		}
-		return &RateLimited{signInAgain, (&refusal{"", no.Msg}).Error()}
+		return said.of()
 	}
 	s.client = c
 	return smtpSaid(err)
@@ -147,7 +149,7 @@ func smtpSaid(err error) error {
 	}
 	why := (&refusal{"", no.Msg}).said()
 	if no.Code < 500 || mentions(no.Msg, "5.4.5", "too many", "rate limit", "quota", "limit exceeded", "sending limit") {
-		return resting(why)
+		return leave(why)
 	}
 	return Refusing(400, why)
 }
@@ -220,7 +222,7 @@ func (b *imapBox) Send(ctx context.Context, m Message) (string, error) {
 	}
 	s := b.outside[server.SMTP+" "+server.User]
 	if s == nil {
-		if s, err = b.e.openSMTP(ctx, server.SMTP, server.User, server.Password); err != nil {
+		if s, err = b.e.openSMTP(ctx, server); err != nil {
 			if own {
 				return "", b.e.ownRefused(ctx, b, m.From, err)
 			}

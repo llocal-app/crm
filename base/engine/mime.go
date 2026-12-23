@@ -19,8 +19,25 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 )
 
-// Addresses reads addresses whose names are in older sets of characters too.
-var Addresses = &mail.AddressParser{WordDecoder: decoder}
+// Reading an address costs the square of its length, so a header longer than anyone writes is not read.
+const addressMost = 8 << 10
+
+var parser = &mail.AddressParser{WordDecoder: decoder}
+
+// ParseAddress reads an address with its name, in older sets of characters too.
+func ParseAddress(header string) (*mail.Address, error) {
+	if len(header) > addressMost {
+		return nil, errTooMuch
+	}
+	return parser.Parse(header)
+}
+
+func ParseAddresses(header string) ([]*mail.Address, error) {
+	if len(header) > addressMost {
+		return nil, errTooMuch
+	}
+	return parser.ParseList(header)
+}
 
 var decoder = &mime.WordDecoder{CharsetReader: func(charset string, r io.Reader) (io.Reader, error) { return readable(charset, r), nil }}
 
@@ -34,7 +51,7 @@ func readable(charset string, r io.Reader) io.Reader {
 }
 
 func addresses(header string) []string {
-	list, err := Addresses.ParseList(header)
+	list, err := ParseAddresses(header)
 	if err != nil {
 		return nil
 	}

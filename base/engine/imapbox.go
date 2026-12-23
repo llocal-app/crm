@@ -28,6 +28,7 @@ type imapBox struct {
 	id      int64
 	address string
 	on      *imap
+	until   time.Time // a server that is slow at everything is given up
 	list    []folder
 	sent    string // where a copy of what goes out is put
 	outside map[string]*submission
@@ -44,17 +45,24 @@ type reached struct {
 	Folders map[string][2]uint32 `json:"folders"`
 }
 
+// boxFor is how long a mailbox is open for one job, however many connections that takes.
+var boxFor = 150 * time.Second
+
 const (
 	foldersMost = 200
 	textMost    = 1 << 20
 	headMost    = 64 << 10
 	pieceMost   = 512 << 10
+	filesMost   = 48 << 20 // what one go of messages came with, so that whoever keeps the files gets through it in time
 	wholeMost   = 64 << 20 // no mail host takes a message as large
 	// A message in a folder it was only moved to is as old as it was: what came before the last look, and two days for clocks and zones, is not read again.
 	lookBack = 48 * time.Hour
 )
 
 func (b *imapBox) open(ctx context.Context) (*imap, error) {
+	if time.Now().After(b.until) {
+		return nil, &RateLimited{signInAgain, i18n.T("mail.slow", "The mail server is too slow.").String()}
+	}
 	if b.on != nil && time.Until(b.on.until) > answerIn {
 		return b.on, nil
 	}
@@ -62,14 +70,14 @@ func (b *imapBox) open(ctx context.Context) (*imap, error) {
 		b.on.conn.Close()
 		b.on, b.list = nil, nil
 	}
-	if err := b.e.rests.left(b.id, b.e.Now()); err != nil {
+	if err := b.e.boxes.left(b.id, b.e.Now()); err != nil {
 		return nil, err
 	}
-	l := b.c.tok.Login
-	on, err := b.e.openIMAP(ctx, l.IMAP, l.User, l.Password)
+	on, err := b.e.openIMAP(ctx, b.c.tok.Login)
 	if err != nil {
 		return nil, b.ended(ctx, err)
 	}
+	on.until = sooner(on.until, b.until)
 	b.on = on
 	return on, nil
 }
@@ -82,12 +90,13 @@ func (b *imapBox) ended(ctx context.Context, err error) error {
 	if errors.As(err, &no) {
 		return CmpErr(b.e.lost(ctx, b.c, no.Error()), ErrReconnect)
 	} else if errors.As(err, &wait) {
-		b.e.rests.take(b.id, b.e.Now().Add(wait.After), wait.Why)
+		b.e.boxes.take(b.id, b.e.Now().Add(wait.After), wait.Why)
 	}
 	return err
 }
 
-func (b *imapBox) gmail() bool { return b.on.can["X-GM-EXT-1"] }
+// gmail is Gmail itself: another host's word for which thread or label a message is in is not taken.
+func (b *imapBox) gmail() bool { return b.on.can["X-GM-EXT-1"] && b.c.tok.Login.verdict() != "" }
 
 var kinds = []struct {
 	flag, holds string
@@ -365,8 +374,16 @@ func (b *imapBox) messages(ctx context.Context, f folder, uids []uint32) ([]Mess
 			made[a.uid] = a
 		}
 	}
-	read, size, bySection := 0, int64(0), map[string][]uint32{}
+	read, size, files, bySection := 0, int64(0), int64(0), map[string][]uint32{}
 	for _, u := range uids {
+		if a := made[u]; a != nil {
+			for _, p := range a.parts {
+				files += p.size
+			}
+			if files > filesMost && read > 0 {
+				break
+			}
+		}
 		if a := made[u]; a != nil && a.words != nil {
 			if size += min(a.words.size, textMost); size > fetchBytes && read > 0 {
 				break
@@ -449,7 +466,7 @@ func arrived(line []any) *arrival {
 	a := &arrival{uid: uid, thread: Str(pair(said, "X-GM-THRID"))}
 	a.at, _ = time.Parse("_2-Jan-2006 15:04:05 -0700", Str(pair(said, "INTERNALDATE")))
 	a.labels, _ = pair(said, "X-GM-LABELS").([]any)
-	if m, err := mail.ReadMessage(strings.NewReader(strings.TrimRight(head, "\r\n") + "\r\n\r\n")); err == nil {
+	if m, err := mail.ReadMessage(strings.NewReader(strings.TrimRight(Cut(head, headMost), "\r\n") + "\r\n\r\n")); err == nil {
 		a.head = m.Header
 	}
 	a.parts = partsOf(pair(said, "BODYSTRUCTURE"), "", nil)

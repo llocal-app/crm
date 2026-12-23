@@ -55,7 +55,7 @@ func (m Message) Automatic() bool {
 }
 
 func (m Message) sender() string {
-	if a, err := Addresses.Parse(m.From); err == nil {
+	if a, err := ParseAddress(m.From); err == nil {
 		return strings.ToLower(a.Address)
 	}
 	return strings.ToLower(strings.TrimSpace(m.From))
@@ -107,6 +107,14 @@ func (e *Engine) BoxOf(ctx context.Context, id int64, kind string) (*Box, error)
 	return b, err
 }
 
+// Again is how soon a mailbox is looked at again. At a mail server each look is a sign-in, and hosts count those.
+func (b *Box) Again() time.Duration {
+	if b.System == "imap" {
+		return 3 * time.Minute
+	}
+	return time.Minute
+}
+
 func (e *Engine) OpenBox(ctx context.Context, b *Box) (Mailbox, error) {
 	if b.System == "standin" {
 		return standInBox{e.StandIn, b.Address}, nil
@@ -119,7 +127,7 @@ func (e *Engine) OpenBox(ctx context.Context, b *Box) (Mailbox, error) {
 	case "google":
 		return gmail{e, c, b.Address}, nil
 	case "imap":
-		return &imapBox{e: e, c: c, id: b.ID, address: b.Address, outside: map[string]*submission{}}, nil
+		return &imapBox{e: e, c: c, id: b.ID, address: b.Address, until: time.Now().Add(boxFor), outside: map[string]*submission{}}, nil
 	}
 	return outlook{e, c, b.Address}, nil
 }
@@ -147,11 +155,7 @@ func (e *Engine) JobBox(ctx context.Context, j *Job, kind string) (*Box, Mailbox
 		j.Done = b == nil && err == nil
 		return nil, nil, err
 	}
-	j.Next = e.Now().Add(time.Minute)
-	if b.System == "imap" {
-		// Each look is a sign-in, and mail hosts count those.
-		j.Next = e.Now().Add(3 * time.Minute)
-	}
+	j.Next = e.Now().Add(b.Again())
 	box, err := e.OpenBox(ctx, b)
 	if err == ErrReconnect {
 		return nil, nil, nil

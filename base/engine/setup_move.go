@@ -33,6 +33,8 @@ type SetupTable struct {
 	Held []string
 	// IDs puts a name for each id the row's own words hold, and an id for each name.
 	IDs func(e *Engine, row map[string]any, name Naming)
+	// Says tells what else a row names, that goes by its own name in a bundle, as a field does: an undo leaves what is still named.
+	Says func(e *Engine, row map[string]any, said func(table string, id int64))
 	// Fits refuses a row that would not hold together here, once its ids are those here.
 	Fits func(ctx context.Context, e *Engine, row map[string]any) error
 	// Outside are the addresses somebody outside is written to at because of a row, for the check to name.

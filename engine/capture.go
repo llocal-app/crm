@@ -150,7 +150,7 @@ func (k *capturer) form(m Message) *mail.Address {
 	}
 	// A colleague who has answers go to an address outside is no form.
 	own := home(m.From) && (k.yours[m.From] || !k.ours[m.From]) && !slices.ContainsFunc(slices.Concat(m.To, m.Cc), func(a string) bool { return !home(strings.ToLower(a)) })
-	to, err := base.Addresses.ParseList(m.ReplyTo)
+	to, err := base.ParseAddresses(m.ReplyTo)
 	if err != nil || len(to) != 1 || bulk(m) || !own && !k.noisy(m.From) {
 		return nil
 	}
@@ -401,7 +401,7 @@ func (e *Engine) MyRules(ctx context.Context, v *base.Viewer) (*MyCapture, error
 
 // canBeOwn is no to an address that is a colleague's, a lead's or a contact's.
 func (e *Engine) canBeOwn(ctx context.Context, v *base.Viewer, address, field string) error {
-	if e.Exists(ctx, e.DB(), `SELECT 1 FROM user_address WHERE address = ? AND user_id <> ? UNION ALL SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2`, address, v.ID) == nil {
+	if e.Exists(ctx, e.DB(), `SELECT 1 FROM user_address WHERE address = ? AND user_id <> ? UNION ALL SELECT 1 FROM _user WHERE lower(email) = ?1 AND id <> ?2 AND (gone_at IS NULL OR NOT ?3)`, address, v.ID, v.Admin) == nil {
 		return base.RefusingOn(field, i18n.T("capture.colleagues", "{address} is a colleague’s.", "address", address))
 	}
 	if e.Exists(ctx, e.DB(), `SELECT 1 FROM person p JOIN record r ON r.id = p.id WHERE p.email = ? AND r.deleted_at IS NULL`, address) == nil {

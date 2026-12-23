@@ -181,6 +181,9 @@ func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, t
 	if v == nil || v.ID == 0 {
 		return "", Refusing(403, i18n.T("connect.signed_in", "Only someone signed in connects a mailbox."))
 	}
+	if mailbox == "personal" && e.shared {
+		return "", errShared
+	}
 	if mailbox != "personal" {
 		if err := OnlyAdmin(v); err != nil {
 			return "", Refusing(403, i18n.T("connect.admins", "Only an Admin connects a support mailbox or tests the company's app."))
@@ -337,7 +340,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 		switch {
 		case Ignore(err, sql.ErrNoRows) != nil:
 			return err
-		case passed && stateHad != "disconnected":
+		case passed && (stateHad != "disconnected" || j.kind == "imap" && !v.Admin):
 			return taken(j.account)
 		case passed:
 			// It starts as a new address does, so mail that came to who had it is never read as this one's.
@@ -380,7 +383,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 		if err := w.boxJoined(b); err != nil {
 			return err
 		}
-		e.rests.take(box, time.Time{}, "")
+		e.boxes.take(box, time.Time{}, "")
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "made", j.account, map[string]any{"system": j.kind, "mailbox": j.mailbox, "team_id": j.team})
 	})

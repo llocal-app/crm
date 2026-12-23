@@ -51,7 +51,7 @@ func (e *Engine) syncMail(ctx context.Context, j *base.Job) error {
 		return err
 	}
 	more, err := e.fillBack(ctx, j, b, box, until)
-	if err != nil || j.Next.After(e.Now().Add(time.Minute)) {
+	if err != nil || j.Next.After(e.Now().Add(b.Again())) {
 		return err
 	}
 	if more {
@@ -116,6 +116,9 @@ func (e *Engine) fillBack(ctx context.Context, j *base.Job, b *supportBox, box b
 	return true, nil
 }
 
+// weekMost is how many pages a week is read to, at twenty messages each: a server can say there is always another.
+const weekMost = 500
+
 // retrySlices reads again each failed week whose time has come, whole: one that works is
 // gone; one that fails again waits longer, and after five tries waits for Retry in Setup.
 func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, box base.Mailbox, until time.Time) error {
@@ -140,7 +143,11 @@ func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, bo
 			return nil
 		}
 		page, err := "", error(nil)
-		for {
+		for pages := 0; ; pages++ {
+			if pages == weekMost {
+				err = base.Refusing(400, i18n.T("mail.week_too_much", "More mail than a week holds."))
+				break
+			}
 			var got []Message
 			if got, page, err = box.Window(ctx, instant(f.from), instant(f.to), page); err != nil {
 				break
@@ -212,7 +219,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 	if err != nil {
 		return false, nil
 	}
-	from, err := base.Addresses.Parse(head.Header.Get("From"))
+	from, err := base.ParseAddress(head.Header.Get("From"))
 	if err != nil {
 		return false, nil
 	}
@@ -226,7 +233,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 // when the stranger wrote first. A sender nobody knows at a known account's domain is offered
 // as a contact. The bell rings for a new one someone the CRM knows wrote.
 func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, m Message, fresh bool) error {
-	if a, err := base.Addresses.Parse(m.From); err == nil {
+	if a, err := base.ParseAddress(m.From); err == nil {
 		m.From, m.Name = strings.ToLower(a.Address), cmp.Or(m.Name, a.Name)
 	}
 	m.From = strings.ToLower(strings.TrimSpace(m.From))

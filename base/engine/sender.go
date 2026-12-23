@@ -68,7 +68,7 @@ const staleAfter = 24 * time.Hour
 
 // sendingFor is when no further letter is begun, and sendingMost when the last is given up: before a job's lease ends,
 // so that no other runner takes the same letters up.
-const sendingFor, sendingMost = time.Minute, 4 * time.Minute
+const sendingFor, sendingMost = time.Minute, 210 * time.Second
 
 func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	j.Next = e.Now().Add(time.Minute)
@@ -82,6 +82,8 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	boxes, began := map[int64]Sender{}, time.Now()
 	out, over := context.WithTimeout(ctx, sendingMost)
 	defer over()
+	// What came of a letter is written down whatever else is given up.
+	kept := context.WithoutCancel(ctx)
 	sent := false
 	for _, o := range waiting {
 		if time.Since(began) > sendingFor {
@@ -96,7 +98,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		road, box, err := e.sender(ctx, o)
 		if err != nil {
 			return err
-		} else if road == nil || box != nil && e.rests.left(box.ID, e.Now()) != nil {
+		} else if road == nil || box != nil && e.boxes.left(box.ID, e.Now()) != nil {
 			continue
 		}
 		if box != nil {
@@ -120,13 +122,13 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 		went, err := road.Send(out, o.Mail)
 		var wait *RateLimited
 		if errors.As(err, &wait) {
-			if err := e.held(ctx, o, box, wait); err != nil {
+			if err := e.held(kept, o, box, wait); err != nil {
 				return err
 			}
 			continue
 		}
 		sent = sent || err == nil
-		if err := e.went(ctx, o, went, err); err != nil {
+		if err := e.went(kept, o, went, err); err != nil {
 			return err
 		}
 	}
@@ -137,50 +139,50 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	return nil
 }
 
-// rests are the mailboxes to be left a while, each until when: their letters wait, and hold up nobody else's.
-type rests struct {
+// pauses are the mailboxes, or the mail hosts, to be left a while, each until when. The letters of one wait, and hold up nobody else's.
+type pauses[K comparable] struct {
 	mu sync.Mutex
-	of map[int64]rest
+	of map[K]pause
 }
 
-type rest struct {
+type pause struct {
 	until time.Time
 	why   string
 }
 
-func (r *rests) take(box int64, until time.Time, why string) {
+func (r *pauses[K]) take(one K, until time.Time, why string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.of == nil {
-		r.of = map[int64]rest{}
+		r.of = map[K]pause{}
 	}
-	r.of[box] = rest{until, why}
+	r.of[one] = pause{until, why}
 }
 
-// left is how much longer a mailbox is to be left, and why; nil when it isn't.
-func (r *rests) left(box int64, now time.Time) error {
+// left is how much longer one is to be left, and why; nil when it isn't.
+func (r *pauses[K]) left(one K, now time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if at := r.of[box]; now.Before(at.until) {
+	if at := r.of[one]; now.Before(at.until) {
 		return &RateLimited{at.until.Sub(now), at.why}
 	}
 	return nil
 }
 
-func (r *rests) all(now time.Time) (boxes []int64) {
+func (r *pauses[K]) all(now time.Time) (out []K) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for box, at := range r.of {
+	for one, at := range r.of {
 		if now.Before(at.until) {
-			boxes = append(boxes, box)
+			out = append(out, one)
 		}
 	}
-	return boxes
+	return out
 }
 
 func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimited) error {
 	if b != nil {
-		e.rests.take(b.ID, e.Now().Add(wait.After), wait.Why)
+		e.boxes.take(b.ID, e.Now().Add(wait.After), wait.Why)
 	}
 	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET error = ? WHERE id = ?`, Cut(wait.Why, 500), o.ID)
 	return err
@@ -189,7 +191,7 @@ func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimite
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
 	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''), o.tries > 0 OR o.error <> '', o.created_at,
-		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? AND coalesce(o.mailbox_id, 0) NOT IN (`+Ints(append(e.rests.all(e.Now()), -1))+`) ORDER BY o.send_at, o.id LIMIT 50`,
+		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? AND coalesce(o.mailbox_id, 0) NOT IN (`+Ints(append(e.boxes.all(e.Now()), -1))+`) ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string

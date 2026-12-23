@@ -50,6 +50,9 @@ func (e *Engine) dialMail(ctx context.Context, at string) (net.Conn, *tls.Config
 	if !slices.Contains([]string{"993", "465", "587"}, port) || !serverName.MatchString(host) {
 		return nil, nil, Refusing(400, i18n.T("mail.server_name", "{server} isn't a mail server's name.", "server", host))
 	}
+	if err := e.hosts.left(host, e.Now()); err != nil {
+		return nil, nil, err
+	}
 	to, config := at, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 	if stand, _ := url.Parse(e.Hosts[at]); stand != nil && stand.Host != "" {
 		ca, err := os.ReadFile(stand.Query().Get("ca"))
@@ -70,7 +73,7 @@ func (e *Engine) dialMail(ctx context.Context, at string) (net.Conn, *tls.Config
 	if errors.Is(err, ErrPrivate) {
 		return nil, nil, ErrPrivate
 	} else if err != nil {
-		return nil, nil, resting(i18n.T("mail.unreached", "{server} couldn't be reached.", "server", host))
+		return nil, nil, leave(i18n.T("mail.unreached", "{server} couldn't be reached.", "server", host))
 	}
 	if port == "587" {
 		return conn, config, nil
@@ -87,13 +90,13 @@ func (e *Engine) dialMail(ctx context.Context, at string) (net.Conn, *tls.Config
 func unproven(host string, err error) error {
 	var wrong *tls.CertificateVerificationError
 	if errors.As(err, &wrong) {
-		return resting(i18n.T("mail.unproven", "{server} couldn't show that it is who it says.", "server", host))
+		return leave(i18n.T("mail.unproven", "{server} couldn't show that it is who it says.", "server", host))
 	}
-	return resting(i18n.T("mail.insecure", "{server} didn't answer over a secure connection.", "server", host))
+	return leave(i18n.T("mail.insecure", "{server} didn't answer over a secure connection.", "server", host))
 }
 
-// resting is a server to be left a while, which no try is counted against.
-func resting(why i18n.Msg) error { return &RateLimited{restFor, why.String()} }
+// leave is a server to be left a while, which no try is counted against.
+func leave(why i18n.Msg) error { return &RateLimited{restFor, why.String()} }
 
 // imap is one connection, signed in.
 type imap struct {
@@ -115,6 +118,14 @@ func (r *refusal) said() i18n.Msg {
 
 func (r *refusal) Error() string { return r.said().String() }
 
+// of is what a refusal says of a sign-in: that its password is wrong, or that there were too many.
+func (r *refusal) of() error {
+	if r.throttled() {
+		return &crowded{r.said()}
+	}
+	return &shut{r.said()}
+}
+
 // throttled is a sign-in turned away for how many there were, and not for its password.
 func (r *refusal) throttled() bool {
 	return r.code != "AUTHENTICATIONFAILED" && (slices.Contains([]string{"UNAVAILABLE", "INUSE", "LIMIT", "SERVERBUG"}, r.code) || mentions(r.text, "too many", "rate limit", "throttl", "temporar"))
@@ -125,37 +136,50 @@ func mentions(words string, any ...string) bool {
 	return slices.ContainsFunc(any, func(s string) bool { return strings.Contains(words, s) })
 }
 
-func (e *Engine) openIMAP(ctx context.Context, host, user, password string) (*imap, error) {
-	conn, _, err := e.dialMail(ctx, net.JoinHostPort(host, "993"))
+func (e *Engine) openIMAP(ctx context.Context, l *Login) (*imap, error) {
+	conn, _, err := e.dialMail(ctx, net.JoinHostPort(l.IMAP, "993"))
 	if err != nil {
 		return nil, err
 	}
 	context.AfterFunc(ctx, func() { conn.Close() })
 	c := &imap{conn: conn, r: bufio.NewReader(conn), can: map[string]bool{}, until: time.Now().Add(openFor)}
-	if err := c.signIn(user, password); err != nil {
+	if err := c.signIn(l); err != nil {
 		conn.Close()
-		return nil, err
+		return nil, e.pressed(l.IMAP, err)
 	}
 	return c, nil
 }
 
-func (c *imap) signIn(user, password string) error {
+// pressed leaves a whole host alone once it says that there were too many sign-ins, whoever's they were.
+func (e *Engine) pressed(host string, err error) error {
+	var many *crowded
+	if !errors.As(err, &many) {
+		return err
+	}
+	e.hosts.take(host, e.Now().Add(signInAgain), many.why.String())
+	return &RateLimited{signInAgain, many.why.String()}
+}
+
+// crowded is a sign-in turned away for how many there were.
+type crowded struct{ why i18n.Msg }
+
+func (c *crowded) Error() string { return c.why.String() }
+
+func (c *imap) signIn(l *Login) error {
 	c.begin()
 	if _, status, err := c.answer(); err != nil {
 		return err
 	} else if status != nil && status.kind != "OK" {
-		return resting((&refusal{"", status.text}).said())
+		return leave((&refusal{"", status.text}).said())
 	}
-	if strings.ContainsAny(user+password, "\r\n\x00") {
+	if strings.ContainsAny(l.User+l.Password, "\r\n\x00") {
 		return errUnread
 	}
-	_, err := c.do("LOGIN %s %s", inQuotes(user), inQuotes(password))
+	l.given = true
+	_, err := c.do("LOGIN %s %s", inQuotes(l.User), inQuotes(l.Password))
 	var no *refusal
 	if errors.As(err, &no) {
-		if no.throttled() {
-			return &RateLimited{signInAgain, no.Error()}
-		}
-		return &shut{no.said()}
+		return no.of()
 	} else if err != nil {
 		return err
 	}
@@ -213,12 +237,14 @@ func (c *imap) done() ([][]any, error) {
 			return nil, err
 		}
 		if status == nil {
-			out = append(out, line)
+			if len(line) > 0 {
+				out = append(out, line)
+			}
 			continue
 		}
 		if status.tag != "A"+strconv.Itoa(c.tag) {
 			if status.kind == "BYE" {
-				return nil, resting((&refusal{"", status.text}).said())
+				return nil, leave((&refusal{"", status.text}).said())
 			}
 			continue
 		}
@@ -232,6 +258,9 @@ func (c *imap) done() ([][]any, error) {
 type status struct{ tag, kind, code, text string }
 
 func (c *imap) answer() (line []any, s *status, err error) {
+	if c.words--; c.words < 0 {
+		return nil, nil, errTooMuch
+	}
 	tag, err := c.atom()
 	if err != nil {
 		return nil, nil, err
@@ -277,7 +306,7 @@ func dropped(err error) error {
 	if err == nil {
 		return nil
 	}
-	return resting(i18n.T("mail.dropped", "The mail server stopped answering."))
+	return leave(i18n.T("mail.dropped", "The mail server stopped answering."))
 }
 
 func (c *imap) peek() (byte, error) {

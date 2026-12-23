@@ -37,8 +37,10 @@ type Engine struct {
 	Hosts     map[string]string
 	DNS       *net.Resolver
 	owns      []func(context.Context, *Viewer, string) error
-	rests     rests
+	boxes     pauses[int64]
+	hosts     pauses[string]
 	trying    sync.Mutex
+	shared    bool
 	key       []byte
 
 	registry

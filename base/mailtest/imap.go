@@ -34,6 +34,9 @@ func (h *Host) imap(c net.Conn) {
 		if verb != "LOGIN" && verb != "CAPABILITY" && h.nasty(w) {
 			return
 		}
+		if h.Custom != nil && h.Custom(w, tag, verb, rest) {
+			continue
+		}
 		switch verb {
 		case "LOGIN":
 			a := arguments(rest)

@@ -29,7 +29,8 @@ import (
 
 type Host struct {
 	User, Password string
-	Gmail          bool // one folder of all mail, threads and labels, and what is sent put there
+	Custom         func(w io.Writer, tag, verb, rest string) bool // answers in the host's place, where it says so
+	Gmail          bool                                           // one folder of all mail, threads and labels, and what is sent put there
 
 	mu      sync.Mutex
 	folders []*folder
@@ -154,7 +155,7 @@ func (h *Host) certify(dir string) error {
 		return err
 	}
 	one := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "a mail host for tests"}, NotBefore: time.Now().AddDate(-5, 0, 0), NotAfter: time.Now().AddDate(5, 0, 0),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, DNSNames: []string{"imap.gmail.com", "smtp.gmail.com", "imap.pine.example", "smtp.pine.example", "smtp.relay.example"}}
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature, DNSNames: []string{"imap.gmail.com", "smtp.gmail.com", "imap.pine.example", "smtp.pine.example", "smtp.relay.example", "imap.relay.example"}}
 	der, err := x509.CreateCertificate(rand.Reader, one, one, &key.PublicKey, key)
 	if err != nil {
 		return err
