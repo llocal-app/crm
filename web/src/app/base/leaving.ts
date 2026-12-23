@@ -1,18 +1,25 @@
-import { DestroyRef, Service, inject, signal } from '@angular/core';
+import { DestroyRef, Service, effect, inject, signal } from '@angular/core';
 
-/** What a page would lose: each part of one that holds something not saved says so, and leaving asks first. */
+/** What a page would lose: each part of one that holds something not saved says so, and leaving asks first. Once nothing would be lost any more, it goes. */
 @Service()
 export class Leaving {
-  private readonly held = new Set<() => boolean>();
+  private readonly held = signal<(() => boolean)[]>([]);
   private asked?: Promise<boolean>;
   readonly asking = signal<((go: boolean) => void) | undefined>(undefined);
 
+  constructor() {
+    effect(() => {
+      const go = this.asking();
+      if (go && !this.loses()) go(true);
+    });
+  }
+
   hold(unsaved: () => boolean, until: DestroyRef) {
-    this.held.add(unsaved);
-    until.onDestroy(() => this.held.delete(unsaved));
+    this.held.update(all => [...all, unsaved]);
+    until.onDestroy(() => this.held.update(all => all.filter(one => one !== unsaved)));
   }
   unload(e: Event) { if (this.loses()) e.preventDefault(); }
-  private loses() { return [...this.held].some(unsaved => unsaved()); }
+  private loses() { return this.held().some(unsaved => unsaved()); }
 
   /** The routes one step leaves ask together, and are answered once. */
   may(): boolean | Promise<boolean> {

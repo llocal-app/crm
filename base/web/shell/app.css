@@ -28,6 +28,8 @@
   .cpop.under:popover-open{translate:0}
   .cpop.under::before{display:none}
   .cpop.under::backdrop{background:none}
+  /* A sheet covers the foot of the screen, where toasts are, and lies above all of it. */
+  .shell:has(.cpop:not(.under):popover-open) .toasts{inset-block:calc(12px + env(safe-area-inset-top)) auto}
 }
 
 @media (min-width:640px){.dialog.wide{width:min(640px,calc(100vw - 2 * var(--space-4)))}}
