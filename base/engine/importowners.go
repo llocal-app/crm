@@ -191,6 +191,7 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 	if _, err := e.db.ExecContext(ctx, keepsMapping, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
 		return nil, err
 	}
+	e.Changed(Event{Object: importRun, ID: id})
 	if to == 0 {
 		return e.ImportMapping(ctx, v, id)
 	}

@@ -1592,6 +1592,7 @@
   "hours.twice": "Dwa przedziały jednego dnia zaczynają się w tej samej minucie.",
   "hours.week": "Godziny każdego dnia kończą się po tym, jak się zaczną.",
   "hours.zone": "Strefa czasowa to nazwa w rodzaju Europe/Warsaw.",
+  "import.answered": "Ktoś odpowiedział już po otwarciu tej strony. Pokazuje ona, jak to teraz wygląda.",
   "import.broke": "Coś poszło nie tak przy odczycie. Spróbuj jeszcze raz. Jeśli to się powtarza, powód zapisuje dziennik, który prowadzi {app}: w llocal w dziennikach na stronie aplikacji, a poza nim w wyjściu serwera.",
   "import.cant_load": "Tego importu nie można teraz wczytać. Jego stan: {state}.",
   "import.cant_map": "Tego importu nie można teraz mapować. Jego stan: {state}.",

@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
@@ -352,7 +353,8 @@ export class SetupMove {
 
   constructor() {
     effect(() => this.problems() && untracked(() => this.wasRed.set(true)));
-    inject(DestroyRef).onDestroy(() => (this.alive = false));
+    const stop = this.api.onChange((object, id) => { if ((object === 'import_run' && id === +this.id() || object === '*') && !this.saving() && this.plan()) this.load(true); });
+    inject(DestroyRef).onDestroy(() => { this.alive = false; stop(); });
     effect(() => {
       const id = this.id();
       if (this.api.browser) untracked(() => this.load());
@@ -462,14 +464,16 @@ export class SetupMove {
     red?.querySelector('select')?.focus({ preventScroll: true });
   }
 
-  protected async load(quietly = false) {
+  /** Refused because somebody else answered first, the page shows what stands now in place of what was pressed here. */
+  protected async overtaken(e: unknown) { if ((e as HttpErrorResponse).status === 409) await this.load(true, true); }
+  protected async load(quietly = false, anew = false) {
     if (!quietly) this.failedLoad.set('');
     try {
       const plan = await this.setup.importPlan(+this.id());
       const r = plan.run;
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
       if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
-      const keep = this.dirty();
+      const keep = !anew && this.dirty();
       this.cut.set(false);
       this.plan.set(plan);
       this.check.set(check);
@@ -574,6 +578,7 @@ export class SetupMove {
       this.plan.update(p => ({ ...p!, run }));
     } catch (e) {
       this.startFailed.set(refusal(e).lines.map(l => l.text).join(' '));
+      await this.overtaken(e);
     } finally {
       this.saving.set(false);
     }

@@ -206,7 +206,10 @@ type quiet struct{}
 
 func hushed(ctx context.Context) bool { return ctx.Value(quiet{}) != nil }
 
+const importRun = "import_run"
+
 func (e *Engine) imports() {
+	e.Signal(importRun, false)
 	e.jobs["import_pull"] = e.PullJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {
@@ -511,6 +514,7 @@ func (e *Engine) StopImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, Refusing(409, i18n.T("import.not_loading", "This import isn't loading."))
 	}
+	e.Changed(Event{Object: importRun, ID: id})
 	return e.RunOf(ctx, id)
 }
 
@@ -585,8 +589,20 @@ func (e *Engine) DropStaging(id int64) {
 func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 	abs := e.importAbs(id, "db")
 	if fresh {
-		for _, ext := range []string{"db", "db-wal", "db-shm"} {
+		// Made under another name first: a page may look at any moment, and finds it whole or not at all.
+		for _, ext := range []string{"db", "db-wal", "db-shm", "new"} {
 			e.Data.Remove(e.importFile(id, ext))
+		}
+		db, err := sql.Open("sqlite", e.importAbs(id, "new"))
+		if err != nil {
+			return nil, err
+		}
+		_, err = db.Exec(StagingSQL)
+		if err = errors.Join(err, db.Close()); err == nil {
+			err = e.Data.Rename(e.importFile(id, "new"), e.importFile(id, "db"))
+		}
+		if err != nil {
+			return nil, err
 		}
 	} else if _, err := os.Stat(abs); err != nil {
 		return nil, Refusing(400, i18n.T("import.staging_gone", "This import's staging is gone: it is removed a week after a run is left. Upload the file again."))
@@ -596,12 +612,6 @@ func (e *Engine) Staging(id int64, fresh bool) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if fresh {
-		if _, err := db.Exec(StagingSQL); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
 	return db, nil
 }
 

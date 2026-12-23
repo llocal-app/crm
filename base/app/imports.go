@@ -203,7 +203,7 @@ func (a *App) importTools(on shared) {
 			"It is kept for the source's next run. A trial is of the mapping it ran with: saving another puts the import back to be tried. Ask the person first: it changes Setup, and what " +
 			"it makes there stays if the move is undone. Answers the mapping with its problems worked out again.",
 		Input: Args(run, "objects objects: each {source, to, make?, label?, duplicates?: update, skip or add, fill?: replace to write the file's values over what records already here have (else only what they lack is filled), defaults?: {field: a value for those that lack one}, fields: [{source, to, make?, values?: {there: here}}]}",
-			"users objects: each {source, to: a person's id here, or 0 to keep their name until they join}")})
+			"users objects: each {source, to: a person's id here, or 0 to keep their name until they join}", "as_of? string: as import_status gave it, so that what somebody else answered since is not lost")})
 	on.Tool("POST /api/setup/imports/{id}/look", kit.Tool{Name: "look_at_mapping", Title: "Look at a mapping before keeping it",
 		Description: "For an Admin: works out a mapping as map_import takes it without keeping it or making anything: what it moves by kind, each line's problem, what a stage " +
 			"or every record needs that nothing fills (needs), how many records of each object are here already (here). An object with suggest true has its fields matched afresh.",

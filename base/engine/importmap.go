@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,8 @@ import (
 type Mapping struct {
 	Objects []ObjectMap `json:"objects"`
 	Users   []UserMap   `json:"users"`
+	// AsOf is the answers kept when it was read. Sent back with it, it is refused where somebody has answered since.
+	AsOf string `json:"as_of,omitempty"`
 }
 
 type ObjectMap struct {
@@ -609,6 +612,7 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	if p.Mapping, err = e.suggest(ctx, c, r, kept); err != nil {
 		return nil, err
 	}
+	p.Mapping.AsOf = kept.version()
 	return p, e.review(ctx, c, r, p)
 }
 
@@ -1139,6 +1143,9 @@ func (e *Engine) needs(ctx context.Context, c *Catalog, db *sql.DB, r *ImportRun
 // SaveImportMapping keeps a mapping, and makes in Setup what it says to make.
 func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportPlan, error) {
 	r, err := e.mappable(ctx, v, id, &m)
+	if err == nil {
+		err = e.noneSince(ctx, r, &m)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1146,6 +1153,23 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 		return nil, err
 	}
 	return e.keepMapping(ctx, v, r, m, false)
+}
+
+// noneSince refuses a mapping that was read before somebody else changed it.
+func (e *Engine) noneSince(ctx context.Context, r *ImportRun, m *Mapping) error {
+	if m.AsOf == "" {
+		return nil
+	}
+	kept, err := e.keptMapping(ctx, r.Source)
+	if err == nil && kept.version() != m.AsOf {
+		err = Refusing(409, overtaken)
+	}
+	return err
+}
+
+func (m *Mapping) version() string {
+	raw, _ := json.Marshal(m)
+	return fmt.Sprintf("%x", sha256.Sum256(raw))[:16]
 }
 
 func (e *Engine) mappable(ctx context.Context, v *Viewer, id int64, m *Mapping) (*ImportRun, error) {
@@ -1419,6 +1443,7 @@ func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Map
 	if _, err := e.db.ExecContext(ctx, keepsMapping, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
 		return nil, err
 	}
+	e.Changed(Event{Object: importRun, ID: r.ID})
 	return e.ImportMapping(ctx, v, r.ID)
 }
 

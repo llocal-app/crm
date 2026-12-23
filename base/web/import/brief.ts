@@ -332,6 +332,7 @@ export class MoveBrief extends SetupMove {
     } catch (e) {
       this.startFailed.set(refusal(e).lines.map(l => l.text).join(' '));
       this.toasts.show(this.startFailed());
+      await this.overtaken(e);
     } finally {
       this.saving.set(false);
     }

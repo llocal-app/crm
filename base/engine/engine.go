@@ -48,6 +48,7 @@ type Engine struct {
 	hurries   bool
 	hurried   atomic.Int32
 	runner    sync.Mutex
+	going     atomic.Int64
 	Outside   func(netip.AddrPort) bool
 	Free      func() (int64, error) // what is left of the disk, in bytes
 	PullHosts func(vendor, host string) bool

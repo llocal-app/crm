@@ -69,12 +69,16 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 	if err := e.Queue(ctx, e.db, "import_load", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 
 // TryImport tries a run with a mapping, which it keeps for the run and makes nothing for.
 func (e *Engine) TryImport(ctx context.Context, v *Viewer, id int64, m Mapping) (*ImportRun, error) {
 	r, err := e.mappable(ctx, v, id, &m)
+	if err == nil {
+		err = e.noneSince(ctx, r, &m)
+	}
 	if err != nil {
 		return nil, err
 	}

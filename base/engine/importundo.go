@@ -63,6 +63,7 @@ func (e *Engine) UndoImport(ctx context.Context, v *Viewer, id int64) (*ImportRu
 	if err := e.Queue(ctx, e.db, "import_undo", fmt.Sprint(id), e.Now()); err != nil {
 		return nil, err
 	}
+	e.goesOn(id)
 	return e.RunOf(ctx, id)
 }
 
