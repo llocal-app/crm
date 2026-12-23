@@ -119,7 +119,7 @@ export class Api {
     const c = this.catalog.value();
     return { ...c, objects: worded(c.objects, this.within()) };
   });
-  private readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
+  readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
   readonly people = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).map(u => [u['id'] as number, u['name'] as string])));
   readonly colleagues = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).filter(u => u['email']).map(u => [String(u['email']).toLowerCase(), u['name'] as string])));
   readonly me = computed(() => this.cat()?.me);
@@ -173,6 +173,7 @@ export class Api {
   tone(id: number): string { const category = this.stage(id)?.category ?? ''; return app.tones?.[category] ?? category; }
   closed(object: string, r: Rec): boolean {
     if (r['is_closed'] != null) return !!r['is_closed'];
+    if (r[app.objects[object]?.over ?? '']) return true;
     const stage = this.object(object)?.fields.find(f => f.type === 'stage')?.name;
     if (stage && r[stage] != null) return !!this.stage(r[stage])?.is_over;
     return this.field(object, 'status')?.values?.find(v => v.value === r['status'])?.meaning === 'closed';

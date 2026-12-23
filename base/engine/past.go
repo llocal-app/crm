@@ -394,9 +394,11 @@ func (e *Engine) pastOf(ctx context.Context, v *Viewer, q Query, fields []string
 		var record, field int64
 		var one, two, by any
 		var at string
-		err := rows.Scan(&record, &field, &one, &two, &at, &by)
+		if err := rows.Scan(&record, &field, &one, &two, &at, &by); err != nil {
+			return err
+		}
 		each(record, c.FieldByID[field], one, two, at, by)
-		return err
+		return nil
 	})
 }
 

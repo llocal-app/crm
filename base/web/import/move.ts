@@ -1,4 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
@@ -9,6 +10,7 @@ import { t } from '../i18n';
 import { ImportCheck, ImportPlan, ImportRun, Made, Mapping, Match, SetupApi, bytes, plainName } from '../setup/api';
 import { MoveActs } from './acts';
 import { MoveCheck } from './check';
+import { MoveDays } from './days';
 import { MoveMap } from './map';
 import { MoveTrack, agentReads, rebuildKinds, sourceIn, sourceOf, titleOf, toMove, trackOf } from './track';
 import { own as moves, vendor } from './vendors';
@@ -19,7 +21,7 @@ import { Dialog, Toasts } from '../../ui';
   selector: 'app-setup-move',
   styleUrls: ['./import.css', './pull.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Glyph, Info, Late, LinkMark, MoveActs, MoveCheck, MoveMap, MoveTrack, NgTemplateOutlet, RouterLink, Tile],
+  imports: [Dialog, Glyph, Info, Late, LinkMark, MoveActs, MoveCheck, MoveDays, MoveMap, MoveTrack, NgTemplateOutlet, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
@@ -117,6 +119,7 @@ import { Dialog, Toasts } from '../../ui';
             @else if (wasRed()) {<p class="mv-fix"><span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.fix_done', 'Nothing left in red') }}</span></p>}
             @if (short(); as n) {<p class="mv-watch">{{ t('move.ready.short', '{n, plural, one {What was read holds # record fewer than {source} counted} other {What was read holds # records fewer than {source} counted}}: the lines below say where.', { n, source: sourceIn(r) }) }}</p>}
             <p>{{ t('move.ready.what', 'Look over what goes where below, then try it. A trial does every step of the move and keeps no record, so you see what would come across, and what would not, before anything is here.') }}</p>
+            @if (asksDays()) {<app-move-days [dayFirst]="r.is_day_first" [busy]="saving()" (said)="days($event)" />}
             @if (willMake(); as w) {<p class="mv-made"><span class="mv-flag new">{{ t('move.new', 'New') }}</span>{{ t('move.ready.makes_stay', 'Starting the trial or the move makes these in Setup, and they stay, even if you undo it: {what}.', { what: w }) }}</p>}
             <ng-container [ngTemplateOutlet]="joins" />
             <ng-container [ngTemplateOutlet]="whose" />
@@ -124,7 +127,7 @@ import { Dialog, Toasts } from '../../ui';
             <div class="mv-act">
               @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><app-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
               <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><app-i m="records" [s]="18" />{{ t('move.start_trial', 'Start trial run') }}</button>
-              <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
+              <button type="button" class="btn" [disabled]="!!problems() || saving() || unsure()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
             </div>
             @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
             <ng-container [ngTemplateOutlet]="foot" />
@@ -135,6 +138,7 @@ import { Dialog, Toasts } from '../../ui';
             @if (stale()) {<p class="mv-watch">{{ t('move.trial.stale', 'The mapping changed since this trial: what it says is of the mapping before.') }}</p>}
             <p>{{ t('move.trial.what', 'No record was kept: this is what a move would do, counted below. Move when it reads right.') }}</p>
             <ng-container [ngTemplateOutlet]="whose" />
+            @if (asksDays()) {<app-move-days [dayFirst]="r.is_day_first" [busy]="saving()" (said)="days($event)" />}
             @if (madeNames(p); as w) {<p class="mv-made"><span class="mv-flag">{{ t('move.made_flag', 'Made for this move') }}</span>{{ t('move.trial.made', 'Made in Setup when the trial began, where they stay: {what}.', { what: w }) }}</p>}
             <ng-container [ngTemplateOutlet]="joins" />
             @if (problems(); as n) {<p class="mv-fix"><app-late>{{ t('move.fix_first', '{n, plural, one {Fix the 1 in red first} other {Fix the # in red first}}', { n }) }}</app-late></p>}
@@ -143,9 +147,9 @@ import { Dialog, Toasts } from '../../ui';
               @if (problems(); as n) {<button type="button" class="btn primary" (click)="showRed()"><app-i m="then" [s]="18" />{{ t('move.fix.show_n', '{n, plural, one {Show the 1 to fix} other {Show the # to fix}}', { n }) }}</button>}
               @if (stale()) {
                 <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(true)"><app-i m="records" [s]="18" />{{ t('move.trial.again', 'Run the trial again') }}</button>
-                <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
+                <button type="button" class="btn" [disabled]="!!problems() || saving() || unsure()" (click)="start(false)">{{ t('move.now', 'Move it now') }}</button>
               } @else {
-                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving()" (click)="start(false)"><app-i m="then" [s]="18" />{{ t('move.move_n', '{n, plural, one {Move # record} other {Move # records}}', { n: toMove(moves(), ch, false) }) }}</button>
+                <button type="button" class="btn" [class.primary]="!problems()" [disabled]="!!problems() || saving() || unsure()" (click)="start(false)"><app-i m="then" [s]="18" />{{ t('move.move_n', '{n, plural, one {Move # record} other {Move # records}}', { n: toMove(moves(), ch, false) }) }}</button>
                 <button type="button" class="btn" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('move.trial.again', 'Run the trial again') }}</button>
               }
               @if (ch.look > 0) {<a class="btn" href="#look" (click)="scroll($event, 'look')">{{ t('move.look_at', '{n, plural, one {Look at the 1} other {Look at the #}}', { n: ch.look }) }}</a>}
@@ -336,6 +340,9 @@ export class SetupMove {
   protected readonly undoable = computed(() => (this.run()?.undo_until ?? '') >= today());
   private readonly current = computed(() => (this.dirty() ? this.looked() : undefined) ?? this.plan());
   protected readonly problems = computed(() => this.current()?.problems ?? 0);
+  protected readonly unsure = computed(() => (this.map()?.objects ?? []).some(om => (om.to || om.make) && om.fields.some(f => f.is_unsure && (f.to || f.make))));
+  /** Asked until it is said, and there to be changed until the move. */
+  protected readonly asksDays = computed(() => this.unsure() || this.run()?.is_day_first !== undefined);
   protected readonly wasRed = signal(false);
   protected readonly moves = computed(() => this.current()?.of ?? { records: 0, activities: 0, files: 0 });
   protected readonly touches = computed(() => (this.map()?.objects ?? []).some(om => (om.to || om.make) && om.count && om.here));
@@ -352,7 +359,8 @@ export class SetupMove {
 
   constructor() {
     effect(() => this.problems() && untracked(() => this.wasRed.set(true)));
-    inject(DestroyRef).onDestroy(() => (this.alive = false));
+    const stop = this.api.onChange((object, id) => { if ((object === 'import_run' && id === +this.id() || object === '*') && !this.saving() && this.plan()) this.load(true); });
+    inject(DestroyRef).onDestroy(() => { this.alive = false; stop(); });
     effect(() => {
       const id = this.id();
       if (this.api.browser) untracked(() => this.load());
@@ -462,14 +470,16 @@ export class SetupMove {
     red?.querySelector('select')?.focus({ preventScroll: true });
   }
 
-  protected async load(quietly = false) {
+  /** Refused because somebody else answered first, the page shows what stands now in place of what was pressed here. */
+  protected async overtaken(e: unknown) { if ((e as HttpErrorResponse).status === 409) await this.load(true, true); }
+  protected async load(quietly = false, anew = false) {
     if (!quietly) this.failedLoad.set('');
     try {
       const plan = await this.setup.importPlan(+this.id());
       const r = plan.run;
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
       if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
-      const keep = this.dirty();
+      const keep = !anew && this.dirty();
       this.cut.set(false);
       this.plan.set(plan);
       this.check.set(check);
@@ -574,6 +584,20 @@ export class SetupMove {
       this.plan.update(p => ({ ...p!, run }));
     } catch (e) {
       this.startFailed.set(refusal(e).lines.map(l => l.text).join(' '));
+      await this.overtaken(e);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+  protected async days(first: boolean) {
+    this.saving.set(true);
+    try {
+      const run = await this.setup.readDays(this.run()!.id, first);
+      this.map.set(undefined);
+      this.check.set(undefined);
+      this.plan.update(p => ({ ...p!, run }));
+    } catch (e) {
+      this.toasts.show(refusal(e).lines[0].text);
     } finally {
       this.saving.set(false);
     }

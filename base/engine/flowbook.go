@@ -104,20 +104,31 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 	if err != nil || e.flowPlaces == nil {
 		return out, err
 	}
-	return append(out, e.readyIn(out, of)...), nil
+	ready, err := e.readyIn(ctx, out, of)
+	return append(out, ready...), err
 }
 
 // readyIn are the ready-made flows a place doesn't have yet, each as it would start there.
-func (e *Engine) readyIn(has []Flow, within []int64) (out []Flow) {
+func (e *Engine) readyIn(ctx context.Context, has []Flow, within []int64) (out []Flow, err error) {
 	for _, r := range e.flowsReady {
 		if slices.ContainsFunc(has, func(f Flow) bool { return f.Template != nil && *f.Template == r.key && slices.Equal(f.Within, within) }) {
 			continue
 		}
-		spec := r.spec
+		spec, suits := r.spec, true
+		for _, place := range within {
+			if suits && e.flowPlaces.Suits != nil {
+				if suits, err = e.flowPlaces.Suits(ctx, e.db, place, spec); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !suits {
+			continue
+		}
 		spec.Within = within
 		out = append(out, Flow{Name: spec.Name, Object: spec.Object, Within: within, Change: true, Stop: true, Template: &r.key, Trigger: spec.Trigger, Latest: 1, Versions: []FlowVersion{{Number: 1, FlowSpec: spec}}})
 	}
-	return out
+	return out, nil
 }
 
 // TakeReady makes a ready-made flow a place's own, with what whoever takes it filled in, and switches it on.

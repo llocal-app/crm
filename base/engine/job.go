@@ -210,6 +210,32 @@ func (e *Engine) hurry() {
 	}()
 }
 
+// goesOn tells the pages that show a move what was done to it elsewhere, and has it go on with no page open until it waits for
+// somebody, ends or fails. Where the app stops first, the tick goes on with it.
+func (e *Engine) goesOn(run int64) {
+	e.Changed(Event{Object: importRun, ID: run})
+	if !e.hurries || e.going.Add(1) > 1 {
+		return
+	}
+	go func() {
+		for {
+			seen := e.going.Load()
+			for e.Exists(context.Background(), e.db, `SELECT 1 FROM job WHERE kind IN ('import_pull', 'import_stage', 'import_load', 'import_undo') AND failed_at IS NULL AND run_at <= ?`, e.Now().Add(soon).UTC().Format(Stamp)) == nil {
+				// Another at work on it, as an open page is, has its slice for a moment.
+				if worked, _, err := e.WorkFor(context.Background(), time.Minute); err != nil {
+					log.Printf("a move under way: %v", err)
+					break
+				} else if worked == 0 {
+					e.Sleep(time.Second)
+				}
+			}
+			if e.going.Add(-seen) == 0 {
+				return
+			}
+		}
+	}()
+}
+
 // later looks again once a moment has passed.
 func (e *Engine) later() {
 	if e.hurries {

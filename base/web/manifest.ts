@@ -17,6 +17,8 @@ export interface Facts {
   /** Called by its key as well as its title. */
   keyed?: boolean;
   person?: boolean;
+  /** The field that, once filled, says a record is over wherever its stage stands. */
+  over?: string;
   path?: { field: string; at: string; won: Said; lost: { value: string; reason: string; word: Said; act: Said; form: Said; ask: (name: string) => string } };
   total?: { field: string; glyph: Meaning; why: Said };
   intake?: Record<string, string>;

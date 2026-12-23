@@ -363,6 +363,9 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	default:
 		ch.Line = fmt.Sprintf("%s of %s records %s across.", thousands(ch.Came), thousands(ch.Total), verb)
 	}
+	if e.sheet != nil && (ch.Came < ch.Total || touched > 0) {
+		ch.Line = cmp.Or(ch.first(e.Catalog().ByName[e.sheet.Object], verb), ch.Line)
+	}
 	if ch.Look > 0 {
 		ch.Line += fmt.Sprintf(" %s need%s a look.", thousands(ch.Look), map[bool]string{true: "s"}[ch.Look == 1])
 	}
@@ -372,6 +375,30 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		ch.Line += fmt.Sprintf(" %s values differ.", thousands(ch.Differ))
 	}
 	return ch, nil
+}
+
+// first says how much came of what a company moves for, and of all the rest apart.
+func (ch *Check) first(o *Object, verb string) string {
+	var total, came int64
+	for _, co := range ch.Objects {
+		if co.Object == o.Name {
+			total, came = total+max(co.Said, co.Rows), came+co.Came
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	of := func(came, total int64, what string) string {
+		if came == total {
+			return fmt.Sprintf("%s%s", map[bool]string{true: "all "}[total > 1], Count(int(total), what))
+		}
+		return fmt.Sprintf("%s of %s", thousands(came), Count(int(total), what))
+	}
+	line := of(came, total, strings.ToLower(o.Label)) + " " + verb + " across"
+	if rest := ch.Total - total; rest > 0 {
+		line += ", and " + of(ch.Came-came, rest, "other record")
+	}
+	return strings.ToUpper(line[:1]) + line[1:] + "."
 }
 
 func (l *loader) landed(ctx context.Context, ch *Check) (int64, error) {
@@ -469,24 +496,9 @@ func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 	return v
 }
 
-func (e *Engine) touched(ctx context.Context, l *loader) (int64, error) {
-	var ids []int64
-	err := Each(ctx, l.stage, `SELECT DISTINCT record_id FROM import_row WHERE (state = 'updated' OR state = 'merged' AND note NOT LIKE '%' || ?) AND record_id IS NOT NULL ORDER BY record_id`, []any{mergedBefore}, func(rows *sql.Rows) error {
-		var id int64
-		err := rows.Scan(&id)
-		ids = append(ids, id)
-		return err
-	})
-	n := int64(len(ids))
-	for chunk := range slices.Chunk(ids, 500) {
-		if err != nil {
-			break
-		}
-		var made int64
-		err = e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(DISTINCT record_id) FROM external_ref WHERE import_run_id = ? AND record_id IN (%s)`, Ints(chunk)), l.r.ID).Scan(&made)
-		n -= made
-	}
-	return n, err
+// touched is how many records that were here before the move changed.
+func (e *Engine) touched(ctx context.Context, l *loader) (n int64, err error) {
+	return n, e.db.QueryRowContext(ctx, `SELECT count(DISTINCT record_id) FROM import_changed WHERE import_run_id = ?1 AND now NOT IN ('{}', 'null') AND record_id NOT IN (SELECT record_id FROM external_ref WHERE import_run_id = ?1)`, l.r.ID).Scan(&n)
 }
 
 // calledThere is a line as somebody there knows it, where the system it is from says so.
