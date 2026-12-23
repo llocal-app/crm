@@ -98,14 +98,18 @@ func (w *Writer) lists() map[string][]any {
 		}},
 		"distinct": {func(list []any) []any {
 			var once []any
+			had := map[string]bool{}
 			for _, item := range list {
-				if !slices.ContainsFunc(once, func(had any) bool { return same(had, item) }) {
-					once = append(once, item)
+				if text := w.text(item); !had[text] {
+					had[text], once = true, append(once, item)
 				}
 			}
 			return once
 		}},
-		"join": {func(list []any, with string) string {
+		"join": {func(list []any, with string) any {
+			if !room(weight(list), len(list)*len(with)) {
+				return endless{}
+			}
 			all := make([]string, len(list))
 			for i, item := range list {
 				all[i] = w.text(item)

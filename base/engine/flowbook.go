@@ -284,6 +284,12 @@ func (e *Engine) layFlows(ctx context.Context) error {
 	})
 }
 
+// Every flow that is on is kept in memory. Whoever is no Admin makes no more of them, and none longer.
+const (
+	flowLongest = 100_000
+	flowsMost   = 200
+)
+
 func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int64, err error) {
 	if v == nil || !v.Admin && len(spec.Within) == 0 && spec.ID == 0 || !v.Admin && e.flowPlaces == nil {
 		return 0, Refusing(403, i18n.T("flow.admin_saves", "Only an Admin saves flows."))
@@ -292,9 +298,19 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 		return 0, err
 	}
 	c := e.Catalog()
+	if raw, _ := json.Marshal(spec); !v.Admin && len(raw) > flowLongest {
+		return 0, RefusingOn("steps", i18n.T("flow.long", "A flow comes to {n, number} characters at most.", "n", flowLongest))
+	}
 	err = e.Write(ctx, v, func(w *Work) error {
 		if err := w.placing(&spec); err != nil {
 			return err
+		}
+		if held := 0; !v.Admin && spec.ID == 0 {
+			if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(*) FROM flow WHERE created_by = ?`, w.Me()).Scan(&held); err != nil {
+				return err
+			} else if held >= flowsMost {
+				return Refusing(400, i18n.T("flow.most_made", "You made {n} flows, and that is the most. Change one, or delete one.", "n", flowsMost))
+			}
 		}
 		if spec.ID != 0 {
 			var object sql.NullString

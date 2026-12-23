@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/define"
 	"github.com/llocal-app/crm/base/i18n"
@@ -966,6 +967,12 @@ func (e *Engine) RemoveRule(ctx context.Context, v *Viewer, id int64) error {
 	})
 }
 
+// Every list view is kept in memory for everybody, whoever's it is.
+const (
+	viewLongest = 10_000
+	viewsMost   = 200
+)
+
 func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view View) (int64, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -989,6 +996,12 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	id := view.ID
 	err = e.Write(ctx, v, func(w *Work) error {
 		if id == 0 {
+			var held int
+			if err := w.Tx.QueryRowContext(ctx, `SELECT count(*) FROM _list_view WHERE user_id = ?`, w.Me()).Scan(&held); err != nil {
+				return err
+			} else if held >= viewsMost {
+				return Refusing(400, i18n.T("view.most", "You have {n} views, and that is the most. Change one, or delete one.", "n", viewsMost))
+			}
 			if err := w.Tx.QueryRowContext(ctx, `INSERT INTO _list_view (name, scope, filters, columns, sort, layout, board_field_id, group_field_id, object_id, user_id, position, created_at, updated_at)
 				SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, coalesce(max(position), 0) + 1, ?11, ?11 FROM _list_view WHERE object_id = ?9 RETURNING id`,
 				append(row, o.ID, w.Me(), w.Now)...).Scan(&id); err != nil {
@@ -1062,6 +1075,11 @@ func (c *Catalog) viewRow(o *Object, view View) ([]any, error) {
 	fj, _ := json.Marshal(filters)
 	cj, _ := json.Marshal(columns)
 	sj, _ := json.Marshal(sorts)
+	if utf8.RuneCountInString(view.Name) > 255 {
+		return nil, RefusingOn("name", i18n.T("view.name_long", "A view’s name is 255 characters at most."))
+	} else if len(fj)+len(cj)+len(sj) > viewLongest {
+		return nil, RefusingOn("filters", i18n.T("view.long", "A view’s filters, columns and sorting come to {n, number} characters at most.", "n", viewLongest))
+	}
 	return []any{view.Name, cmp.Or(view.Scope, "all"), string(fj), string(cj), string(sj), cmp.Or(view.Layout, "table"), board, group}, nil
 }
 

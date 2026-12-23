@@ -413,12 +413,11 @@ func (f *flow) asked(given map[string]any) (map[string]any, error) {
 }
 
 func (e *Engine) callFlow(ctx context.Context, token, kind string, body []byte) ([]Took, error) {
-	nowhere := Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
 	var id int64
 	var number int
 	if err := e.db.QueryRowContext(ctx, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.token_hash = ? AND f.is_active = 1 AND v.trigger_kind = 'called'`, hashed(token)).
 		Scan(&id, &number); err != nil {
-		return nil, CmpErr(Ignore(err, sql.ErrNoRows), nowhere)
+		return nil, CmpErr(Ignore(err, sql.ErrNoRows), nowhere())
 	}
 	f, problems, err := e.version(ctx, e.db, e.Catalog(), id, number)
 	if err != nil {

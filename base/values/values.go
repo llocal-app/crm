@@ -30,6 +30,8 @@ type Writer struct {
 	calendar  days.Calendar
 	word      func(string) string
 	functions map[string][]function
+	worked    int
+	over      bool // what was worked out last came to too much
 }
 
 func New(calendar days.Calendar, word func(english string) string) *Writer {
@@ -115,7 +117,7 @@ func (f *fill) write(nodes []node, scope []any) {
 			return
 		}
 		if n.of == nil {
-			f.out.WriteString(n.text)
+			f.put(n, n.text)
 			continue
 		}
 		value, wrong := f.value(n.of, scope)
@@ -135,9 +137,18 @@ func (f *fill) write(nodes []node, scope []any) {
 				f.refuse(n.written, NoValue, n.of.steps[len(n.of.steps)-1].name)
 				continue
 			}
-			f.out.WriteString(f.text(value))
+			f.put(n, f.text(value))
 		}
 	}
+}
+
+func (f *fill) put(n node, text string) {
+	if f.out.Len()+len(text) > TextMost {
+		f.refuse(n.written, TooLong, "")
+		f.left = 0
+		return
+	}
+	f.out.WriteString(text)
 }
 
 func (f *fill) each(n node, value any, scope []any) {
@@ -179,6 +190,8 @@ func (w *Writer) value(e *expression, scope []any) (any, *Unread) {
 	for n, s := range e.steps {
 		if n == 0 && s.called {
 			return nil, &Unread{Why: NoFunction, Name: s.name}
+		} else if w.worked > workMost {
+			return nil, &Unread{Why: TooLong, Name: s.name}
 		}
 		args := make([]any, len(s.args))
 		for i, a := range s.args {
@@ -200,7 +213,9 @@ func (w *Writer) value(e *expression, scope []any) (any, *Unread) {
 		}
 		if !known {
 			why := NoValue
-			if s.called {
+			if w.over {
+				why, w.over = TooLong, false
+			} else if s.called {
 				why = NoFunction
 			}
 			return nil, &Unread{Why: why, Name: s.name}
@@ -283,7 +298,8 @@ func (w *Writer) step(value any, s step, args []any) (any, bool) {
 	}
 	for _, f := range w.functions[s.name] {
 		if result, fits := f(append([]any{value}, args...)); fits {
-			return result, true
+			w.over = result == endless{}
+			return result, w.takes(value, result)
 		}
 	}
 	if value == nil {
@@ -296,9 +312,13 @@ func (w *Writer) step(value any, s step, args []any) (any, bool) {
 	if !is {
 		return nil, false
 	}
-	found := []any{}
+	found, room := []any{}, max(TextMost, weight(list))
 	for _, item := range list {
 		one, known := w.step(item, s, args)
+		if room -= 8 + weight(one); room < 0 {
+			w.over = true
+			return nil, false
+		}
 		if !known {
 			return nil, false
 		}
