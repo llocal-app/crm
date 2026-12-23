@@ -385,7 +385,7 @@ func (e *Engine) IssuesLike(ctx context.Context, v *base.Viewer, id int64) ([]ba
 			return nil, err
 		}
 		for _, one := range found {
-			if shares[one.ID]++; shares[one.ID] == 1 {
+			if shares[one.ID]++; shares[one.ID] == 1 && e.Exists(ctx, e.DB(), `SELECT 1 FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ? AND gone_at IS NULL`, id, tracker, issue, one.ID) != nil {
 				all = append(all, one)
 			}
 		}
