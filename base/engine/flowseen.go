@@ -32,6 +32,7 @@ func (e *Engine) seenBy(ctx context.Context, q Queryer, v *Viewer) (*Catalog, er
 		p.Stages = slices.DeleteFunc(p.Stages, strange)
 	}
 	maps.DeleteFunc(c.StageByID, func(_ int64, s *Stage) bool { return strange(s) })
+	c.by = v
 	return c, nil
 }
 

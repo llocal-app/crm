@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -146,6 +147,9 @@ func (k *Checking) Object() *Object { return k.on }
 
 // Catalog is what the flow may name, which is less than there is where whoever writes it sees less.
 func (k *Checking) Catalog() *Catalog { return k.c }
+
+// Asker is whom what the flow asks is checked as: whoever writes it, where they see less than there is.
+func (k *Checking) Asker() *Viewer { return cmp.Or(k.c.by, k.facts.who) }
 
 // Viewer is who the flow reads as, nil where nothing is kept from it.
 func (k *Checking) Viewer() *Viewer { return k.facts.who }
