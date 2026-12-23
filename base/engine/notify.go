@@ -334,6 +334,9 @@ func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, perso
 				return err
 			}
 		}
+		if err := w.guarded(id); err != nil {
+			return err
+		}
 		w.Events = append(w.Events, Event{object, id})
 		if !on {
 			return w.Exec(`DELETE FROM follower WHERE record_id = ? AND user_id = ?`, id, person)

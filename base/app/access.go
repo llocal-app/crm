@@ -199,7 +199,7 @@ func (a *App) auditSheet(v *engine.Viewer, w http.ResponseWriter, r *http.Reques
 	}
 	err := a.E.AuditEach(r.Context(), v, auditAsked(r), func(l engine.AuditLine) error {
 		begin()
-		return out.Write([]string{l.At, cellText(engine.Str(l.ByName)), cellText(engine.Str(l.Through)), l.Area, l.Operation, cellText(l.Target), cellText(string(l.Detail))})
+		return out.Write([]string{l.At, cellText(engine.Str(l.ByName)), cellText(engine.Str(l.Through)), l.Area, l.Operation, cellText(l.Target), cellText(a.inWords(l.Detail))})
 	})
 	if err != nil {
 		return err

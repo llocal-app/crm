@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -224,8 +225,25 @@ func TestWhatIsSetAside(t *testing.T) {
 	if hits, err := y.Find(y.ctx, ada, "sand", "", false, 10); err != nil || len(hits) != 0 {
 		t.Errorf("a search finds what was set aside: %v, %v", hits, err)
 	}
+	y.finds(t, `[{"op": "and", "value": [{"field": "boat", "op": "=", "value": #Gull}]}]`, "", "Mast Rig")
+	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull]}]`, "", "Mast Rig")
+	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull, #Tern]}]`, "", "Hull Refit")
 	if _, err := y.Get(y.ctx, ada, "chore", y.ids["Sand"], []string{"name"}); err != nil {
 		t.Errorf("what was set aside still opens: %v", err)
+	}
+	y.Guard(func(_ *Work, id int64) error {
+		if id == y.ids["Gull"] {
+			return errors.New("sold")
+		}
+		return nil
+	})
+	for _, boat := range []string{"Gull", "Tern"} {
+		_, said := y.WriteNote(y.ctx, ada, Note{Records: []int64{y.ids[boat]}, Body: Prose("Ahoy")})
+		for road, err := range map[string]error{"a note": said, "a follower": y.Follow(y.ctx, ada, "boat", y.ids[boat], ada.ID, true)} {
+			if (err == nil) != (boat == "Tern") {
+				t.Errorf("%s on %s: %v", road, boat, err)
+			}
+		}
 	}
 }
 

@@ -155,6 +155,9 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		}
 		placed[id] = o
 	}
+	if err := w.guarded(n.Records...); err != nil {
+		return 0, err
+	}
 	if err := CmpErr(w.mayKeep(n.Audience, n.Records[0]), w.counts()); err != nil {
 		return 0, err
 	}
@@ -437,6 +440,8 @@ func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, o
 			return err
 		} else if !may {
 			return Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see."))
+		} else if err := w.spokenOn(id); err != nil {
+			return err
 		}
 		w.Events = append(w.Events, Event{"activity", id})
 		if on {
@@ -507,12 +512,12 @@ func (w *Work) authored(id int64, act Act) (string, int64, error) {
 	case err != nil:
 		return "", 0, err
 	case w.e.scoped["item"] != nil:
-		err := w.scoped("item", id, act, i18n.T("talk.cant_touch", "You can't change or remove this comment."))
+		err := CmpErr(w.scoped("item", id, act, i18n.T("talk.cant_touch", "You can't change or remove this comment.")), w.spokenOn(id))
 		return kind, conversation, err
 	case by == nil || by != w.Me() && !w.V.Admin:
 		return "", 0, Refusing(403, i18n.T("talk.not_yours", "Only whoever wrote it changes or removes it."))
 	}
-	return kind, conversation, nil
+	return kind, conversation, w.spokenOn(id)
 }
 
 func Nullable(s string) any {

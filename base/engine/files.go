@@ -90,7 +90,7 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	err = e.Write(ctx, v, func(w *Work) error {
-		if err := w.File(got, 0); err != nil {
+		if err := CmpErr(w.guarded(id), w.File(got, 0)); err != nil {
 			return err
 		}
 		if err := w.scoped("file", got.ID, ToMake, i18n.T("file.cant_add", "You can't add files here.")); err != nil {
@@ -367,7 +367,7 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 	var refusal *Error
 	if errors.As(err, &refusal) && refusal.Status == 404 {
 		return "", Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
-	} else if err != nil {
+	} else if err = CmpErr(err, w.guarded(f.Record)); err != nil {
 		return "", err
 	}
 	w.Events = append(w.Events, Event{object, f.Record})

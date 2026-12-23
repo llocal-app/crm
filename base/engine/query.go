@@ -500,7 +500,7 @@ func (s *Select) leaveAside(o *Object, filters []Filter) {
 		for _, path := range s.e.traits[x.Name].Aside {
 			field, over, through := strings.Cut(path, ".")
 			switch f := x.byName[field]; {
-			case named[path]:
+			case named[path] || through && aboutOne(filters, field):
 			case through:
 				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
 			default:
@@ -511,6 +511,19 @@ func (s *Select) leaveAside(o *Object, filters []Filter) {
 			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
 		}
 	}
+}
+
+// aboutOne says whether all that filters let through is of one record, which a field names. What is asked of one alone is asked of
+// it even where it is set aside.
+func aboutOne(filters []Filter, field string) bool {
+	return slices.ContainsFunc(filters, func(f Filter) bool {
+		if f.Op == "and" {
+			in, err := f.within()
+			return err == nil && aboutOne(in, field)
+		}
+		among, _ := f.Value.([]any)
+		return f.Field == field && (f.Op == "=" || f.Op == "in" && len(among) == 1)
+	})
 }
 
 type key struct {

@@ -103,7 +103,7 @@ interface Got {
             <span class="su-pls">
               @for (p of shapes; track p.name + p.object) {
                 <span class="su-pl">
-                  <span class="su-cols" role="img" [attr.aria-label]="p.name + ': ' + p.open + ' open'">@for (c of p.cols; track $index) {<span [title]="c.name"><small>{{ c.n }}</small><i [style.height]="'calc((100% - 14px) * ' + c.h / 100 + ')'"></i></span>}</span>
+                  <span class="su-cols" [class.many]="p.cols.length > 12" role="img" [attr.aria-label]="p.name + ': ' + p.open + ' open'">@for (c of p.cols; track $index) {<span [title]="c.name"><small>{{ c.n }}</small><i [style.height]="'calc((100% - 14px) * ' + c.h / 100 + ')'"></i></span>}</span>
                   <span class="su-n"><b>{{ p.name }}</b><span>{{ t('setup.tile.open', '{n} open', { n: p.open }) }}</span></span>
                 </span>
               }
