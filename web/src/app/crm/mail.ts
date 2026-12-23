@@ -172,6 +172,7 @@ export class MailComposer {
   protected readonly api = inject(Api);
   private readonly records = inject(RecordApi);
   protected readonly mail = inject(MailApi);
+  private readonly colleagues = computed(() => new Map((this.api.users.hasValue() ? this.api.users.value().records : []).filter(u => u['email']).map(u => [String(u['email']).toLowerCase(), u['name'] as string])));
   private readonly toasts = inject(Toasts);
   private readonly bodyEl = viewChild<ElementRef<HTMLElement>>('body');
   private readonly formEl = viewChild<ElementRef<HTMLFormElement>>('form');
@@ -203,7 +204,7 @@ export class MailComposer {
   protected readonly body = signal('');
   protected readonly names = signal(new Map<string, string>());
   /** Whom an address is: a person of the record's, a colleague, or else the address itself. */
-  protected nameOf(a: string) { return this.names().get(a) ?? this.api.colleagues().get(a.toLowerCase()) ?? a; }
+  protected nameOf(a: string) { return this.names().get(a) ?? this.colleagues().get(a.toLowerCase()) ?? a; }
   /** The addresses whose people asked for no automatic mail. */
   protected readonly out = signal(new Set<string>());
   protected readonly attached = signal<number[]>([]);
@@ -264,7 +265,7 @@ export class MailComposer {
     ];
     return all.map(p => ({ ...p, time: timeOf(p.at) }));
   });
-  private readonly store = computed(() => `crm.draft.mail.${this.id()}.${this.reply()?.id ?? 0}${this.quote() ? `.q${this.quote()}` : ''}`);
+  private readonly store = computed(() => this.mail.kept(this.id(), this.reply()?.id) + (this.quote() ? `.q${this.quote()}` : ''));
 
   constructor() {
     effect(() => {

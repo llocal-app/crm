@@ -1,5 +1,7 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Hit, Rec, refusal } from '../api';
+import { namesLike } from '../names';
 import { MergePlan, Same, ready } from './api';
 import { Toasts } from '../../ui';
 import { t } from '../i18n';
@@ -80,6 +82,7 @@ export class SameMerge {
   readonly merged = output<{ merge_id: number; keep_id: number }>();
   readonly closed = output();
   protected readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly same = inject(Same);
   private readonly toasts = inject(Toasts);
   protected readonly called = called;
@@ -126,7 +129,7 @@ export class SameMerge {
     this.q.set(q);
     const mine = ++this.seeks;
     if (!q.trim()) return;
-    const got = await this.api.names(this.object(), q.trim());
+    const got = await namesLike(this.http, this.object(), q.trim());
     if (mine === this.seeks) this.found.set(got);
   }
 
