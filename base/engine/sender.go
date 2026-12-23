@@ -99,7 +99,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	kept := context.WithoutCancel(ctx)
 	sent := false
 	for _, o := range waiting {
-		if time.Since(began) > sendingFor {
+		if time.Since(began) > sendingFor || e.hands.stopping.Load() {
 			j.Next = e.Now()
 			return nil
 		}
@@ -130,6 +130,16 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 			continue
 		}
 		if err := e.dress(ctx, o, box); err != nil {
+			return err
+		}
+		if o.tries >= triesMost {
+			if err := e.went(kept, o, "", Refusing(500, i18n.T("job.lost", "The app stopped each of the {n} times this was tried.", "n", triesMost))); err != nil {
+				return err
+			}
+			continue
+		}
+		// A try counts as it begins: the app may stop before the host answers, and the letter have gone.
+		if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET tries = tries + 1 WHERE id = ?`, o.ID); err != nil {
 			return err
 		}
 		went, err := road.Send(out, o.Mail)
@@ -201,7 +211,7 @@ func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimite
 	if b != nil {
 		e.boxes.take(b.ID, e.Now().Add(wait.After), wait.Why)
 	}
-	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET error = ? WHERE id = ?`, Cut(wait.Why, 500), o.ID)
+	_, err := e.db.ExecContext(ctx, `UPDATE outbox SET error = ?, tries = ? WHERE id = ?`, Cut(wait.Why, 500), o.tries, o.ID)
 	return err
 }
 
@@ -297,6 +307,7 @@ func (h hosted) Send(ctx context.Context, m Message) (string, error) {
 	} else if !ours {
 		return "", errOutside
 	}
+	Outward(ctx)
 	return h.e.Host.Send(ctx, m)
 }
 
@@ -304,7 +315,7 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	m := &o.Mail
 	m.Date = e.Now()
 	if b == nil {
-		m.ID, m.Headers["Auto-Submitted"] = MessageID(""), "auto-generated"
+		m.ID, m.Headers["Auto-Submitted"] = e.letterID(o), "auto-generated"
 	} else {
 		var name string
 		if err := e.db.QueryRowContext(ctx, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, '') FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
@@ -338,7 +349,7 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	return e.before(ctx, m, `SELECT substr(ref, 8) FROM item WHERE conversation_id = (SELECT conversation_id FROM item WHERE id = ?1) AND ref LIKE 'rfc822:%' AND id < ?1 ORDER BY id DESC LIMIT 10`, o.item)
 }
 
-// letterID is the same at each try, so that a letter that may have gone can be looked for.
+// letterID is a letter's own, whichever try it goes at: one that may have gone can be looked for, and two copies told for one.
 func (e *Engine) letterID(o *Outgoing) string {
 	if o.ID == 0 {
 		return MessageID(o.Mail.From)
@@ -346,7 +357,7 @@ func (e *Engine) letterID(o *Outgoing) string {
 	mac := hmac.New(sha256.New, e.key)
 	fmt.Fprint(mac, "letter ", o.ID, " ", o.at)
 	_, domain, _ := strings.Cut(o.Mail.From, "@")
-	return fmt.Sprintf("<%x@%s>", mac.Sum(nil)[:16], domain)
+	return fmt.Sprintf("<%x@%s>", mac.Sum(nil)[:16], cmp.Or(domain, "mail.invalid"))
 }
 
 func (e *Engine) before(ctx context.Context, m *Message, query string, args ...any) error {
@@ -367,7 +378,7 @@ func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed erro
 			state = "failed"
 		}
 	}
-	if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = ?, tries = tries + 1, error = ?, sent_at = ?, body_html = '' WHERE id = ?`, state, why, at, o.ID); err != nil {
+	if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = ?, error = ?, sent_at = ?, body_html = '' WHERE id = ?`, state, why, at, o.ID); err != nil {
 		return err
 	}
 	if state == "sent" {

@@ -119,13 +119,7 @@ type fill struct {
 
 func (f *fill) write(nodes []node, scope []any) {
 	for _, n := range nodes {
-		if f.left--; f.left > 0 && !f.Allowed.Take(20+2*len(scope)) {
-			f.left = 0
-		}
-		if f.left <= 0 {
-			if f.left == 0 {
-				f.refuse(n.written, TooLong, "")
-			}
+		if !f.goes(n, scope) {
 			return
 		}
 		if n.of == nil {
@@ -154,6 +148,19 @@ func (f *fill) write(nodes []node, scope []any) {
 	}
 }
 
+// goes counts what is written and each time round a list, which may have nothing in it to write.
+func (f *fill) goes(n node, scope []any) bool {
+	if f.left <= 0 {
+		return false
+	}
+	if f.left--; f.left == 0 || !f.Allowed.Take(20+2*len(scope)) {
+		f.left = 0
+		f.refuse(n.written, TooLong, "")
+		return false
+	}
+	return true
+}
+
 func (f *fill) put(n node, text string) {
 	if f.out.Len()+len(text) > TextMost {
 		f.refuse(n.written, TooLong, "")
@@ -166,6 +173,9 @@ func (f *fill) put(n node, text string) {
 func (f *fill) each(n node, value any, scope []any) {
 	if list, is := value.([]any); is {
 		for i, item := range list {
+			if !f.goes(n, scope) {
+				return
+			}
 			f.write(n.inside, append(scope[:len(scope):len(scope)], place{i, len(list)}, item))
 		}
 	} else if !empty(value) {
@@ -270,6 +280,7 @@ func (w *Writer) plain(value any) any {
 	case int64:
 		return float64(v)
 	case []any:
+		w.Allowed.Take(len(v))
 		list := make([]any, len(v))
 		for i, item := range v {
 			list[i] = w.plain(item)

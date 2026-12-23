@@ -22,6 +22,8 @@ func slowly(work int) string {
 // of flows take of somebody's change has an end.
 func TestNobodyWaitsForAText(t *testing.T) {
 	y := newQuay(t)
+	defer func(was time.Duration) { moment = was }(moment)
+	moment = time.Hour
 	var asked []bool
 	length := 100
 	y.Fact("moment", Fact{Sample: "x", Read: func(d *Doing) (any, error) {
@@ -115,6 +117,61 @@ func TestOtherWorkGoesBetweenTexts(t *testing.T) {
 	}
 	if all := strings.Join(slices.Compact(order), " "); !strings.Contains(all, "one mail two mail three") {
 		t.Errorf("mail waits: %s", all)
+	}
+}
+
+// What was worked out before the write is of the record as it was then. Where that, or another it read, has changed since, it is
+// worked out anew, and never acted on.
+func TestAnIfIsAskedOfWhatStands(t *testing.T) {
+	y, times := newQuay(t), 0
+	var change func()
+	y.Fact("meanwhile", Fact{Sample: "", Read: func(d *Doing) (any, error) {
+		if d.W == nil {
+			times++
+			change()
+		}
+		return "", nil
+	}})
+	set := func(object string, id int64, values map[string]any) {
+		t.Helper()
+		if err := y.Update(t.Context(), y.ada, object, id, values, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Each If is read once to be checked and once for what it says: this comes after both, the first time.
+	first := func(do func()) func() {
+		return func() {
+			if times == 2 {
+				do()
+			}
+		}
+	}
+	for what, x := range map[string]struct {
+		asks, holds string
+		change      func()
+		want        string
+		times       int
+	}{
+		"nothing changes":          {"{{Length}}", "5", func() {}, "done:\nsmall", 1},
+		"the record changes":       {"{{Length}}", "5", first(func() { set("boat", y.tern, map[string]any{"length": 50_000}) }), "nothing:\nSkipped: its condition wasn’t met.", 2},
+		"another it reads changes": {"{{berth.name}}", "A4", first(func() { set("berth", y.berth, map[string]any{"name": "Z9"}) }), "nothing:\nSkipped: its condition wasn’t met.", 2},
+		"it changes each time":     {"{{Length}}", "5", func() { set("boat", y.tern, map[string]any{"length": 100 + times}) }, "held:\nHeld back: what its texts read changed each time they were worked out", againMost + 1},
+		"one it doesn't read does": {"{{Length}}", "5", func() { set("boat", y.old, map[string]any{"length": 100 + times}) }, "done:\nsmall", 1},
+	} {
+		flow := y.on(FlowSpec{Name: what, Object: "boat", Trigger: "field_becomes", Detail: Detail{Field: "rig", Value: "Ketch"},
+			Steps: []Step{{Do: "log", Message: "small", Match: []Filter{{slowly(3*momentWork) + " " + x.asks + "{{meanwhile}}", "=", "90000 " + x.holds}}}}})
+		change = func() {}
+		set("berth", y.berth, map[string]any{"name": "A4"})
+		set("boat", y.tern, map[string]any{"length": 5, "rig": "Sloop"})
+		times, change = 0, x.change
+		set("boat", y.tern, map[string]any{"rig": "Ketch"})
+		y.drain()
+		if got := y.said(flow); got != x.want || times != 2*x.times {
+			t.Errorf("%s: worked out %d times, and then %s; want %d, %s", what, times/2, got, x.times, x.want)
+		}
+		if err := y.SwitchFlow(t.Context(), y.ada, flow, false, 0); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

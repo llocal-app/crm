@@ -69,6 +69,7 @@ func (e *Engine) dialMail(ctx context.Context, at string) (net.Conn, *tls.Config
 		}
 		return nil
 	}}
+	Outward(ctx)
 	conn, err := dial.DialContext(ctx, "tcp", to)
 	if errors.Is(err, ErrPrivate) {
 		return nil, nil, ErrPrivate

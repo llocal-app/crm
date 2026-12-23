@@ -114,20 +114,110 @@ func TestStandingWorkIsNeverGivenUp(t *testing.T) {
 	}
 	works()
 	pass(2*time.Hour, nothing)
+}
 
-	// An app asked to stop, as when it is updated, stopped at nothing.
-	stops()
-	came = nil
-	pass(time.Hour, func() {
-		if err := y.Stop(); err != nil {
+// An app that is asked to stop, as when it is updated, takes nothing up and waits for what it is at. What it doesn't live to see
+// done is as good as never begun, unless it called outside: that ends after the usual number, and a letter has one name for good.
+func TestAStopWaitsForWhatIsInHand(t *testing.T) {
+	y, ctx := newQuay(t), t.Context()
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	// Each is an app of its own, at work on what is due as it is asked to stop.
+	stopped := func(within time.Duration, at chan struct{}) {
+		t.Helper()
+		go y.Work(ctx)
+		<-at
+		if err := y.Stop(within); err != nil {
 			t.Fatal(err)
 		}
+		if more, err := y.Work(ctx); more || err != nil {
+			t.Errorf("an app that stops takes up more: %v", err)
+		}
 		y.hands.stopping.Store(false)
-	})
-	if len(came) != 60 || y.one(`SELECT tries FROM job WHERE kind = 'rounds'`) != "0" {
-		t.Errorf("an app stopped each minute came to it %d times, with %s tries", len(came), y.one(`SELECT tries FROM job WHERE kind = 'rounds'`))
+		now := y.Now().Add(6 * time.Minute)
+		y.Now = func() time.Time { return now }
 	}
-	told("asked to stop", 2)
+	due := func(kind string, run func(context.Context, *Job) error) {
+		t.Helper()
+		if _, err := y.db.Exec(`UPDATE job SET run_at = '2030-01-01T00:00:00Z'`); err != nil {
+			t.Fatal(err)
+		}
+		y.Handle(kind, run)
+		if err := y.Queue(ctx, y.db, kind, "", y.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	at := make(chan struct{})
+	due("ends soon", func(_ context.Context, j *Job) error {
+		for at <- struct{}{}; !y.hands.stopping.Load(); time.Sleep(time.Millisecond) {
+		}
+		j.Done = true
+		return nil
+	})
+	stopped(time.Minute, at)
+	if got := y.one(`SELECT count(*) FROM job WHERE kind = 'ends soon'`); got != "0" {
+		t.Error("the app didn't wait for what it was at")
+	}
+	for kind, calls := range map[string]bool{"goes on": false, "calls": true} {
+		took := 0
+		due(kind, func(ctx context.Context, _ *Job) error {
+			if took++; calls {
+				Outward(ctx)
+			}
+			at <- struct{}{}
+			<-never
+			return nil
+		})
+		for range triesMost {
+			stopped(0, at)
+		}
+		if calls {
+			for range 3 {
+				y.Work(ctx)
+			}
+		}
+		if got := y.one(`SELECT tries || ' ' || error FROM job WHERE kind = ?`, kind); took != triesMost || got != map[bool]string{false: "0 ", true: "6 The app stopped each of the 5 times this was tried."}[calls] {
+			t.Errorf("%s: taken up %d times, and then %s", kind, took, got)
+		}
+	}
+
+	host := &silent{at: at, never: never}
+	y.Host = host
+	y.Roads("notice", ByHost)
+	if err := y.Post(ctx, y.db, "notice", Letter{From: 1, To: y.one(`SELECT email FROM _user WHERE id = 1`), Subject: "Hello", Body: "There"}); err != nil {
+		t.Fatal(err)
+	}
+	for range triesMost {
+		if _, err := y.db.Exec(`UPDATE job SET run_at = iif(kind = 'send_mail', ?, '2030-01-01T00:00:00Z')`, y.Stamp()); err != nil {
+			t.Fatal(err)
+		}
+		now := y.Now().Add(2 * time.Hour)
+		y.Now = func() time.Time { return now }
+		stopped(0, at)
+	}
+	now := y.Now().Add(2 * time.Hour)
+	y.Now = func() time.Time { return now }
+	y.Work(ctx)
+	if got := y.one(`SELECT state || ' ' || error FROM outbox`); len(host.took) != triesMost || got != "failed The app stopped each of the 5 times this was tried." {
+		t.Errorf("the host took it %d times, and then %s", len(host.took), got)
+	}
+	if ids := slices.Compact(slices.Clone(host.took)); len(ids) != 1 || !strings.HasPrefix(ids[0], "<") {
+		t.Errorf("one letter had the names %v", ids)
+	}
+}
+
+// silent is a mail host that takes a letter, and never says so.
+type silent struct {
+	at, never chan struct{}
+	took      []string
+}
+
+func (s *silent) Send(_ context.Context, m Message) (string, error) {
+	s.took = append(s.took, m.ID)
+	s.at <- struct{}{}
+	<-s.never
+	return "", errors.New("the app is gone")
 }
 
 // Work done that can't be written down, as on a full disk, is no work the app stopped at.

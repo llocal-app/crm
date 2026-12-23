@@ -206,7 +206,7 @@ func TestNoTextTakesLong(t *testing.T) {
 	if _, err := From(full("a\n") + "a"); err == nil {
 		t.Error("a text of any length is read")
 	}
-	for name, table := range map[string]string{"short rows": strings.Repeat("|a", 90) + "\n" + strings.Repeat("|-", 90) + "\n" + strings.Repeat("|\n", 1000), "wide": strings.Repeat("|a", 400) + "\n" + strings.Repeat("|-", 400) + "\n" + strings.Repeat("|\n", 400)} {
+	for name, table := range map[string]string{"short rows": strings.Repeat("|a", 90) + "\n" + strings.Repeat("|-", 90) + "\n" + strings.Repeat("|\n", 1000), "one column": "|a|\n|-|\n" + strings.Repeat("|\n", 60_000), "wide": strings.Repeat("|a", 400) + "\n" + strings.Repeat("|-", 400) + "\n" + strings.Repeat("|\n", 400)} {
 		cells := 0
 		FromLines(table).Walk(func(n Node) {
 			if strings.HasPrefix(n.Type, "tableCell") {

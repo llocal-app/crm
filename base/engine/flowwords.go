@@ -696,7 +696,10 @@ func (d *Doing) facts() *facts {
 }
 
 func (x *exec) facts(ctx context.Context, q Queryer, o *Object, id int64, row map[string]any) *facts {
-	return &facts{e: x.e, c: x.C, ctx: ctx, q: questions{q, x.may}, may: x.may, who: x.who(), f: x.r.f, on: o, id: id, row: row, run: x.r, found: x.C.ByName[x.r.kept.FoundOf], made: x.r.madeOf(x.C), kept: x.r.f.keeps(), answered: true}
+	if _, counted := q.(questions); !counted {
+		q = questions{q, x.may, nil}
+	}
+	return &facts{e: x.e, c: x.C, ctx: ctx, q: q, may: x.may, who: x.who(), f: x.r.f, on: o, id: id, row: row, run: x.r, found: x.C.ByName[x.r.kept.FoundOf], made: x.r.madeOf(x.C), kept: x.r.f.keeps(), answered: true}
 }
 
 func (x *exec) fill(s *facts, parts []MergePart) (string, error) {

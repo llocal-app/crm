@@ -75,6 +75,7 @@ type standing struct {
 }
 
 func (s standing) RoundTrip(r *http.Request) (*http.Response, error) {
+	Outward(r.Context())
 	if fake, ok := s.e.Hosts[r.URL.Hostname()]; ok {
 		to, _ := url.Parse(fake)
 		r = r.Clone(r.Context())

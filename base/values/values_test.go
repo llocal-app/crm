@@ -132,6 +132,7 @@ func TestATextHasAnEnd(t *testing.T) {
 		"what is written":                {"{{#many}}{{long}}{{/}}", times(11, long) + " !too_long"},
 		"what stands between":            {"{{#many}}" + times(1_000, "x") + "{{/}}", times(TextMost, "x") + " !too_long"},
 		"much work and little to show":   {"{{#many}}{{long.reverse.length}}{{/}}", times(74, "90000") + " !too_long"},
+		"rounds with nothing in them":    {times(60, "{{#many}}"), " !too_long"},
 		"a pattern sought again":         {`{{#many}}{{long.match("(z|z?z)+$").size}}{{/}}`, times(47, "0") + " !too_long"},
 		"calls in one another":           {"{{a" + times(3_000_000, ".x(a") + "}}", " !malformed"},
 		"blocks in one another":          {times(100_000, "{{#a}}"), " !too_long"},
@@ -148,6 +149,11 @@ func TestATextHasAnEnd(t *testing.T) {
 		if got != x.want {
 			t.Errorf("%s: %d characters, %.80q ... %.40q; want %.80q", what, len(got), got, got[max(0, len(got)-40):], x.want)
 		}
+	}
+	w := New(days.New(time.UTC, time.Monday, []time.Weekday{1}, nil), strings.ToLower)
+	f := &fill{Writer: w, parser: &parser{}, left: 1_000}
+	if f.each(node{}, many, nil); f.left != 0 {
+		t.Errorf("%d rounds with nothing in them count as %d", len(many), 1_000-f.left)
 	}
 	var made runtime.MemStats
 	if runtime.ReadMemStats(&made); made.Sys > 1<<30 {

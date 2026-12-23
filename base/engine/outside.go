@@ -68,6 +68,13 @@ func PublicAddress(ap netip.AddrPort) bool {
 
 var ErrPrivate = Refusing(400, i18n.T("call.not_public", "That address is not a public one, so it isn't called."))
 
+type outward struct{ http.RoundTripper }
+
+func (o outward) RoundTrip(r *http.Request) (*http.Response, error) {
+	Outward(r.Context())
+	return o.RoundTripper.RoundTrip(r)
+}
+
 func (e *Engine) client() *http.Client {
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
@@ -78,7 +85,7 @@ func (e *Engine) client() *http.Client {
 	}}
 	return &http.Client{
 		Timeout:   10 * time.Second,
-		Transport: &http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 16 << 10, DisableKeepAlives: true},
+		Transport: outward{&http.Transport{Proxy: nil, DialContext: dial.DialContext, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second, MaxResponseHeaderBytes: 16 << 10, DisableKeepAlives: true}},
 		// A signed delivery sent on to another host could be replayed to this one.
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {

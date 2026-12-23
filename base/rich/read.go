@@ -87,7 +87,7 @@ func unsaid(n int) int {
 	return n
 }
 
-func Read(raw []byte) (Node, error) {
+func parsed(raw []byte) (Node, error) {
 	var n Node
 	if len(raw) > MaxBytes {
 		return n, errors.New("this text is too long")

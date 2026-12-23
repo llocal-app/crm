@@ -60,6 +60,11 @@ func (p patient) AsThem(ctx context.Context, v *engine.Viewer, app, tool string,
 	return p.Siblings.AsThem(ctx, v, app, tool, args)
 }
 
+func (p patient) AsUs(ctx context.Context, app, tool string, args any) (string, error) {
+	engine.Outward(ctx)
+	return p.Siblings.AsUs(ctx, app, tool, args)
+}
+
 type bound struct {
 	App   string `json:"app"`
 	Kind  string `json:"kind"`

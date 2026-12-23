@@ -607,7 +607,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	plain := []string{"Register", "Open", "Pinned", "Holding", "Bytes", "Error.In", "Value.UnmarshalJSON", "Prose.UnmarshalJSON",
 		"formulas.Label", "formulas.CurrencyDigits", "formulas.Fields",
 		"StandIn.Deliver", "StandIn.Sent", "standInBox.Fetch", "standInBox.Send", "Carried", "pulled.File", "pulled.SetupRows", "waiting.Error", "status.Error", "keyRefused.Error", "keyRefused.Unwrap",
-		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip", "standing.RoundTrip", "standing.CloseIdleConnections",
+		"StandIn.Arrived", "StandIn.Schedule", "StandIn.Events", "standInBox.Start", "standInBox.Window", "standInBox.Raw", "rateLimited.Error", "guarded.RoundTrip", "standing.RoundTrip", "outward.RoundTrip", "Outward", "standing.CloseIdleConnections",
 		"gmail.Start", "gmail.Fetch", "gmail.Window", "gmail.Send", "gmail.Raw", "outlook.Start", "outlook.Fetch", "outlook.Window", "outlook.Send", "outlook.Raw", "imapBox.Start", "imapBox.Fetch", "imapBox.Window", "imapBox.Send", "imapBox.Raw", "imapBox.Files", "crowded.Error", "Box.Again", "ParseAddress", "ParseAddresses", "refusal.Error", "shut.Error", "reached.String", "partReader.Read", "limited.Read", "limited.Write", "secured.Start", "byLogin.Start", "byLogin.Next",
 		"googleCalendar.Changes", "googleCalendar.Busy", "googleCalendar.Put", "googleCalendar.Cancel", "outlookCalendar.Changes", "outlookCalendar.Busy", "outlookCalendar.Put", "outlookCalendar.Cancel",
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "sparing.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",

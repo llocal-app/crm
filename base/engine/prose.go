@@ -117,10 +117,12 @@ func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []
 			if !ok {
 				continue
 			}
-			doc := rich.Stored(text)
-			if r[name] = json.RawMessage(document(doc)); markdown {
-				r[name], docs = doc, append(docs, doc)
+			if !markdown {
+				r[name] = rich.Shown(text)
+				continue
 			}
+			doc := rich.Stored(text)
+			r[name], docs = doc, append(docs, doc)
 		}
 	}
 	if len(docs) == 0 {

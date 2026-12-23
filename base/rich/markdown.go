@@ -27,14 +27,12 @@ const (
 	widest  = 100
 	// padded is how many cells a table's short rows are filled up to: one of a thousand columns costs a row two bytes.
 	padded = 10_000
+	// widestOf is how many cells a table has at the most: what comes after them stays the lines it is.
+	widestOf = 2 * padded
 )
 
 // kept is whether a paragraph's lines stay lines, as in what people type, or run on as in a file.
 type kept bool
-
-func FromMarkdown(text string) Node { return kept(false).doc(text) }
-
-func FromLines(text string) Node { return kept(true).doc(text) }
 
 func (k kept) doc(text string) Node {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\x00", "")
@@ -106,7 +104,8 @@ func (k kept) read(lines []string, depth int) []Node {
 			list, i = k.readList(lines, from, depth)
 			add(list)
 		case tabled(lines[from:]):
-			for i++; i < len(lines) && strings.Contains(lines[i], "|"); i++ {
+			wide := len(cells(line))
+			for i++; i < len(lines) && strings.Contains(lines[i], "|") && (i-from)*wide < widestOf; i++ {
 			}
 			add(readTable(lines[from:i]))
 		default:

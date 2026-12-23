@@ -424,6 +424,7 @@ type flowRun struct {
 	step, depth         int
 	told                bool // the step at hand read what an address with headers of its own said
 	worn                bool // its texts took all the work they may
+	shifts              bool // what its texts read changed each time
 	took                time.Duration
 	wake                sql.NullString
 	turn                int
@@ -517,6 +518,9 @@ func (e *Engine) runJob(ctx context.Context, j *Job) error {
 		case r.worn:
 			j.Done = true
 			return e.halt(ctx, r, "held", i18n.T("flow.did.worn", "Held back: its texts take more work than one run of a flow may do"), false)
+		case r.shifts:
+			j.Done = true
+			return e.halt(ctx, r, "held", i18n.T("flow.did.shifts", "Held back: what its texts read changed each time they were worked out"), false)
 		case errors.As(err, &wait):
 			j.Next = e.Now().Add(wait.After)
 			return nil
@@ -672,6 +676,7 @@ type exec struct {
 	over   func(longWork) error
 	long   *longWork
 	worded map[string]worded
+	again  int
 }
 
 func (x *exec) who() *Viewer {
@@ -806,6 +811,7 @@ func (x *exec) step(ctx context.Context, i int, began time.Time) (out outcome, e
 		if refusal := (*Error)(nil); r.told && !r.kept.Unsaid && errors.As(err, &refusal) {
 			err = Refusing(400, i18n.T("flow.did.hushed_not", "It can’t be done with what {name} answered, which isn’t shown: that address is sent headers of its own.", "name", r.kept.Hushed))
 		}
+		was.shifts = r.shifts
 		*r, x.blank = was, blank
 		x.took(of)
 	}

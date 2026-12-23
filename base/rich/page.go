@@ -18,28 +18,26 @@ var (
 	spaces    = regexp.MustCompile(`[ \t\r\n\f]+`)
 )
 
-// From reads what is sent: a document, a web page's HTML, or Markdown with its lines as they were typed.
-func From(text string) (Node, error) {
+func from(text string) (Node, error) {
 	var head struct{ Type string }
 	switch {
 	case strings.HasPrefix(text, "{") && json.Unmarshal([]byte(text), &head) == nil && head.Type == "doc":
-		return Read([]byte(text))
+		return parsed([]byte(text))
 	case paged.MatchString(text):
-		doc := FromHTML(text)
+		doc := fromHTML(text)
 		return doc, doc.check(1)
 	}
 	if len(text) > MaxText {
 		return Node{}, errors.New("this text is too long")
 	}
-	return FromLines(text), nil
+	return kept(true).doc(text), nil
 }
 
-// Stored reads what a table holds: a document, or the HTML kept before there were any.
-func Stored(text string) Node {
-	if doc, err := Read([]byte(text)); err == nil {
+func stored(text string) Node {
+	if doc, err := parsed([]byte(text)); err == nil {
 		return doc
 	}
-	return FromHTML(text)
+	return fromHTML(text)
 }
 
 var holders = map[string]string{"blockquote": "blockquote", "ul": "bulletList", "ol": "orderedList", "li": "listItem", "pre": "codeBlock",
@@ -50,7 +48,7 @@ type page struct {
 	marks []Mark
 }
 
-func FromHTML(text string) Node {
+func fromHTML(text string) Node {
 	p := &page{open: []Node{{Type: "doc"}}}
 	for text = unread.ReplaceAllString(text, ""); text != ""; {
 		at := strings.IndexByte(text, '<')

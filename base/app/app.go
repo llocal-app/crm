@@ -1,12 +1,16 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -41,6 +45,7 @@ type App struct {
 	roles    []recipe.Role
 	fallback string
 	limits   *limits
+	stays    chan struct{} // closed once the request that keeps the database open is under way
 	turns    turns
 	refusals refusals
 	registry
@@ -68,6 +73,7 @@ type registry struct {
 }
 
 func Run(s Spec) {
+	keepWithin()
 	i18n.Lay(s.Words)
 	engine.Register()
 	k := kit.New()
@@ -80,12 +86,32 @@ func Run(s Spec) {
 	go func() {
 		defer close(stopped)
 		<-a.Live.stop.Done()
-		if err := a.E.Stop(); err != nil {
+		if err := a.E.Stop(stopsIn); err != nil {
 			log.Printf("work under way as the app stops: %v", err)
 		}
 	}()
+	a.staysFor(stopped)
 	k.Run()
 	<-stopped
+}
+
+// stopsIn is how long the app goes on with what it is at once it is asked to stop. llocal ends one after ten seconds.
+const stopsIn = 8 * time.Second
+
+// staysFor keeps the database open until then: kit closes it as soon as no request is under way, so one of the app's own is.
+func (a *App) staysFor(stopped <-chan struct{}) {
+	path, here := "/_stays/"+rand.Text(), sync.OnceFunc(func() { close(a.stays) })
+	a.Get(path, func(http.ResponseWriter, *http.Request) { here(); <-stopped })
+	go func() {
+		address := "http://" + net.JoinHostPort(cmp.Or(os.Getenv("HOST"), "127.0.0.1"), os.Getenv("PORT")) + path
+		own := &http.Client{Transport: &http.Transport{Proxy: nil}}
+		for a.Live.stop.Err() == nil {
+			if resp, err := own.Get(address); err == nil {
+				resp.Body.Close()
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
 }
 
 func Start(s Spec, k *kit.App) (*App, error) {
@@ -106,7 +132,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(), turns: turns{of: map[string]*line{}},
+	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, stays: make(chan struct{}), limits: newLimits(), turns: turns{of: map[string]*line{}},
 		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, long: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps

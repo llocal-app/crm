@@ -96,9 +96,11 @@ const triesMost = 5
 var jobFor = 4 * time.Minute
 
 func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
-	if e.hands.stopping.Load() {
+	at := e.hands.open()
+	if at == nil {
 		return false, nil
 	}
+	defer e.hands.shut(at)
 	now := e.Stamp()
 	var due int
 	if err := e.db.QueryRowContext(ctx, `SELECT 1 FROM job WHERE failed_at IS NULL AND run_at <= ? AND (lease_ends_at IS NULL OR lease_ends_at < ?) AND ?3 IN (0, id) LIMIT 1`, now, now, only).Scan(&due); err != nil {
@@ -116,8 +118,7 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	if err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
-	at, unsaid := e.hands.take(j.ID, lease)
-	tries -= unsaid
+	tries -= e.hands.take(at, j.ID, lease)
 	standing := slices.Contains(e.standing, j.Kind)
 	json.Unmarshal([]byte(progress), &j.Progress)
 	run := e.jobs[j.Kind]
@@ -133,7 +134,7 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 		err = Refusing(500, lost)
 		if j.Kind == "flow_run" {
 			if failed := e.lostRun(ctx, j, err.Error()); failed != nil {
-				e.hands.leave(at, failed)
+				e.hands.said(j.ID, failed)
 				return true, failed
 			}
 		}
@@ -141,7 +142,7 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 		if tries > triesMost {
 			e.keepsFailing(ctx, j, ran.String, lost.String())
 		}
-		during, over := context.WithTimeout(ctx, jobFor)
+		during, over := context.WithTimeout(context.WithValue(ctx, atHand{}, at), jobFor)
 		err = trying(func() error { return run(during, j) })
 		over()
 	}
@@ -149,7 +150,7 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 	saved, _ := json.Marshal(j.Progress)
 	ends := func(query string, args ...any) error {
 		_, err := e.db.ExecContext(ctx, query+` WHERE id = ? AND lease_ends_at = ?`, append(args, j.ID, e.hands.leased(at))...)
-		e.hands.leave(at, err)
+		e.hands.said(j.ID, err)
 		return err
 	}
 	switch {
@@ -200,55 +201,97 @@ type hands struct {
 }
 
 type inHand struct {
-	id    int64
-	lease string
+	id     int64
+	lease  string
+	called atomic.Bool // it called somebody outside, who may have done what was asked
 }
 
-func (h *hands) take(id int64, lease string) (of *inHand, unsaid int) {
+type atHand struct{}
+
+// open has a job's place kept before it is taken up, so that none is as the app stops: nil once it does.
+func (h *hands) open() *inHand {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	of = &inHand{id, lease}
-	h.at[of] = true
-	return of, h.unsaid[id]
+	if h.stopping.Load() {
+		return nil
+	}
+	at := &inHand{}
+	h.at[at] = true
+	return at
 }
 
-func (h *hands) leased(of *inHand) string {
+func (h *hands) shut(at *inHand) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return of.lease
+	delete(h.at, at)
 }
 
-func (h *hands) leave(of *inHand, err error) {
+func (h *hands) take(at *inHand, id int64, lease string) (unsaid int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if delete(h.at, of); err != nil {
-		h.unsaid[of.id]++
+	at.id, at.lease = id, lease
+	return h.unsaid[id]
+}
+
+func (h *hands) leased(at *inHand) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return at.lease
+}
+
+func (h *hands) said(id int64, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err != nil {
+		h.unsaid[id]++
 	} else {
-		delete(h.unsaid, of.id)
+		delete(h.unsaid, id)
 	}
 }
 
-// Stop is for an app that was asked to stop: it takes up no more work, and what it is at counts as no try and is due again at
-// once, unless it ends before the app does. It has a way of its own into the database, which may be closing.
-func (e *Engine) Stop() error {
+func (h *hands) busy() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.at) > 0
+}
+
+// Outward is said before anybody outside is called: work that did so isn't as good as never begun where the app stops during it.
+func Outward(ctx context.Context) {
+	if at, is := ctx.Value(atHand{}).(*inHand); is {
+		at.called.Store(true)
+	}
+}
+
+// Stop is for an app that was asked to stop: it takes up no more work, and waits so long for what it is at. What isn't done by
+// then counts as no try and is due again at once, unless it called somebody outside: that try stands, or it would never end.
+func (e *Engine) Stop(within time.Duration) error {
 	h := &e.hands
+	h.mu.Lock()
 	h.stopping.Store(true)
+	h.mu.Unlock()
+	for until := time.Now().Add(within); h.busy() && time.Now().Before(until); {
+		time.Sleep(10 * time.Millisecond)
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.at) == 0 {
 		return nil
 	}
-	db, err := sql.Open("sqlite", e.file+"?_pragma=busy_timeout(5000)")
+	// Its own way into the database: what is at work may hold the other.
+	db, err := sql.Open("sqlite", e.file+"?_pragma=busy_timeout(1000)")
 	if err != nil {
 		return err
 	}
 	defer db.Close()
 	again := e.Now().Add(soon).UTC().Format(Stamp)
-	for of := range h.at {
-		if _, err := db.Exec(`UPDATE job SET tries = max(tries - 1, 0), lease_ends_at = ? WHERE id = ? AND lease_ends_at = ?`, again, of.id, of.lease); err != nil {
+	for at := range h.at {
+		if at.id == 0 || at.called.Load() {
+			continue
+		}
+		if _, err := db.Exec(`UPDATE job SET tries = max(tries - 1, 0), lease_ends_at = ? WHERE id = ? AND lease_ends_at = ?`, again, at.id, at.lease); err != nil {
 			return err
 		}
-		of.lease = again
+		at.lease = again
 	}
 	return nil
 }
