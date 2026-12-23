@@ -8,12 +8,13 @@ import { MoveTrack, pullPath, trackOf } from './track';
 import { Box, own, vendor } from './vendors';
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
+import { Secret } from '../marks/secret';
 
 @Component({
   selector: 'app-setup-pull',
   styleUrls: ['./import.css', './pull.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [AgentLine, Glyph, Late, MoveTrack, RouterLink, SampleNote],
+  imports: [AgentLine, Glyph, Late, MoveTrack, RouterLink, SampleNote, Secret],
   template: `
     @let v = vendor();
     @let w = way();
@@ -43,8 +44,12 @@ import { SampleNote } from './sample-note';
           @for (b of w.boxes; track b.key) {
             <label>
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
-              <input [type]="b.secret ? 'password' : 'text'" [name]="b.key" [placeholder]="b.hint ?? ''" spellcheck="false" autocapitalize="off" autocomplete="off"
-                [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
+              @if (b.secret) {
+                <input (appSecret)="type(b.key, $event)" [name]="b.key" [placeholder]="b.hint ?? ''" [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" />
+              } @else {
+                <input type="text" [name]="b.key" [placeholder]="b.hint ?? ''" spellcheck="false" autocapitalize="off" autocomplete="off"
+                  [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
+              }
               @if (said()?.fields?.[0] === b.key) {<app-late role="alert">{{ said()!.text }}</app-late>}
             </label>
             @if (link(b); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ b.opens!.label() }}<app-i m="out" [s]="14" /></a>}

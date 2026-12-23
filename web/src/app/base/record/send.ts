@@ -1,6 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ApplicationRef, Component, ComponentRef, EnvironmentInjector, Service, createComponent, inject, signal } from '@angular/core';
-import { Observable, ReplaySubject, firstValueFrom, takeUntil } from 'rxjs';
+import { BehaviorSubject, Observable, filter, firstValueFrom, takeUntil } from 'rxjs';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
 import type { FileInfo } from './api';
@@ -28,11 +28,11 @@ export class Sending {
 
   async send(object: string, record: number, file: File, is_draft: boolean): Promise<FileInfo> {
     let u = await firstValueFrom(this.http.post<Upload>(`/api/records/${object}/${record}/uploads`, { name: file.name, total_bytes: file.size, mark: String(file.lastModified), is_draft }));
-    const at = `/api/uploads/${u.id}`, stopped = new ReplaySubject<void>(1), ask = (what: Observable<Upload>) => firstValueFrom(what.pipe(takeUntil(stopped)));
+    const at = `/api/uploads/${u.id}`, stops = new BehaviorSubject(false), stopped = stops.pipe(filter(on => on)), ask = (what: Observable<Upload>) => firstValueFrom(what.pipe(takeUntil(stopped)));
     const say = (change: Partial<Going>) => this.going.update(all => all.map(g => (g.id === u.id ? { ...g, ...change } : g)));
     let size = least, tries = 0, over = false;
     if (!this.shown) this.show();
-    this.going.update(all => [...all, { id: u.id, name: file.name, part: u.received_bytes / file.size, waits: false, stop: () => { over = true; stopped.next(); } }]);
+    this.going.update(all => [...all, { id: u.id, name: file.name, part: u.received_bytes / file.size, waits: false, stop: () => { over = true; stops.next(true); } }]);
     try {
       while (!u.file) {
         const from = u.received_bytes, began = performance.now();

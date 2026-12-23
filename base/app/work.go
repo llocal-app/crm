@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log"
 	"net/http"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -19,6 +20,9 @@ func (a *App) workRoutes(on shared) {
 		return map[string]bool{"more": more}, err
 	}))
 	on.With(on.Scheduled).Post("/_tick", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.E.AskLinked(r.Context()); err != nil {
+			log.Printf("asking which apps are linked: %v", err)
+		}
 		if _, _, err := a.E.Tick(r.Context()); err != nil {
 			Failed(w, r, err, false)
 			return

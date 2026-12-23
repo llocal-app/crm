@@ -55,7 +55,7 @@ button.cs-pr:hover,.cs-sub .stbtn:hover{color:var(--ink)}
 .cs-talkw.runs-under .cs-talk{--fade-bottom:28px}
 .cs-talk>.cut{visibility:hidden}
 .cs-foot{position:relative;top:calc(-1 * var(--void,0px));flex:none;display:grid;gap:6px;padding-bottom:var(--space-5)}
-.cs-side{grid-area:1/2/3/3;display:grid;align-content:start;gap:var(--space-4);min-height:0;overflow-y:auto;padding:2px 2px var(--space-5);scrollbar-width:none}
+.cs-side{grid-area:1/2/3/3;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--space-4);min-height:0;overflow-y:auto;padding:2px 2px var(--space-5);scrollbar-width:none}
 
 .cs-earlier,.cs-newer{align-self:center;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong);cursor:pointer}
 .cs-newer{position:absolute;left:50%;bottom:calc(10px + var(--clip));translate:-50% 0;box-shadow:var(--shadow-2);color:var(--accent-ink)}

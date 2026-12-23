@@ -10,6 +10,7 @@ import { Bell } from './bell';
 import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
+import { OtherApps } from '../linked/other-apps';
 import { Leave } from './leave';
 import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
@@ -28,7 +29,7 @@ function returnTo(y: number) {
 
 @Component({
   selector: 'app-root',
-  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
+  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, OtherApps, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)', '(window:beforeunload)': 'leaving.unload($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -47,6 +48,7 @@ function returnTo(y: number) {
               <hr />
               <button type="button" role="menuitem" [class.on]="shell.app() === 'setup'" (click)="switch('setup')"><app-i m="setup" [s]="18" />{{ shell.nameOf('setup') }}</button>
             }
+            @defer (when apps.open()) {<app-other-apps />}
           </app-pop>
         </div>
         <app-launcher #launch (opened)="searching.set($event)" />

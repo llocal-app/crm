@@ -207,7 +207,7 @@ func (e *Engine) letOut(ctx context.Context, q Queryer, v *Viewer, flow int64, s
 	var theirs []Step
 	err := q.QueryRowContext(ctx, `SELECT steps FROM flow_version WHERE flow_id = ? AND by_admin = 1 ORDER BY number DESC LIMIT 1`, flow).Scan(&kept)
 	if err == nil {
-		err = decode(kept, &theirs)
+		err = CmpErr(decode(kept, &theirs), e.owned(&FlowSpec{Steps: theirs}))
 	}
 	if Ignore(err, sql.ErrNoRows) != nil {
 		return err
@@ -229,6 +229,10 @@ func (e *Engine) letOut(ctx context.Context, q Queryer, v *Viewer, flow int64, s
 				refusal := RefusingOn(fmt.Sprintf("steps.%d.webhook", n), i18n.T("flow.call_admin", "Only an Admin has a flow call an outside address, or changes what it says there."))
 				refusal.Ask = AskCall
 				return refusal
+			}
+		case "elsewhere":
+			if calls[whole(s)]--; calls[whole(s)] < 0 && !v.Admin {
+				return RefusingOn(fmt.Sprintf("steps.%d.tool", n), i18n.T("flow.beyond_admin", "Only an Admin has a flow act in a linked app, or changes what it does there."))
 			}
 		case "mail":
 			written := strings.FieldsFunc(s.Address, apart)

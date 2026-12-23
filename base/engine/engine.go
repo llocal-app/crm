@@ -55,6 +55,11 @@ type Engine struct {
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
 	StandIn   *StandIn
+	Siblings  Siblings
+	LinkRoles []string
+	linked    atomic.Pointer[[]Sibling]
+	linking   sync.Mutex
+	linkedAt  time.Time
 	// Host sends for the app where it has a road of the host's: to the app's own people, with nowhere to answer to.
 	Host Sender
 }
@@ -68,6 +73,7 @@ type Viewer struct {
 	Mates   []int64
 	Key     int64
 	Machine string // the key or address it came by. It writes under its maker's id, and is not its maker
+	Linked  int64  // the linked app that came by itself, by its number in linked_app
 	Admin   bool
 	Through string // what history shows it came by. An agent calls itself what it likes, so nothing is decided from this
 	Doing   string // the work the app does by itself, an import, a flow. Only code says so
@@ -87,6 +93,9 @@ func (v *Viewer) Self() int64 {
 	}
 	return v.ID
 }
+
+// Present is someone there themselves: not a flow of theirs, a key, or a linked app with nobody behind it.
+func (v *Viewer) Present() bool { return v.Self() != 0 && v.Doing == "" }
 
 func (v *Viewer) Does(work ...string) bool { return v != nil && slices.Contains(work, v.Doing) }
 
@@ -201,7 +210,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts, e.Free = e.VendorHost, e.free
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {
 		part(e)
 	}
 	e.ask()

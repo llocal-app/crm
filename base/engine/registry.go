@@ -72,6 +72,9 @@ type registry struct {
 	filed        []func(w *Work, f *FileInfo, added bool) error
 	guard        func(w *Work, record int64) error
 	approved     map[string]func(*Work, Decision) error
+
+	bonds         []*Bond
+	introductions map[string]Introduction
 }
 
 func newRegistry() registry {
@@ -80,9 +83,9 @@ func newRegistry() registry {
 		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, own: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
 		flowRegistry: newFlowRegistry(), words: importWords(),
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
-		signals:     map[string]bool{"notification": true, "connection": false, "same": false},
+		signals:     map[string]bool{"notification": true, "connection": false, "same": false, "bond": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, many: func(context.Context, *Viewer) error { return nil },
+		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, introductions: map[string]Introduction{}, many: func(context.Context, *Viewer) error { return nil },
 		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }
