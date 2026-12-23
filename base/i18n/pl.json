@@ -151,6 +151,7 @@
   "agent.paste": "Wklej to swojemu agentowi AI",
   "agent.people": "{n, plural, one {# osoba} few {# osoby} many {# osób} other {# osoby}}",
   "agent.progress": "Gotowe: {done} z {n}",
+  "agent.rest": "rest to jeden z tych, które podała odpowiedź tego narzędzia, tak jak go podała.",
   "agent.skills": "Umiejętności",
   "agent.step.team": "Zaproś zespół",
   "agent.stops": "Zatrzymuje się dla Ciebie przy logowaniu, ekranach zgody i cenach i nigdy nie widzi sekretu.",

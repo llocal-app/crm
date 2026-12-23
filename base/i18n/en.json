@@ -151,6 +151,7 @@
   "agent.paste": "Paste this into your AI agent",
   "agent.people": "{n, plural, one {# person} other {# people}}",
   "agent.progress": "{done} of {n} set up",
+  "agent.rest": "rest is one that an answer of this tool gave, as it gave it.",
   "agent.skills": "The skills",
   "agent.step.team": "Invite your team",
   "agent.stops": "It stops for you at sign-ins, consent screens and prices, and never sees a secret.",
