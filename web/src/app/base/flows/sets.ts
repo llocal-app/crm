@@ -1,5 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { Api, Field } from '../api';
+import { Typed } from '../form/typed';
 import { t } from '../i18n';
 import { Glyph, Info, Late } from '../marks/marks';
 import { Choose } from './choose';
@@ -8,7 +9,7 @@ import type { FlowStep } from './step';
 /** The fields a step sets, each with its value: on the record at hand, or on one of another object it makes. */
 @Component({
   selector: 'app-flow-sets',
-  imports: [Choose, Glyph, Info, Late],
+  imports: [Choose, Glyph, Info, Late, Typed],
   host: { style: 'display:contents' },
   template: `
     @let f = at();
@@ -23,7 +24,7 @@ import type { FlowStep } from './step';
               <span class="fs-pick"><app-choose [object]="to()!" [field]="p" [values]="held(v[1])" [one]="p.type === 'lookup'" [all]="true" [label]="t('flow.step.value_of', 'Value of {field}', { field: p.label })" [invalid]="!!f.bad('values.' + v[0])" (changed)="give(v[0], p.type === 'lookup' ? $event[0] : $event)" />
               <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.cond.formula', 'Write a formula')" [title]="t('flow.cond.formula', 'Write a formula')" (click)="give(v[0], '=')"><app-i m="edit" [s]="14" /></button></span>
             } @else {
-              <input [attr.aria-label]="t('flow.step.value_of', 'Value of {field}', { field: v[0] })" [placeholder]="t('flow.step.value_eg', 'A value, or =a formula')" [value]="shown(v[0], v[1])" [class.invalid]="!!f.bad('values.' + v[0])" (input)="value(v[0], $any($event.target).value)" />
+              <input [attr.aria-label]="t('flow.step.value_of', 'Value of {field}', { field: v[0] })" [placeholder]="t('flow.step.value_eg', 'A value, or =a formula')" [typed]="shown(v[0], v[1])" [class.invalid]="!!f.bad('values.' + v[0])" (input)="value(v[0], $any($event.target).value)" />
             }
             <button type="button" class="btn quiet sm icon" [attr.aria-label]="t('flow.step.drop', 'Drop {field}', { field: v[0] })" (click)="rename(v[0], '')"><app-i m="close" [s]="14" [b]="true" /></button>
             @if (f.bad('values.' + v[0]); as e) {<app-late>{{ e.text }}</app-late>}

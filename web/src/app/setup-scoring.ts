@@ -1,5 +1,6 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { Api, refusal } from './base/api';
+import { Typed } from './base/form/typed';
 import { plural } from './plural';
 import { Glyph, Info, Late, Share, Was } from './base/marks/marks';
 import { Checked, SetupApi } from './base/setup/api';
@@ -21,7 +22,7 @@ const by = 5;
  */
 @Component({
   selector: 'app-setup-scoring',
-  imports: [Condition, Glyph, Info, Late, Share, Was, Words],
+  imports: [Condition, Glyph, Info, Late, Share, Typed, Was, Words],
   template: `
     <header class="su-head"><h1>Lead scoring</h1><app-info text="A lead’s score is the sum of the points of every rule it meets. A field rule is said in words, like Lead source is Web; an activity counts each time it happens. Nothing changes until you save." /></header>
     @if (failed()) {
@@ -56,7 +57,7 @@ const by = 5;
       <ul class="sheet score" aria-label="Rules">
         @for (r of rules(); track $index; let i = $index) {
           <li [class.off]="!r.is_active" [class.open]="editing() === i || checks()[i]?.error">
-            <label class="pts"><span aria-hidden="true">{{ r.points < 0 ? '' : '+' }}</span><input type="number" step="5" [value]="r.points" [attr.aria-label]="'Points for ' + (r.name || 'this rule')" (input)="edit(i, { points: +$any($event.target).value })" /></label>
+            <label class="pts"><span aria-hidden="true">{{ r.points < 0 ? '' : '+' }}</span><input type="number" step="5" [typed]="r.points" [attr.aria-label]="'Points for ' + (r.name || 'this rule')" (input)="edit(i, { points: +$any($event.target).value })" /></label>
             @if (editing() === i || checks()[i]?.error) {
               <div class="sc-b">
                 <textarea class="sc-n" rows="1" [value]="r.name" [placeholder]="auto(r) || 'Name it'" [attr.aria-label]="'Name of ' + (r.name || auto(r) || 'this rule')" (keydown.enter)="$event.preventDefault()" (input)="edit(i, { name: $any($event.target).value })"></textarea>

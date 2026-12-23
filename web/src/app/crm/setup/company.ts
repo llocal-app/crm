@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { refusal } from '../../base/api';
 import { t } from '../../base/i18n';
+import { Typed } from '../../base/form/typed';
 import { Glyph, Info } from '../../base/marks/marks';
 import type { Company } from '../../base/setup/api';
 import type { SetupCompany } from '../../base/setup/company';
@@ -10,7 +11,7 @@ interface Quoting extends Company { quote_terms: string; tax_rate: number; docum
 
 @Component({
   selector: 'app-company-quotes',
-  imports: [Glyph, Info],
+  imports: [Glyph, Info, Typed],
   host: { style: 'display:contents' },
   template: `
     <section class="card co" [attr.aria-label]="t('company.quotes', 'Quotes')">
@@ -18,7 +19,7 @@ interface Quoting extends Company { quote_terms: string; tax_rate: number; docum
         <textarea id="co-t" rows="5" [placeholder]="t('company.terms_like', 'Prices hold until the date above. Half is due with the order.')" [value]="c().quote_terms" (input)="page().set({ quote_terms: $any($event.target).value })"></textarea>
       </div>
       <div class="field"><label for="co-r">{{ t('company.tax_rate', 'Sales tax') }}<app-info [text]="t('company.tax_rate_about', 'Every quote adds it on its lines. A customer or a line marked tax exempt pays none, and its quote says so. A quote already sent keeps the tax it was sent with.')" /></label>
-        <span class="co-pct"><input id="co-r" inputmode="decimal" [value]="c().tax_rate" [class.invalid]="page().said() === 'tax_rate'" (input)="page().set({ tax_rate: +$any($event.target).value.replace(',', '.') })" /><span aria-hidden="true">%</span></span>
+        <span class="co-pct"><input id="co-r" inputmode="decimal" [typed]="c().tax_rate" [class.invalid]="page().said() === 'tax_rate'" (input)="page().set({ tax_rate: +$any($event.target).value.replace(',', '.') })" /><span aria-hidden="true">%</span></span>
       </div>
     </section>
     <section class="card co" aria-labelledby="co-d">
