@@ -253,16 +253,19 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = 'undone', summary = ? WHERE id = ?`, string(raw), id); err != nil {
 		return err
 	}
-	// A key is kept for the next pull, and once nothing it pulled is left there is none.
-	if r.Conn != 0 {
-		var left bool
-		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_run WHERE connection_id = ? AND state NOT IN ('undone', 'failed'))`, r.Conn).Scan(&left); err != nil {
+	var left bool
+	if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM import_run WHERE source = ? AND state NOT IN ('undone', 'failed'))`, r.Source).Scan(&left); err != nil {
+		return err
+	}
+	if !left && e.undoneWhole {
+		// Its columns went to fields that are gone. Who is who holds for the next time.
+		if _, err := e.db.ExecContext(ctx, `UPDATE import_mapping SET mapping = json_set(mapping, '$.objects', json('[]')) WHERE source = ?`, r.Source); err != nil {
 			return err
 		}
-		if !left {
-			if err := e.disconnect(ctx, r.Conn); err != nil {
-				return err
-			}
+	}
+	if !left && r.Conn != 0 {
+		if err := e.disconnect(ctx, r.Conn); err != nil {
+			return err
 		}
 	}
 	j.Done = true
