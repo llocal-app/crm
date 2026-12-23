@@ -316,7 +316,7 @@ function fold(body: string): [string, string] {
             }
           </section>
           @if (tracked()) {
-            <section class="card cs-iss" [attr.aria-label]="t('case.issues', 'Issues')" [hidden]="!bound.some() && !hands()">
+            <section class="card cs-iss" [attr.aria-label]="t('case.issues', 'Issues')" [style.display]="bound.some() || hands() ? null : 'none'">
               <div class="card-h"><h2>{{ t('case.issues', 'Issues') }}</h2>@if (hands()) {
                 @if (escalates()) {<button type="button" class="kd" [attr.aria-label]="t('escalate.another', 'Link another issue')" [title]="t('escalate.another', 'Link another issue')" (click)="escalating.set(true)"><app-i m="add" [s]="18" /></button>} @else {<button type="button" class="btn sm" (click)="escalating.set(true)">{{ t('escalate.go', 'Escalate') }}</button>}
               }</div>
@@ -847,6 +847,7 @@ export class CasePage {
   private readonly absorbed = signal<Rec[]>([]);
 
   constructor() {
+    this.linked.ask();
     effect(() => {
       this.id();
       if (!this.api.cat()) return;
@@ -1359,7 +1360,6 @@ export class CasePage {
       },
     });
     this.load();
-    this.linked.ask();
   }
   protected escalated(issue: There) {
     this.escalating.set(false);
