@@ -493,7 +493,7 @@ func TestAThingIsNamedToWhoOpensWhatItIsPartOf(t *testing.T) {
 		return "A4", func(v *Viewer) (bool, error) { return v.Admin, nil }, nil
 	}})
 	for who, want := range map[*Viewer]int{y.ada: 1, y.cal: 0} {
-		found, err := y.ThingsCalled(t.Context(), who, func(string) bool { return true })
+		found, err := y.ThingsCalled(t.Context(), who, func(string, bool) bool { return true })
 		if err != nil || len(found) != want {
 			t.Errorf("%s is told of %+v, %v", who.Name, found, err)
 		}

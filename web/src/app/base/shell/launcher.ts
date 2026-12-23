@@ -1,19 +1,20 @@
-import { Component, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, runInInjectionContext, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { Api, Hit, Place, Rec } from '../api';
+import { Api, Found, Hit, Place, Rec } from '../api';
 import { press } from '../chord';
 import { t } from '../i18n';
 import { app } from '../manifest';
 import { partOf } from '../parts';
+import { Command, Commands } from './commands';
 import { LauncherList } from './launcher-list';
 import { Glyph, Key } from '../marks/marks-shell';
 import { Shell } from './shell';
 
 declare module '../parts' {
-  interface Places { launch: { is: Type<unknown>; reads: string[] } }
+  interface Places { launch: { is: Type<unknown>; reads: string[] }; commands: () => () => Command[] }
 }
 
-interface Row { place?: Place; hit?: Hit; away?: string }
+interface Row { does?: Command; place?: Place; hit?: Hit; away?: string }
 
 @Component({
   selector: 'app-launcher',
@@ -44,32 +45,38 @@ export class Launcher {
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('field');
   readonly opened = output<boolean>();
   readonly q = signal('');
-  readonly open = signal(false);
+  private readonly commands = inject(Commands);
+  readonly open = this.commands.open;
   readonly at = signal(0);
   readonly waiting = signal(false);
-  private readonly found = signal<{ go: Place[]; records: Hit[] }>({ go: [], records: [] });
-  readonly starred = signal<Hit[]>([]);
+  private readonly found = signal<Found>({ go: [], records: [] });
+  readonly starred = signal<Found>({ go: [], records: [] });
   readonly read = signal(new Map<number, Rec>());
   readonly places = computed(() => {
-    const all = this.q() ? this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access'))) : [];
+    if (!this.q()) return this.starred().go;
+    const all = this.found().go.filter(p => !(this.api.cat()?.alone && (p.kind === 'people' || p.name === 'access')));
     return [...all.filter(p => p.kind !== 'thing').slice(0, 5), ...all.filter(p => p.kind === 'thing').slice(0, 5)];
   });
   readonly hits = computed<Hit[]>(() => {
-    if (!this.q()) return [...this.starred(), ...this.api.recent().filter(r => !this.starred().some(s => s.id === r.id)).slice(0, 6)];
+    const starred = this.starred().records;
+    if (!this.q()) return [...starred, ...this.api.recent().filter(r => !starred.some(s => s.id === r.id)).slice(0, 6)];
     const all = this.found().records, leads = app.apps[this.shell.app()]?.leads, lead = all.filter(h => h.object === leads);
     return [...lead, ...all.filter(h => !lead.includes(h))].slice(0, 6);
   });
+  readonly does = computed(() => this.commands.found(this.q()));
+  private readonly doRows = computed(() => this.does().map(does => ({ does }) as Row));
   private readonly placeRows = computed(() => this.places().map(place => ({ place }) as Row));
   private readonly hitRows = computed(() => this.hits().map(hit => ({ hit }) as Row));
   /** What other apps answer to what is typed, once they have. */
   readonly elsewhere = signal<Row[] | undefined>([]);
-  readonly rows = computed(() => [...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
+  readonly rows = computed(() => [...this.doRows(), ...this.placeRows(), ...this.hitRows(), ...(this.elsewhere() ?? [])]);
   private asked = 0;
+  private supplied?: Promise<void>;
 
   constructor() {
     this.shell.search = () => this.focus();
     effect(() => { if (this.elsewhere() && this.entered && !this.waiting()) untracked(() => this.enter(this.entered!)); });
-    effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => { this.starred.set(all.slice(0, 6)); return this.reads(this.hits()); }); });
+    effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => { this.starred.set({ go: all.go.slice(0, 6), records: all.records.slice(0, 6) }); return this.reads(this.hits()); }); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
       // The page's own arrival, which a quick press on a phone comes before.
@@ -107,7 +114,10 @@ export class Launcher {
 
   // What an app draws its own hits with is read with them.
   private async reads(hits: Hit[]) {
-    await app.parts['launch']?.();
+    await (this.supplied ??= Promise.resolve(app.parts['launch']?.()).then(() => {
+      const own = partOf('commands', '*');
+      if (own) this.commands.add(runInInjectionContext(this.injector, own), this.injector.get(DestroyRef));
+    }));
     const pages = await Promise.all([...new Set(hits.map(h => h.object))].flatMap(object => {
       const part = partOf('launch', object), ids = hits.filter(h => h.object === object).map(h => h.id);
       return part ? [this.api.list(object, { filters: [{ field: 'id', op: 'in', value: ids }], fields: part.reads, limit: ids.length })] : [];
@@ -142,7 +152,7 @@ export class Launcher {
       if (n) this.at.update(i => (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      this.waiting() ? (this.entered = e) : this.enter(e);
+      this.waiting() && !this.rows()[this.at()]?.does ? (this.entered = e) : this.enter(e);
     }
   }
 
@@ -151,7 +161,7 @@ export class Launcher {
     this.entered = undefined;
     const row = this.rows()[this.at()], q = this.q().trim(), there = this.elsewhere();
     // What reads like a key of another app's is gone to there, once that app has answered.
-    if (/^[a-z]\w*-\d+$/i.test(q) && !this.placeRows().length && !this.hitRows().length) {
+    if (/^[a-z]\w*-\d+$/i.test(q) && !this.rows().some(r => !r.away)) {
       if (!there) return void (this.entered = e);
       const it = there.find(r => r.away!.toLowerCase().endsWith('/' + q.toLowerCase()));
       return it ? this.go(e, it) : this.all(e);
@@ -165,6 +175,8 @@ export class Launcher {
     e.preventDefault();
     this.typed('');
     this.close();
+    // Once the page is back under the box: on a phone it was gone.
+    if (row.does) return void afterNextRender(row.does.run, { injector: this.injector });
     row.place ? this.shell.go(row.place) : this.router.navigate(['/o', row.hit!.object, row.hit!.id]);
   }
 

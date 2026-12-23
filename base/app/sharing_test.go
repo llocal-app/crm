@@ -71,7 +71,7 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 				return strings.Contains(h.tool(who, "run_report", map[string]any{"id": json.Number(id)}), `\"count\":1`)
 			},
 		},
-		"dashboard": {"by its number": got("/api/dashboards/ID"), "in the list": has("/api/dashboards", `"id":ID,"name":"Harbor"`)},
+		"dashboard": {"by its number": got("/api/dashboards/ID"), "in the list": has("/api/dashboards", `"id":ID,"name":"Harbor"`), "by its name": has("/api/search?q=harb", `"name":"/dashboards/ID","label":"Harbor"`)},
 		"view": {
 			"in the catalog": has("/api/catalog", `"id":ID,"name":"Long"`),
 			"in a gadget":    got(`/api/gadgets/list?settings=%7B%22view%22%3AID%7D`),
@@ -134,6 +134,9 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 				share, said := h.try(who, "", "GET", "/api/shared/"+kind+"/"+thing, nil, nil)
 				if (star == 204) != (want != "") || (share == 200) != (want != "") || want != "" && !strings.Contains(said, `"is_starred":true`) {
 					t.Errorf("a %s shared with %s, for %s: starred %d, read %d %s", kind, x.what, who.name, star, share, said)
+				}
+				if page := map[string]string{"dashboard": "/dashboards/", "plan": "/plans/"}[kind]; page != "" && has("/api/starred", `"name":"`+page+`ID"`)(who, thing) != (want != "") {
+					t.Errorf("a %s shared with %s, for %s: among the starred is %t", kind, x.what, who.name, want == "")
 				}
 				wants := map[string]int{"": http.StatusNotFound, opens: http.StatusForbidden, changes: http.StatusOK}[want]
 				again, _ := h.try(who, "", "PUT", "/api/shared/"+kind+"/"+thing, nil, map[string]any{"shared": x.shared})

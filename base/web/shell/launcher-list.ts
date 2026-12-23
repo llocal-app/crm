@@ -21,8 +21,18 @@ import { Shell } from './shell';
       <button type="button" class="gcancel only-phone" (click)="l.close()">{{ t('common.cancel', 'Cancel') }}</button>
       <div class="lscrim" (click)="l.close()"></div>
       <div class="launcher pop" id="launcher" role="listbox" [attr.aria-label]="l.q() ? t('launcher.results', 'Results for {q}', { q: l.q() }) : t('launcher.recent', 'Recent')">
+        @if (l.does().length) {
+          <p class="l-h">{{ t('launcher.do', 'Do') }}</p>
+          @for (c of l.does(); track c.label) {
+            @let i = $index;
+            <button type="button" class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" (click)="l.go($event, { does: c })" (pointermove)="l.at.set(i)">
+              <span class="lg"><app-i [m]="c.glyph" /></span><span><span class="t"><app-match [text]="c.label" [q]="l.q()" /></span>@if (c.says) {<span class="m keep">{{ c.says }}</span>}</span>
+              @if (i === l.at()) {<app-key>↵</app-key>} @else if (c.key) {<app-key>{{ c.key }}</app-key>}
+            </button>
+          }
+        }
         @if (l.places().length) {
-          <p class="l-h">{{ t('launcher.go_to', 'Go to') }}</p>
+          <p class="l-h">{{ l.q() ? t('launcher.go_to', 'Go to') : t('launcher.starred', 'Starred') }}</p>
           @for (p of l.places(); track p.kind + p.name) {
             @let i = l.rows().indexOf(rowOf(p));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="href(p)" [attr.target]="p.kind === 'people' ? '_blank' : null" (click)="l.go($event, { place: p })" (pointermove)="l.at.set(i)">
@@ -43,7 +53,8 @@ import { Shell } from './shell';
         }
         @if (l.hits().length) {
           @for (h of l.hits(); track h.id) {
-            @if (l.q() ? $first : $first || $index === l.starred().length) {<p class="l-h">{{ l.q() ? t('launcher.records', 'Records') : $index < l.starred().length ? t('launcher.starred', 'Starred') : t('launcher.recent', 'Recent') }}</p>}
+            @let stars = l.starred().records.length;
+            @if (l.q() ? $first : $index === stars || $first && !l.places().length) {<p class="l-h">{{ l.q() ? t('launcher.records', 'Records') : $index < stars ? t('launcher.starred', 'Starred') : t('launcher.recent', 'Recent') }}</p>}
             @let i = l.rows().indexOf(rowOf(h));
             <a class="opt" role="option" [class.on]="i === l.at()" [attr.aria-selected]="i === l.at()" [attr.href]="'/o/' + h.object + '/' + h.id" (click)="l.go($event, { hit: h })" (pointermove)="l.at.set(i)">
               @if (l.read().get(h.id); as rec) {<ng-container *ngComponentOutlet="part(h.object); inputs: { rec, q: l.q() }" />}

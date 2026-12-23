@@ -53,6 +53,7 @@ export const crm: Manifest = {
   ],
   setupRoutes: () => import('./setup/routes').then(m => m.routes),
   parts: {
+    launch: () => import('./commands'),
     list: () => import('./list'),
     record: () => import('./record/kinds'),
     search: () => import('./hit'),

@@ -13,7 +13,7 @@ export interface Around { put?: (file: File) => Promise<Put>; people?: () => Pro
   styleUrls: ['./read.css', './editor.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [Read, Write],
-  host: { class: 'ed', '[class.invalid]': 'invalid()' },
+  host: { class: 'ed', '[class.invalid]': 'invalid()', '[attr.autofocus]': "first() ? '' : null" },
   template: `
     @defer (on immediate) {
       <app-write #w [value]="value()" [label]="label()" [hint]="hint()" [around]="around()" [first]="first()" [invalid]="invalid()" (changed)="changed.emit($event)"><ng-content /></app-write>
