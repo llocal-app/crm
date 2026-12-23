@@ -35,6 +35,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
   imports: [State, Board, NgComponentOutlet, NgTemplateOutlet, RouterLink, Count, Dialog, FilterAdd, Glyph, InputOf, Pop, RunFlow, SameMerge, ShareButton, Shares, Star, Table, Tile],
   template: `
     @if (o(); as o) {
+      <h1 class="sr-only">{{ o.plural_label }}</h1>
       <div class="viewbar">
         <nav class="views" [attr.aria-label]="t('list.views', 'Views')">
           @for (v of shown(); track v.id) {
