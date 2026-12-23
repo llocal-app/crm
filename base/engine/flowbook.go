@@ -173,7 +173,7 @@ func (e *Engine) Flow(ctx context.Context, v *Viewer, id int64) (*Flow, error) {
 			return err
 		}
 		_, problems := e.Compile(ctx, e.db, c, fv.FlowSpec)
-		if fv.Problems = problemsOf(problems); f.On && f.Live != nil && *f.Live == fv.Number {
+		if fv.Problems = problemsOf(c.saysGone(problems)); f.On && f.Live != nil && *f.Live == fv.Number {
 			f.Broken = fv.Problems
 		}
 		f.Versions = append(f.Versions, fv)
@@ -276,7 +276,7 @@ func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int
 				return flowName(err)
 			}
 			id, _ = res.LastInsertId()
-			if spec.Ready != "" && e.flowPlaces != nil {
+			if e.flowPlaces != nil && slices.ContainsFunc(e.flowsReady, func(r readyFlow) bool { return r.key == spec.Ready }) {
 				if err := w.Exec(`UPDATE flow SET template = ? WHERE id = ?`, spec.Ready, id); err != nil {
 					return flowName(err)
 				}

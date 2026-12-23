@@ -27,7 +27,7 @@ import { FlowWhom } from './whom';
         }
         <div class="field"><label [for]="f.id + 'sb'">{{ t('move.act.subject', 'Subject') }}</label><span class="fs-inp"><input #b [id]="f.id + 'sb'" [value]="s.subject ?? ''" (input)="f.patch({ subject: b.value })" [class.invalid]="!!f.bad('subject')" /><app-flow-values [into]="b" [row]="f.row()" /></span>@if (f.bad('subject'); as e) {<app-late>{{ e.text }}</app-late>}</div>
         <ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.step.words', 'Message') }" />
-        @if (f.row()?.found) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.list" (change)="f.patch({ list: $any($event.target).checked || undefined })" />{{ t('flow.step.list', 'List what was looked up under it') }}</label>}
+        @if (lists && f.row()?.found) {<label class="fs-chk"><input type="checkbox" [checked]="!!s.list" (change)="f.patch({ list: $any($event.target).checked || undefined })" />{{ t('flow.step.list', 'List what was looked up under it') }}</label>}
       }
       @case ('comment') {<ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.verb.comment', 'Comment') }" />}
       @case ('log') {<ng-container *ngTemplateOutlet="words; context: { $implicit: t('flow.step.line', 'Line') }" />}
@@ -62,5 +62,6 @@ export class FlowAct {
   protected readonly t = t;
   protected readonly found = '{{found}}';
   protected readonly ties = own().ties ?? [];
+  protected readonly lists = own().lists;
   protected readonly tos: [boolean, string][] = [[false, t('flow.step.to_people', 'People here')], [true, t('flow.step.to_address', 'An address')]];
 }

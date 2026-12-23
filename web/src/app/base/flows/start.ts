@@ -10,7 +10,7 @@ import { ShownOnce } from '../setup/outside';
 import { Choose } from './choose';
 import { FlowDraft } from './draft';
 import { activities, own, ownTrigger, runsFor, triggers } from './kinds';
-import { kindOf, picks, statuses } from './lines';
+import { kindOf, picks, valuesOf } from './lines';
 import { Every, Times, dayName, detailed, simple } from './times';
 
 @Component({
@@ -165,7 +165,10 @@ export class FlowStart {
   protected readonly becoming = computed(() => this.draft.object()?.fields.find(x => x.name === this.draft.spec()!.trigger_detail.field));
   protected several(f: Field) { return kindOf(this.api, f) === 'many'; }
   /** A status said by its name is the one of that name. */
-  protected held(v: unknown): unknown[] { return (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map(one => (this.becoming()?.type === 'stage' ? statuses(this.api, this.draft.object()!).find(s => s.name === one || String(s.id) === String(one))?.id ?? one : one)); }
+  protected held(v: unknown): unknown[] {
+    const f = this.becoming(), all = f?.type === 'stage' ? valuesOf(this.api, this.draft.object()!, f) : undefined;
+    return (Array.isArray(v) ? v : v == null || v === '' ? [] : [v]).map(one => all?.find(x => x.label === one || String(x.value) === String(one))?.value ?? one);
+  }
   private readonly shown = ['object', 'trigger', ...['field', 'from', 'value', 'days', 'fields', 'cron'].map(x => 'trigger_detail.' + x)];
   protected readonly rest = computed(() => Object.entries(this.draft.said()).filter(([k]) => ['trigger_detail', 'runs', 'run_by', 'run_by_teams'].some(p => k === p || k.startsWith(p + '.')) && !this.shown.includes(k)).map(([, v]) => v.text));
   protected start(trigger: string) {

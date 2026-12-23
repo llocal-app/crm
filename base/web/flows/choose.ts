@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Obj } from '../api';
 import { either, list } from '../format';
 import { t } from '../i18n';
@@ -44,6 +44,7 @@ export class Choose {
   readonly changed = output<unknown[]>();
   private readonly api = inject(Api);
   private readonly draft = inject(FlowDraft, { optional: true });
+  private readonly pop = viewChild(Pop);
   protected readonly t = t;
   protected readonly uid = 'fc' + Math.random().toString(36).slice(2, 7);
   protected readonly typed = signal('');
@@ -60,7 +61,7 @@ export class Choose {
     let turn = 0;
     effect(() => {
       const object = this.field().lookup, q = this.typed().trim(), mine = ++turn;
-      if (!object || this.fixed()) return;
+      if (!object || this.fixed() || !this.pop()?.open()) return;
       untracked(() => setTimeout(async () => {
         if (mine !== turn) return;
         const found = await this.find(object, q).catch(() => []);

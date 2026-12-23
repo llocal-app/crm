@@ -132,7 +132,7 @@ export class FlowIf {
     this.emit(to.formula);
   }
   protected emit(formula = this.writing() ? this.formula() : '') {
-    const match = filtersOf(this.lines(), this.any(), this.others());
+    const match = filtersOf(this.api, this.object(), this.lines(), this.any(), this.others());
     this.wrote = JSON.stringify([formula, match]);
     this.changed.emit({ formula, match });
   }

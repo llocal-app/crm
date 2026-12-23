@@ -1,5 +1,5 @@
 import type { Api, Field, Filter, Obj } from '../api';
-import { collate, either } from '../format';
+import { collate, either, num } from '../format';
 import { t } from '../i18n';
 import { symbols } from '../setup/formula';
 import { called } from './called';
@@ -41,11 +41,10 @@ export function askable(api: Api, o: Obj): Field[] {
   return o.fields.filter(f => !f.name.startsWith('has_manual_') && !['rank', 'names'].includes(f.type)).sort((a, b) => collate(a.label, b.label));
 }
 
-export const statuses = (api: Api, o: Obj) => (api.cat()?.pipelines ?? []).filter(p => p.object === o.name).flatMap(p => p.stages);
-
 /** What a field may hold, where its values are a list of its own. */
-export function valuesOf(api: Api, o: Obj, f: Field): { value: unknown; label: string }[] | undefined {
-  if (f.type === 'stage') return statuses(api, o).map(s => ({ value: s.id, label: s.name }));
+export function valuesOf(api: Api, o: Obj, f: Field): { value: unknown; label: string; of?: string }[] | undefined {
+  const paths = (api.cat()?.pipelines ?? []).filter(p => p.object === o.name);
+  if (f.type === 'stage') return paths.flatMap(p => p.stages.map(s => ({ value: s.id, label: s.name, of: paths.length > 1 ? p.name : undefined })));
   return f.values?.length ? f.values.filter(v => v.is_active).map(v => ({ value: v.value, label: v.label })) : undefined;
 }
 
@@ -56,6 +55,7 @@ export function valueSaid(api: Api, f: Field | undefined, v: unknown): string {
   if (f.type === 'stage') return api.stage(Number(v))?.name ?? String(v);
   if (api.kind(f) === 'duration' && typeof v === 'number') return api.spelled(v);
   if (api.kind(f) === 'currency') return api.money(Number(v));
+  if (api.kind(f) === 'percent') return `${num(Number(v))}%`;
   return f.values?.find(x => x.value === v)?.label ?? String(v);
 }
 /** One value as it is typed. */
@@ -65,7 +65,7 @@ export function typed(api: Api, f: Field, v: unknown): string {
 }
 export const valuesSaid = (api: Api, f: Field | undefined, all: unknown[]) => either(all.map(v => valueSaid(api, f, v)));
 
-export function filterOf(l: Line): Filter {
+export function filterOf(l: Line, many: boolean): Filter {
   const { field, value } = l, one = value.length > 1 ? undefined : value[0];
   const any = (op: string): Filter => (value.length > 1 ? { field, op: 'in', value } : { field, op, value: one }), none = (f: Filter) => ({ op: 'not', value: [f] }) as unknown as Filter;
   switch (l.test) {
@@ -74,8 +74,8 @@ export function filterOf(l: Line): Filter {
     case 'yes': case 'no': return { field, op: '=', value: l.test === 'yes' };
     case 'is': return any('=');
     case 'not': return value.length > 1 ? none(any('=')) : { field, op: '!=', value: one };
-    case 'has': return typeof one === 'string' && value.length === 1 ? { field, op: 'contains', value: one } : any('includes');
-    case 'hasnt': return none(filterOf({ ...l, test: 'has' }));
+    case 'has': return many ? any('includes') : { field, op: 'contains', value: one };
+    case 'hasnt': return none(filterOf({ ...l, test: 'has' }, many));
   }
   return { field, op: l.test, value: one };
 }
@@ -99,8 +99,8 @@ export function linesOf(api: Api, o: Obj | undefined, all: Filter[]): { lines: L
   const read = all.map(f => lineOf(api, o, f));
   return { lines: read.filter(l => !!l), any: false, others: all.filter((_, i) => !read[i]) };
 }
-export function filtersOf(lines: Line[], any: boolean, others: Filter[]): Filter[] {
-  const said = lines.filter(l => l.field).map(filterOf);
+export function filtersOf(api: Api, o: Obj, lines: Line[], any: boolean, others: Filter[]): Filter[] {
+  const said = lines.filter(l => l.field).map(l => filterOf(l, kindOf(api, o.fields.find(f => f.name === l.field)!) === 'many'));
   return [...(any && said.length > 1 ? [{ op: 'or', value: said } as unknown as Filter] : said), ...others];
 }
 
