@@ -104,6 +104,8 @@ type Access interface {
 	Reach(v *Viewer, o *Object, change bool) Reach
 	May(v *Viewer, o *Object, act string) bool
 	Field(v *Viewer, f *Field) string
+	// Place says whether what belongs to a record alone, a field or a stage, is there for them.
+	Place(v *Viewer, record int64) bool
 }
 
 type Event struct {

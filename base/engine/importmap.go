@@ -365,6 +365,9 @@ func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifes
 func fieldName(sf bundle.Field) string {
 	name, err := named("", cmp.Or(sf.Label, sf.Name))
 	if err != nil {
+		name, err = named(sf.Name, "")
+	}
+	if err != nil {
 		name, _ = named("", "Field "+Norm(sf.Name))
 	}
 	return name
@@ -1006,7 +1009,7 @@ func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 			d = -d
 		}
 		if d < gap-1e-9 {
-			best, gap = st.Name, d
+			best, gap = st.Key, d
 		}
 	}
 	return best
@@ -1018,7 +1021,7 @@ func (c *Catalog) stageNamed(object, name string) *Stage {
 			continue
 		}
 		for _, st := range p.Stages {
-			if strings.EqualFold(st.Name, strings.TrimSpace(name)) {
+			if strings.EqualFold(st.Key, strings.TrimSpace(name)) {
 				return st
 			}
 		}
@@ -1405,7 +1408,7 @@ func (e *Engine) addStage(ctx context.Context, v *Viewer, object string, was bun
 	spec := PipelineSpec{ID: pl.ID, Object: object, Name: pl.Name, Default: pl.Default, Active: &pl.Active, Fields: pl.Fields}
 	for _, st := range pl.Stages {
 		active := st.Active
-		ss := StageSpec{ID: st.ID, Name: st.Name, Category: st.Category, Probability: st.Probability, Forecast: st.Forecast, Guidance: st.Guidance, Color: st.Color, Active: &active, Needs: st.Needs}
+		ss := StageSpec{ID: st.ID, Name: st.Key, Category: st.Category, Probability: st.Probability, Forecast: st.Forecast, Guidance: st.Guidance, Color: st.Color, Active: &active, Needs: st.Needs}
 		if st.StallDays != 0 {
 			ss.StallDays = &st.StallDays
 		}
