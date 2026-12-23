@@ -13,7 +13,7 @@ import { called, dayTime, daysTo, first, isoDay, list, nowIn, since, span, timeO
 import { KeyRow, Keys, statusKey, told, typing } from './base/marks/keys';
 import { Clock, Count, Face, FileMark, Glyph, HeldClock, Info, Late, Meaning, Met, Priority, Rated, SkillMark, Status, Tile, Was } from './base/marks/marks';
 import { Lookup } from './base/form/input';
-import { There } from './base/linked/api';
+import { LinkedApi, There } from './base/linked/api';
 import { BoundLines } from './base/linked/bound';
 import { Escalate } from './crm/escalate';
 import { CasePick, Merge } from './crm/merge';
@@ -34,7 +34,7 @@ interface Entry {
   label?: string; item?: Said; who?: string; face?: string; lead?: Seg[]; quoted?: string; to?: Stage; from?: string; via?: { glyph: Meaning; label: string };
   glyph?: Meaning; text?: string; was?: Stage; now?: Stage; change?: { label: string; old: string; now: string }; answer?: Answer; fresh?: boolean;
   /** A line naming another case: its words, the case's place among them, and the case. */
-  parts?: Part[]; go?: { id: number; label: string };
+  parts?: Part[]; go?: { id: number; label: string }; issue?: { label: string; href?: string };
   /** The time said, where it is not the time the line stands at; and the line that stands first, whenever it happened. */
   when?: string; first?: boolean;
 }
@@ -192,7 +192,7 @@ function fold(body: string): [string, string] {
                 @case ('event') {
                   <div class="cs-ev">
                     @if (e.glyph) {<app-i [m]="e.glyph" [s]="14" />}
-                    @if (e.parts) {<span>@for (p of e.parts; track $index) {@if (p.slot) {<a [routerLink]="['/o', 'case', e.go!.id]">{{ e.go!.label }}</a>} @else {{{ p.text }}}}</span>} @else {<span>{{ e.text }}</span>}
+                    @if (e.parts) {<span>@for (p of e.parts; track $index) {@if (p.slot && e.issue; as is) {@if (is.href) {<a [href]="is.href">{{ is.label }}</a>} @else {{{ is.label }}}} @else if (p.slot) {<a [routerLink]="['/o', 'case', e.go!.id]">{{ e.go!.label }}</a>} @else {{{ p.text }}}}</span>} @else {<span>{{ e.text }}</span>}
                     @if (e.now) {@if (e.was) {<app-status [tone]="api.tone(e.was.id)">{{ e.was.name }}</app-status><app-i m="then" [s]="12" [b]="true" />}<app-status [tone]="api.tone(e.now.id)">{{ e.now.name }}</app-status>}
                     @if (e.change; as c) {<span>{{ c.label }}</span><app-was [old]="c.old">{{ c.now }}</app-was>}
                     <time>{{ e.when ?? time(e.at) }}</time>
@@ -208,6 +208,7 @@ function fold(body: string): [string, string] {
                     <div class="cs-who">
                       <b>{{ e.who }}</b><time>{{ time(e.at) }}</time>
                       @if (e.via; as v) {<span class="cs-via"><app-i [m]="v.glyph" [s]="14" />{{ v.label }}</span>}
+                      @if (e.kind === 'note' && e.item) {@if (linked.notes()[e.item.id]; as on) {<a class="cs-on" [href]="on.address">{{ t('timeline.on', 'on {what}', { what: on.key || on.title }) }}</a>} @else if (linked.sent()[e.item.id]; as app) {<span>{{ t('timeline.sent', 'said in {app} too', { app }) }}</span>}}
                       @if (e.from) {<span>{{ t('case.from_case', 'from {number}', { number: e.from }) }}</span>}
                       @if (e.to; as st) {<span class="cs-moved">@if (e.was; as w) {<app-status [tone]="api.tone(w.id)">{{ w.name }}</app-status>}<app-i m="then" [s]="12" [b]="true" /><app-status [tone]="api.tone(st.id)">{{ st.name }}</app-status></span>}
                       @if (e.kind === 'customer' && e.item && e.item.case_id === r['id'] && splittable()) {<button type="button" class="btn sm icon quiet cs-mm" #mb2 aria-haspopup="menu" [attr.aria-label]="t('case.message_more', 'More: Split into a new case')" (click)="messageMenu(mb2, e.item)"><app-i m="more" [s]="16" /></button>}
@@ -315,8 +316,8 @@ function fold(body: string): [string, string] {
             }
           </section>
           @if (tracked()) {
-            <section class="card cs-iss" [attr.aria-label]="t('case.issues', 'Issues')">
-              <div class="card-h"><h2>{{ t('case.issues', 'Issues') }}</h2>@if (may() && !r['merged_into_id']) {
+            <section class="card cs-iss" [attr.aria-label]="t('case.issues', 'Issues')" [hidden]="!bound.some() && !hands()">
+              <div class="card-h"><h2>{{ t('case.issues', 'Issues') }}</h2>@if (hands()) {
                 @if (escalates()) {<button type="button" class="kd" [attr.aria-label]="t('escalate.another', 'Link another issue')" [title]="t('escalate.another', 'Link another issue')" (click)="escalating.set(true)"><app-i m="add" [s]="18" /></button>} @else {<button type="button" class="btn sm" (click)="escalating.set(true)">{{ t('escalate.go', 'Escalate') }}</button>}
               }</div>
               <app-bound #bound object="case" [id]="r['id']" />
@@ -374,7 +375,7 @@ function fold(body: string): [string, string] {
         @if (may()) {<button type="button" role="menuitem" (click)="runner.show(mb()!.nativeElement)"><app-i m="by-hand" [s]="18" />{{ t('flow.run_a_flow', 'Run a flow') }}</button>}
         @if (may() && !r['merged_into_id']) {
           <button type="button" role="menuitem" (click)="pickPriority(mb()!.nativeElement)"><app-i m="high" [s]="18" />{{ t('case.priority', 'Priority') }}</button>
-          @if (tracked()) {<button type="button" role="menuitem" (click)="escalating.set(true)"><app-i m="out" [s]="18" />{{ t('escalate.go', 'Escalate') }}</button>}
+          @if (hands()) {<button type="button" role="menuitem" (click)="escalating.set(true)"><app-i m="out" [s]="18" />{{ t('escalate.go', 'Escalate') }}</button>}
           <button type="button" role="menuitem" (click)="merging.set(true)"><app-i m="merge" [s]="18" />Merge</button>
           <button type="button" role="menuitem" (click)="parent.show(mb()!.nativeElement)"><app-i m="link" [s]="18" />{{ r['parent_id'] ? 'Change the parent case' : 'Link to a parent case' }}</button>
         }
@@ -576,7 +577,10 @@ export class CasePage {
   protected readonly tick = signal(0);
   protected readonly merging = signal(false);
   protected readonly escalating = signal(false);
+  protected readonly linked = inject(LinkedApi);
   protected readonly tracked = computed(() => linkedApps().some(a => a.slug === 'projects'));
+  /** Whether this case is theirs to escalate, and the app it goes to theirs to open. */
+  protected readonly hands = computed(() => this.tracked() && this.may() && !this.rec()?.['merged_into_id'] && this.linked.opens('projects'));
   private readonly bound = viewChild<BoundLines>('bound');
   protected readonly escalates = computed(() => !!this.bound()?.shown());
   /** The possible duplicate the merge was asked for from: it starts picked. */
@@ -795,6 +799,10 @@ export class CasePage {
         out.push({ key, at: p.changed_at, kind: 'event', glyph: 'assign', text: `${who || 'A flow'} gave it to ${this.teams().find(t => t['id'] === +p.new_value)?.['name'] ?? 'a team'}` });
       } else if (p.field === 'priority') {
         out.push({ key, at: p.changed_at, kind: 'event', text: who || 'A flow', change: { label: 'Priority', old: String(p.old_value ?? 'None'), now: String(p.new_value ?? 'None') } });
+      } else if (p.event === 'bond') {
+        const it = this.linked.named()[p.id], did = String(p.new_value);
+        out.push({ key: 'b' + p.id, at: p.changed_at, kind: 'event', glyph: did === 'made' ? 'out' : 'link', issue: { label: it?.key ?? t('case.an_issue', 'an issue'), href: it?.address },
+          parts: parts('case.bond', '{did, select, made {{who} escalated it: {issue}} parted {{who} unlinked {issue}} gone {{issue} was deleted there} back {{issue} is back there} other {{who} linked {issue}}}', { did, who: who || p.through || t('approval.a_flow', 'A flow'), issue: slot('n') }) });
       } else if (p.event === 'split') {
         // Split into another case, said when it was; split from one, said first, as the case begins.
         const into = p.new_value != null, [other, number] = String(into ? p.new_value : p.old_value).split(' '), by = p.changed_by === me ? 'you' : 'other', name = p['changed_by.name'] ?? '';
@@ -802,6 +810,11 @@ export class CasePage {
           : parts('case.split_from', '{by, select, you {Split from {number} by you} other {Split from {number} by {who}}}', { by, who: name, number: slot('n') });
         out.push({ key, at: p.changed_at, kind: 'event', glyph: 'split-off', parts: said, go: { id: +other, label: number ? called(number) : '#' }, first: !into });
       }
+    }
+    for (const is of this.bound()?.bound().flatMap(b => b.records) ?? []) for (const end of is.ends ?? []) {
+      if (this.earlier() && end.at < (items[0]?.occurred_at ?? '')) continue;
+      out.push({ key: `e${is.id}${end.at}${end.tone}`, at: end.at, kind: 'event', glyph: end.tone === 'dropped' ? 'remove' : 'done', issue: { label: is.key ?? is.title, href: is.address },
+        parts: parts('case.ended', '{how, select, out {The fix is out: {issue}} dropped {{issue} was closed without a fix} other {{issue} is done, and not out yet}}', { how: end.tone, issue: slot('n') }) });
     }
     // What routing did in one moment reads in the order it happened: the history comes newest first.
     out.push(...routes.reverse());
@@ -1346,6 +1359,7 @@ export class CasePage {
       },
     });
     this.load();
+    this.linked.ask();
   }
   protected escalated(issue: There) {
     this.escalating.set(false);

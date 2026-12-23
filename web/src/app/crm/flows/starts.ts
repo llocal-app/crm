@@ -35,7 +35,7 @@ export class PromiseStart {
   protected readonly promises = promises();
 }
 
-export const issueTo = (): [string, string][] => [['', t('flow.issue_any', 'Any')], ['todo', t('flow.issue_todo', 'To do')], ['progress', t('flow.issue_progress', 'In progress')], ['done', t('flow.issue_done', 'Done')]];
+export const issueTo = (): [string, string][] => [['', t('flow.issue_any', 'Any')], ['todo', t('flow.issue_todo', 'To do')], ['progress', t('flow.issue_progress', 'In progress')], ['done', t('flow.issue_done', 'Done')], ['dropped', t('flow.issue_dropped', 'Closed without a fix')]];
 
 @Component({
   selector: 'app-issue-start',

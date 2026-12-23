@@ -7,6 +7,7 @@ import { MailApi } from '../../mail-api';
 import { CrmSetup } from '../setup/api';
 import { Support } from '../support';
 import { FormStart, IssueStart, PromiseStart, issueTo, promises } from './starts';
+import { EscalateStep } from './escalate-step';
 import { EnrolStep, MailStep, SkillsStep, TaskStep } from './steps';
 
 add('flows', '*', {
@@ -32,6 +33,10 @@ add('flows', '*', {
       verb: () => t('flow.verb.skills', 'Needs'), glyph: 'skill', add: () => t('flow.add.skills', 'Say what skills it needs'), on: ['case'], before: 'branch', group: 'records', part: SkillsStep, one: () => t('flow.a_skill', 'a skill'),
       load: async () => (await inject(Support).skills(true)).flatMap(k => k.skills.map(s => ({ ...s, group: k.name }))),
       says: (s, { name }) => (s['skills']?.length ? (s['skills'] as number[]).flatMap((id, i) => [...(i ? [txt(t('flow.and', 'and'))] : []), chip(name(id))]) : [need(t('flow.need.skills', 'Choose skills'))]),
+    },
+    escalate: {
+      verb: () => t('escalate.go', 'Escalate'), glyph: 'out', add: () => t('flow.add.escalate', 'Escalate it'), on: ['case'], app: 'projects', before: 'branch', group: 'records', part: EscalateStep, one: () => t('flow.a_project', 'a project'),
+      says: s => [txt(t('flow.it_to', 'it to')), s['project'] ? chip(s['project']) : need(t('flow.need.project', 'Choose a project'))],
     },
     enrol: {
       verb: () => t('flow.enrol', 'Enrol'), glyph: 'sequence', add: () => t('flow.add_enrol', 'Enrol in a sequence'), on: ['lead', 'contact'], before: 'branch', group: 'people', part: EnrolStep, one: () => t('flow.a_sequence', 'a sequence'), load: () => inject(MailApi).sequences(),

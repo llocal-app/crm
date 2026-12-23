@@ -8,7 +8,7 @@ export interface Step extends Stage { days: number; is_current: boolean; needs: 
 export interface Path { pipeline?: { id: number; name: string }; stage_id?: number; stages?: Step[] }
 export interface NextAct { kind: string; label: string; stage_id?: number; stage?: string; needs?: Need[]; can_run: boolean }
 export interface Next { act: NextAct | null; overdue: Rec | null; next_task: Rec | null; next_step: string | null }
-export interface Past { event: string; field?: string; label?: string; old_value: any; new_value: any; changed_at: string; changed_by?: number | null; 'changed_by.name': string | null; through?: string }
+export interface Past { id: number; app?: string; event: string; field?: string; label?: string; old_value: any; new_value: any; changed_at: string; changed_by?: number | null; 'changed_by.name': string | null; through?: string }
 export interface Timeline { next: Rec[]; past: Rec[]; after?: string }
 export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean }
 export interface Reader extends Person { reads: boolean }

@@ -15,8 +15,8 @@ declare module '../parts' {
 export interface Choice { id: number; name: string; group?: string; object?: string; is_active?: boolean }
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; fresh?: Partial<Step> }
-/** `app` is the linked app that tells of it: offered while that is linked, to a flow of the whole company. */
+/** `app` is the linked app a step acts in, or a start is told of by: offered while that is linked, the start to a flow of the whole company. */
+export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
 export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
@@ -61,7 +61,7 @@ export function wayOf(s: Step, on = ''): OwnSource | undefined {
 }
 
 export type Group = 'records' | 'people' | 'ways' | 'values';
-export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; old?: boolean }
+export interface StepKind { do: string; verb: string; glyph: Meaning; add: string; group: Group; on?: string[]; app?: string; old?: boolean }
 export const groups = (): [Group, string][] => [['records', t('flow.group.records', 'Records')], ['people', t('flow.group.people', 'People')], ['ways', t('flow.group.ways', 'Ways and waits')], ['values', t('flow.group.values', 'Values')]];
 
 export const kinds = (): StepKind[] => {
@@ -84,7 +84,7 @@ export const kinds = (): StepKind[] => {
     const same = all.findIndex(x => x.do === name);
     if (same >= 0) all.splice(same, 1);
     const at = all.findIndex(x => x.do === k.before);
-    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, group: k.group ?? all.at(at)!.group });
+    all.splice(at, 0, { do: name, verb: k.verb(), glyph: k.glyph, add: k.add(), on: k.on, app: k.app, group: k.group ?? all.at(at)!.group });
   }
   return all.filter(x => !own().without?.includes(x.do));
 };

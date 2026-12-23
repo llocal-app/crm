@@ -5,4 +5,8 @@
 .esc-w{display:grid;gap:var(--space-3)}
 .esc-w .skel{inline-size:100%;block-size:36px}
 .esc-w .tall{block-size:120px}
+.esc .esc-n{grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr))}
+.esc-it{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.esc-it .t{flex:1 1 12rem;min-inline-size:0}
+.cp-opt.on{background:var(--wash)}
 @media (max-width:639.98px){.esc .form-row{grid-template-columns:1fr 1fr}.esc .form-row>:first-child{grid-column:1/-1}}

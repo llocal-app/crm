@@ -11,6 +11,7 @@ import { Count, Face, Glyph, Meaning, Priority, Tile } from '../marks/marks';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 import { State } from '../marks/state';
+import { ResultsThere } from '../linked/results-there';
 import { app } from '../manifest';
 import { partOf } from '../parts';
 
@@ -25,7 +26,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
   selector: 'app-search',
   styleUrl: './search.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [State, Count, Face, Glyph, Match, NgComponentOutlet, Priority, RouterLink, Tile, ValueOf],
+  imports: [State, Count, Face, Glyph, Match, NgComponentOutlet, Priority, ResultsThere, RouterLink, Tile, ValueOf],
   template: `
     <form class="s-field only-phone" role="search" (submit)="$event.preventDefault(); ask(sf.value)">
       <app-i m="search" [s]="18" /><input #sf type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" [value]="q()" [attr.aria-label]="t('search.field', 'Search')" [placeholder]="t('search.field', 'Search')" />
@@ -42,7 +43,9 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
       @if (places().length) {
         <p class="s-q" role="status">{{ t('search.no_records', 'No record holds “{q}”. It is a place:', { q: q() }) }}</p>
         <div class="sheet s-go">@for (p of places(); track p.kind + p.name) {<button type="button" class="s-place" (click)="shell.go(p)"><span class="t">{{ p.label }}</span>@if (p.says) {<span class="m">{{ p.says }}</span>}<app-i m="go" [s]="14" [b]="true" /></button>}</div>
-      } @else {
+      } @else if (there.count()) {
+        <p class="s-q" role="status">{{ t('search.none_here', 'Nothing here for “{q}”', { q: q() }) }}</p>
+      } @else if (!there.looking()) {
         <app-state m="search" [line]="q().trim().includes(' ') ? t('search.none_words', 'Nothing found for “{q}”. Try fewer words.', { q: q() }) : t('search.none', 'Nothing found for “{q}”.', { q: q() })" />
       }
     } @else {
@@ -100,6 +103,7 @@ type Said = NonNullable<Hit['said']> & { on: { id: number; object: string; name:
         </div>
       </div>
     }
+    <app-results-there #there [q]="q()" />
   `,
 })
 export class Search {
