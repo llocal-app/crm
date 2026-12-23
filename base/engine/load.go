@@ -53,6 +53,13 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 			return nil, err
 		}
 	}
+	kept, err := e.keptMapping(ctx, r.Source)
+	if err != nil {
+		return nil, err
+	}
+	if kept != nil {
+		plan.Mapping.Sent = kept.Sent
+	}
 	if plan, err = e.keepMapping(ctx, v, r, plan.Mapping, !dry); err != nil {
 		return nil, err
 	}

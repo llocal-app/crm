@@ -24,6 +24,8 @@ type Mapping struct {
 	Users   []UserMap   `json:"users"`
 	// AsOf is the answers kept when it was read. Sent back with it, it is refused where somebody has answered since.
 	AsOf string `json:"as_of,omitempty"`
+	// Sent is what was sent when these were kept: the same sent once more loses nobody's answer.
+	Sent string `json:"sent,omitempty"`
 }
 
 type ObjectMap struct {
@@ -1157,11 +1159,14 @@ func (e *Engine) SaveImportMapping(ctx context.Context, v *Viewer, id int64, m M
 
 // noneSince refuses a mapping that was read before somebody else changed it.
 func (e *Engine) noneSince(ctx context.Context, r *ImportRun, m *Mapping) error {
-	if m.AsOf == "" {
+	of := m.AsOf
+	m.AsOf, m.Sent = "", ""
+	m.Sent = m.version()
+	if of == "" {
 		return nil
 	}
 	kept, err := e.keptMapping(ctx, r.Source)
-	if err == nil && kept.version() != m.AsOf {
+	if err == nil && kept.version() != of && (kept == nil || kept.Sent != m.Sent) {
 		err = Refusing(409, overtaken)
 	}
 	return err
@@ -1391,7 +1396,7 @@ const keepsMapping = `INSERT INTO import_mapping (source, mapping, updated_at, u
 	ON CONFLICT (source) DO UPDATE SET mapping = excluded.mapping, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
 
 func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Mapping, moving bool) (*ImportPlan, error) {
-	keep := Mapping{Users: slices.Clone(m.Users)}
+	keep := Mapping{Users: slices.Clone(m.Users), Sent: m.Sent}
 	for _, om := range m.Objects {
 		om.Count, om.Said, om.Unread, om.Problem, om.Note, om.Plural, om.Here, om.Needs, om.Suggest, om.Matched, om.NotRead, om.Formulas = 0, 0, 0, "", "", "", 0, nil, false, "", "", nil
 		if om.Fill != "replace" {
