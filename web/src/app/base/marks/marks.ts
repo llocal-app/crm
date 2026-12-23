@@ -10,6 +10,8 @@ export class Glyph extends ShellGlyph {}
 
 @Component({
   selector: 'app-stage',
+  styleUrl: './stage.css',
+  encapsulation: ViewEncapsulation.None,
   host: { class: 'stg', '[class.won]': 'n() === "won"', '[class.lost]': 'n() === "lost" || n() === 0 || $any(n())[0] === 0', role: 'img', '[attr.aria-label]': 'label()' },
   template: `@if (n() === 'won') {<i></i>} @else {@for (d of dashes(); track $index) {<i [class.on]="d"></i>}}`,
 })
