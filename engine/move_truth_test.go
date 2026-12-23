@@ -187,7 +187,7 @@ func TestWhatAMappingMakesIsSaidAndWhatUndoLeaves(t *testing.T) {
 		made = append(made, strings.TrimSuffix(m.Object+"."+m.Field, ".")+" "+m.Label)
 	}
 	slices.Sort(made)
-	if got := strings.Join(made, ", "); got != "account.tier__c Tier, project__c Projects, project__c.account__c Account, project__c.budget__c Budget" {
+	if got := strings.Join(made, ", "); got != "account.industry Mining, account.industry Quarrying, account.tier__c Tier, project__c Projects, project__c.account__c Account, project__c.budget__c Budget" {
 		t.Fatalf("the mapping made %s", got)
 	}
 	// Saved again, nothing is made twice.

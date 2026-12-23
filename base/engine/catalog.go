@@ -170,6 +170,9 @@ type Value struct {
 	id      int64
 }
 
+// unnamed is what a choice is called until somebody renames it.
+func (v Value) unnamed() string { return strings.TrimPrefix(v.Value, v.Parent+"/") }
+
 type Section struct {
 	Label  string   `json:"label"`
 	Fields []string `json:"fields"`

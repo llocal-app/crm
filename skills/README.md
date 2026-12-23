@@ -32,6 +32,7 @@ Start with `crm-agent-setup`: its rules hold for every other skill.
 | `crm-install` | Go from nothing to an open CRM, on llocal or run by yourself |
 | `crm-connect-google` | Connect Gmail and Google Calendar |
 | `crm-connect-microsoft` | Connect Outlook mail and calendar, and Teams channels |
+| `crm-connect-mailbox` | Connect any other mailbox with its address and a password |
 | `crm-connect-slack` | Connect Slack |
 | `crm-connect-zoom` | Connect Zoom |
 | `crm-migrate-salesforce` | Move everything from Salesforce, by its API or its Data Export |

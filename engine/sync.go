@@ -13,6 +13,7 @@ import (
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A person's mailbox, kept in step: new mail first, then the first sync working back a week a
@@ -51,7 +52,7 @@ func (e *Engine) syncMail(ctx context.Context, j *base.Job) error {
 		return err
 	}
 	more, err := e.fillBack(ctx, j, b, box, until)
-	if err != nil || j.Next.After(e.Now().Add(time.Minute)) {
+	if err != nil || j.Next.After(e.Now().Add(b.Again())) {
 		return err
 	}
 	if more {
@@ -116,6 +117,9 @@ func (e *Engine) fillBack(ctx context.Context, j *base.Job, b *supportBox, box b
 	return true, nil
 }
 
+// weekMost is how many pages a week is read to, at twenty messages each: a server can say there is always another.
+const weekMost = 500
+
 // retrySlices reads again each failed week whose time has come, whole: one that works is
 // gone; one that fails again waits longer, and after five tries waits for Retry in Setup.
 func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, box base.Mailbox, until time.Time) error {
@@ -140,7 +144,11 @@ func (e *Engine) retrySlices(ctx context.Context, j *base.Job, b *supportBox, bo
 			return nil
 		}
 		page, err := "", error(nil)
-		for {
+		for pages := 0; ; pages++ {
+			if pages == weekMost {
+				err = base.Refusing(400, i18n.T("mail.week_too_much", "More mail than a week holds."))
+				break
+			}
 			var got []Message
 			if got, page, err = box.Window(ctx, instant(f.from), instant(f.to), page); err != nil {
 				break
@@ -212,7 +220,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 	if err != nil {
 		return false, nil
 	}
-	from, err := mail.ParseAddress(head.Header.Get("From"))
+	from, err := base.ParseAddress(head.Header.Get("From"))
 	if err != nil {
 		return false, nil
 	}
@@ -226,7 +234,7 @@ func answersMine(ctx context.Context, box base.Mailbox, b *supportBox, k *captur
 // when the stranger wrote first. A sender nobody knows at a known account's domain is offered
 // as a contact. The bell rings for a new one someone the CRM knows wrote.
 func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, m Message, fresh bool) error {
-	if a, err := mail.ParseAddress(m.From); err == nil {
+	if a, err := base.ParseAddress(m.From); err == nil {
 		m.From, m.Name = strings.ToLower(a.Address), cmp.Or(m.Name, a.Name)
 	}
 	m.From = strings.ToLower(strings.TrimSpace(m.From))
@@ -272,15 +280,20 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 	var seen, ignored int
 	var thread sql.NullInt64
 	r := base.MailRef(m.ID)
-	if err := e.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
+	var written int64
+	if own := base.MailRef(m.WrittenAs); own != "" && m.From == b.Address {
+		// Gmail gave what was written here an id of its own as it sent it.
+		written = base.RefKey(own)
+	}
+	if err := e.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM item WHERE ref_key = ?1 AND ref = ?2 OR ref_key = ?6 AND ?6 <> 0), EXISTS (SELECT 1 FROM endpoint WHERE kind = 'email' AND is_ignored = 1 AND address IN (SELECT value FROM json_each(?5)))
 		OR EXISTS (SELECT 1 FROM capture_gone WHERE ref IN (?2, ?3)),
 		coalesce((SELECT min(c.id) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE c.kind = 'email' AND (i.ref_key IN (SELECT value FROM json_each(?4)) OR i.first_key IN (SELECT value FROM json_each(?4)))),
-		(SELECT min(id) FROM conversation WHERE kind = 'email' AND thread_ref = ?3 AND ?3 <> ''))`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed)).Scan(&seen, &ignored, &thread); err != nil {
+		(SELECT min(id) FROM conversation WHERE kind = 'email' AND thread_ref = ?3 AND ?3 <> ''))`, base.RefKey(r), r, m.Thread, refKeys(m), string(listed), written).Scan(&seen, &ignored, &thread); err != nil {
 		return err
 	}
 	if seen == 1 && m.Thread != "" {
 		// What was written here learns its thread at the mailbox once it is read back: an answer is found by it whatever ids it names.
-		_, err := e.DB().ExecContext(ctx, `UPDATE conversation SET thread_ref = ? WHERE kind = 'email' AND thread_ref IS NULL AND id = (SELECT conversation_id FROM item WHERE ref_key = ? AND mailbox_id = ?)`, m.Thread, base.RefKey(r), b.ID)
+		_, err := e.DB().ExecContext(ctx, `UPDATE conversation SET thread_ref = ? WHERE kind = 'email' AND thread_ref IS NULL AND id = (SELECT conversation_id FROM item WHERE ref_key IN (?, ?) AND mailbox_id = ?)`, m.Thread, base.RefKey(r), written, b.ID)
 		return err
 	}
 	if seen == 1 || ignored == 1 {

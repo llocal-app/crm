@@ -31,7 +31,7 @@ import (
 
 var ErrGone = errors.New("the position is too old")
 
-var ErrReconnect = Refusing(409, i18n.T("connect.again", "Google or Microsoft no longer accepts this connection: connect it again."))
+var ErrReconnect = Refusing(409, i18n.T("connect.again", "Its mail server no longer accepts this connection: connect it again."))
 
 type app struct {
 	kind, client, tenant string
@@ -120,6 +120,7 @@ type Grant struct {
 	Scope    string `json:"scope"`
 	IDToken  string `json:"id_token,omitempty"`
 	LastsFor int64  `json:"refresh_token_expires_in,omitempty"`
+	Login    *Login `json:"login,omitempty"`
 }
 
 type Conn struct {
@@ -153,7 +154,9 @@ func (e *Engine) Conn(ctx context.Context, id int64) (*Conn, error) {
 	if err := json.Unmarshal(plain, &c.tok); err != nil {
 		return nil, err
 	}
-	c.app, err = e.app(ctx, c.kind)
+	if c.tok.Login == nil {
+		c.app, err = e.app(ctx, c.kind)
+	}
 	return c, err
 }
 
@@ -239,7 +242,7 @@ func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 	}
 	got, err := e.exchange(ctx, c.app, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {c.tok.Refresh}})
 	if err == ErrReconnect {
-		return "", CmpErr(e.lost(ctx, c), err)
+		return "", CmpErr(e.lost(ctx, c, ErrReconnect.Text), err)
 	} else if err != nil {
 		return "", err
 	}
@@ -255,10 +258,10 @@ func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 }
 
 // lost is a connection its system takes no more, which its person is told of.
-func (e *Engine) lost(ctx context.Context, c *Conn) error {
+func (e *Engine) lost(ctx context.Context, c *Conn, why string) error {
 	return e.Write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *Work) error {
 		var user sql.NullInt64
-		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ? AND state <> 'reconnect' RETURNING user_id`, ErrReconnect.Text, c.id).Scan(&user)
+		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ? AND state <> 'reconnect' RETURNING user_id`, why, c.id).Scan(&user)
 		if err != nil || !user.Valid {
 			return Ignore(err, sql.ErrNoRows)
 		}

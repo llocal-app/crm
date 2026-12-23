@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"os"
 	"slices"
@@ -34,6 +35,12 @@ type Engine struct {
 	Data      *os.Root
 	URL       string
 	Hosts     map[string]string
+	DNS       *net.Resolver
+	owns      []func(context.Context, *Viewer, string) error
+	boxes     pauses[int64]
+	hosts     pauses[string]
+	trying    sync.Mutex
+	shared    bool
 	key       []byte
 
 	registry
@@ -187,7 +194,7 @@ func WrongAs(field string, err error) FieldError {
 const Stamp = "2006-01-02T15:04:05Z"
 
 func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{App: app, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, registry: newRegistry(),
+	e := &Engine{App: app, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
 		ToAll: func(v *Viewer, kind string) bool { return kind != "view" || v.Admin }}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,

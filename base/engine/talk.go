@@ -99,6 +99,7 @@ type Note struct {
 	OccurredAt string  `json:"occurred_at"`
 	Mentions   []int64 `json:"mentions"`
 	Audience   string  `json:"audience"`
+	Answers    int64   `json:"answers"`
 }
 
 type Manner struct {
@@ -147,6 +148,10 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		}
 		at = t.UTC().Format(Stamp)
 	}
+	thread, err := w.thread(&n)
+	if err != nil {
+		return 0, err
+	}
 	placed := map[int64]*Object{}
 	for _, id := range n.Records {
 		o, err := w.Readable(id)
@@ -158,17 +163,20 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	if err := w.guarded(n.Records...); err != nil {
 		return 0, err
 	}
-	if err := CmpErr(w.mayKeep(n.Audience, n.Records[0]), w.counts()); err != nil {
+	if err := w.counts(); err != nil {
 		return 0, err
 	}
-
-	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO conversation (kind, subject, audience, item_count, last_item_at, created_at) VALUES (?, ?, ?, 1, ?, ?)`, how.Kind, n.Subject, Nullable(n.Audience), at, w.Now)
+	conversation := thread
+	if thread != 0 {
+		err = w.Exec(`UPDATE conversation SET item_count = item_count + 1, last_item_at = max(coalesce(last_item_at, ''), ?) WHERE id = ?`, at, thread)
+	} else if err = w.mayKeep(n.Audience, n.Records[0]); err == nil {
+		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO conversation (kind, subject, audience, item_count, last_item_at, created_at) VALUES (?, ?, ?, 1, ?, ?) RETURNING id`, how.Kind, n.Subject, Nullable(n.Audience), at, w.Now).Scan(&conversation)
+	}
 	if err != nil {
 		return 0, err
 	}
-	conversation, _ := res.LastInsertId()
-	res, err = w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
-		VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, body.Text)
+	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO item (conversation_id, answers_id, kind, direction, is_public, occurred_at, duration_seconds, outcome, created_by, created_through, created_at, body)
+		VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`, conversation, NullID(n.Answers), how.Kind, how.Direction, at, how.Duration, Nullable(how.Outcome), w.Me(), w.Through(), w.Now, body.Text)
 	if err != nil {
 		return 0, err
 	}
@@ -194,7 +202,11 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	if w.e.talk.Above != nil {
+	if thread != 0 {
+		if linked, err = w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ?`, thread); err != nil {
+			return 0, err
+		}
+	} else if w.e.talk.Above != nil {
 		for _, id := range n.Records {
 			row, err := w.Row(placed[id], id, "")
 			if err != nil {
@@ -229,7 +241,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	if err := w.spokenOf(Spoken{item, how.Kind, "written", n.Records, n.Audience}); err != nil {
+	if err := w.spokenOf(Spoken{item, how.Kind, "written", n.Records, n.Audience, n.Answers}); err != nil {
 		return 0, err
 	}
 	for _, id := range n.Records {
@@ -240,6 +252,31 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	w.Events = append(w.Events, Event{"activity", item})
 	return item, nil
 }
+
+var ofItsThread = i18n.T("talk.reply_takes", "A reply takes its subject and its readers from what it answers.")
+
+// thread is the conversation a reply joins: that of the note it answers, or, of a reply, of the note that one answers. It is on
+// what that is on, and read by whoever reads it.
+func (w *Work) thread(n *Note) (id int64, err error) {
+	if n.Answers == 0 {
+		return 0, nil
+	}
+	var kept string
+	s := w.e.Select(w.C, w.V, w.C.ByName["record"], false)
+	err = w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT c.id, coalesce(i.answers_id, i.id), coalesce(c.audience, '') FROM item i JOIN conversation c ON c.id = i.conversation_id
+		WHERE i.id = ? AND c.kind = 'note' AND (%s) IS 1 AND EXISTS (SELECT 1 FROM conversation_link l WHERE l.conversation_id = c.id AND l.record_id = ? AND l.reason IN ('put', 'source'))`, s.heard("c", "i")),
+		n.Answers, n.Records[0]).Scan(&id, &n.Answers, &kept)
+	if err != nil {
+		return 0, CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("talk.none", "There's no such activity, or it isn't yours to see.")))
+	} else if n.Subject != "" || n.Audience != "" && n.Audience != kept {
+		return 0, Refusing(400, ofItsThread)
+	}
+	n.Audience = kept
+	n.Records, err = w.IDs(placedOn, id)
+	return id, err
+}
+
+const placedOn = `SELECT record_id FROM conversation_link WHERE conversation_id = ? AND reason IN ('put', 'source') ORDER BY created_at, record_id`
 
 func (w *Work) Above(o *Object, id int64, row map[string]any, link func(record int64, reason string, via any) error) error {
 	t := &w.e.talk
@@ -338,6 +375,7 @@ type Spoken struct {
 	Did      string // written, changed or removed
 	Records  []int64
 	Audience string
+	Answers  int64
 }
 
 func (e *Engine) Spoken(step func(*Work, Spoken) error) { e.spoken = append(e.spoken, step) }
@@ -363,9 +401,16 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 		if err != nil {
 			return err
 		}
-		records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ? AND reason IN ('put', 'source') ORDER BY created_at, record_id`, conversation)
+		records, err := w.IDs(placedOn, conversation)
 		if err != nil {
 			return err
+		}
+		s, err := w.spoken(id, kind, "changed", records)
+		if err != nil {
+			return err
+		}
+		if s.Answers != 0 && (change.Subject != nil || change.Audience != nil && *change.Audience != s.Audience) {
+			return Refusing(400, ofItsThread)
 		}
 		if written := w.e.talk.Written; !slices.Contains(written, kind) {
 			theirs := make([]string, len(written))
@@ -374,13 +419,14 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 			}
 			return Refusing(400, i18n.T("talk.cant_change", "Only {kinds} words are changed after they are written.", "kinds", either(theirs)))
 		}
-		if change.Audience != nil {
+		if change.Audience != nil && s.Answers == 0 {
 			if err := w.mayKeep(*change.Audience, records[0]); err != nil {
 				return err
 			}
 			if err := w.Exec(`UPDATE conversation SET audience = ? WHERE id = ?`, Nullable(*change.Audience), conversation); err != nil {
 				return err
 			}
+			s.Audience = *change.Audience
 		}
 		if change.Body != nil {
 			if err := w.rewrite(id, kind, records, *change.Body); err != nil {
@@ -396,12 +442,13 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 			return err
 		}
 		w.Events = append(w.Events, Event{"activity", id})
-		var kept string
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(audience, '') FROM conversation WHERE id = ?`, conversation).Scan(&kept); err != nil {
-			return err
-		}
-		return w.spokenOf(Spoken{id, kind, "changed", records, kept})
+		return w.spokenOf(s)
 	})
+}
+
+func (w *Work) spoken(item int64, kind, did string, records []int64) (Spoken, error) {
+	s := Spoken{Item: item, Kind: kind, Did: did, Records: records}
+	return s, w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(c.audience, ''), coalesce(i.answers_id, 0) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item).Scan(&s.Audience, &s.Answers)
 }
 
 func (w *Work) found(item int64) error {
@@ -461,15 +508,13 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 		if err != nil {
 			return err
 		}
-		records, err := w.IDs(`SELECT record_id FROM conversation_link WHERE conversation_id = ? AND reason IN ('put', 'source') ORDER BY created_at, record_id`, conversation)
+		records, err := w.IDs(placedOn, conversation)
 		if err != nil {
 			return err
 		}
-		var kept string
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT coalesce(audience, '') FROM conversation WHERE id = ?`, conversation).Scan(&kept); err != nil {
+		if s, err := w.spoken(id, kind, "removed", records); err != nil {
 			return err
-		}
-		if err := w.spokenOf(Spoken{id, kind, "removed", records, kept}); err != nil {
+		} else if err := w.spokenOf(s); err != nil {
 			return err
 		}
 		var others int

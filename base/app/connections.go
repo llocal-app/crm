@@ -11,6 +11,7 @@ import (
 
 type connections struct {
 	Sealing     bool                `json:"sealing"`
+	Passwords   bool                `json:"passwords"`
 	Systems     []string            `json:"systems"`
 	Apps        []engine.App        `json:"apps,omitempty"`
 	Connections []engine.Connection `json:"connections"`
@@ -26,6 +27,9 @@ func (a *App) connections(v *engine.Viewer, r *http.Request) (any, error) {
 		if out.Apps, err = a.E.Apps(r.Context(), v); err != nil {
 			return nil, err
 		}
+	}
+	if out.Passwords, err = a.E.Passwords(r.Context()); err != nil {
+		return nil, err
 	}
 	out.Systems, err = a.E.ReadySystems(r.Context())
 	return out, err
@@ -43,6 +47,38 @@ func (a *App) connectionRoutes(on shared) {
 			return nil, err
 		}
 		return a.connections(v, r)
+	}))
+	on.Post("/api/connections/servers", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct{ Address string }
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return a.E.FindServers(r.Context(), v, in.Address)
+	}))
+	on.Post("/api/connections/password", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.ByPassword
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		id, err := a.E.ConnectByPassword(r.Context(), v, in)
+		return map[string]int64{"id": id}, err
+	}))
+	on.Put("/api/setup/connections/passwords", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct{ On bool }
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.AllowPasswords(r.Context(), v, in.On)
+	}))
+	on.Post("/api/mailboxes/{id}/addresses", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in engine.AnAddress
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.WriteAs(r.Context(), v, ID(r), in)
+	}))
+	on.Delete("/api/mailboxes/{id}/addresses/{address}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		return nil, a.E.WriteAsNoMore(r.Context(), v, ID(r), r.PathValue("address"))
 	}))
 	on.Post("/api/connections/{kind}/start", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
