@@ -1,3 +1,4 @@
+import { t } from './base/i18n';
 import { HttpClient } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -8,7 +9,8 @@ import { num } from './base/format';
 /** A message as the composer sends it, and as the server fills it in. */
 export interface Draft { record_id: number; person_id?: number; from?: string; to?: string[]; cc?: string[]; bcc?: string[]; subject?: string; body?: string; template_id?: number; file_ids?: number[]; reply_to?: number; send_at?: string; /** With no answer in so many days, a task to follow up. */ remind_days?: number; key?: string; quote_id?: number }
 /** An address a mailbox writes as, with the name that goes beside it. */
-export interface SendsAs { address: string; name: string; is_default: boolean }
+export type { SendsAs } from './base/mail/api';
+import type { SendsAs } from './base/mail/api';
 export interface Drafted { from: string; system: string; /** Every address it could go from, the one it does first. */ writers: (SendsAs & { system: string })[]; to: string[]; cc: string[]; bcc: string[]; subject: string; body: string; unfilled: string[]; opted_out: string[] }
 export interface Sent { id: number; send_at: string; says: string }
 /** A message taken back before it went, as it was written, and the object of the record it was written on. */
@@ -25,6 +27,8 @@ export interface Mail {
   has_attachments: boolean; files: { id: number; name: string; size: number }[]; is_private: boolean; is_mine: boolean; system: string;
   /** The files a mail arrived with, by name: they stay at the provider, where its original opens them. */
   attached?: { name: string; size: number }[];
+  /** Its mailbox has no web page: its files open through the CRM. */
+  reads?: boolean;
   /** A form's mail, which is its visitor's: the address that sent it. */
   through?: string;
 }
@@ -61,7 +65,7 @@ export interface MailSettings { notice_mailbox_id: number | null; mail_days: num
 export interface Joined { kind: 'google' | 'microsoft' | 'slack' | 'teams' | 'zoom'; state: 'working' | 'failing' | 'off' }
 /** The booking page behind an event, for its host: null when nobody booked it. */
 export interface HostBooking { page: string; slug: string; may: boolean; mailed: boolean; url?: string }
-export interface Connections { sealing: boolean; systems: string[]; sequence_daily_limit: number; sequence_sends: { send_days: string; from_minute: number; to_minute: number }; mail_asked_at: string | null; chat_asked_at: string | null; joined: Joined[]; admins: string[]; apps?: App[]; teams?: Teams; settings?: MailSettings; connections: Conn[]; contact_offers: number }
+export interface Connections { sealing: boolean; passwords: boolean; systems: string[]; sequence_daily_limit: number; sequence_sends: { send_days: string; from_minute: number; to_minute: number }; mail_asked_at: string | null; chat_asked_at: string | null; joined: Joined[]; admins: string[]; apps?: App[]; teams?: Teams; settings?: MailSettings; connections: Conn[]; contact_offers: number }
 
 export interface Step { id?: number; kind: 'mail' | 'task'; wait_days: number; email_template_id: number | null; is_reply: boolean; task_subject: string | null; task_type?: string | null; sent?: number; practice?: number; waiting?: number; replied?: number; booked?: number }
 export interface Sequence { id: number; name: string; user_id: number | null; send_days: string; from_minute: number; to_minute: number; is_active: boolean; steps: Step[]; active_enrolments: number; stopped: Record<string, number>; among?: { id: number; steps_done: number }[] }
@@ -83,7 +87,7 @@ export interface ZoomUser { email: string; name: string; basic: boolean }
 export interface ZoomPeople { users: ZoomUser[]; people: { id: number; name: string; email: string; host: string; linked: boolean }[] }
 
 /** What each system is called on a screen. */
-export const systemName = (kind: string) => ({ google: 'Google', microsoft: 'Microsoft 365', standin: 'Practice mailbox', slack: 'Slack', teams: 'Microsoft Teams', zoom: 'Zoom' } as Record<string, string>)[kind] ?? kind;
+export const systemName = (kind: string) => ({ google: 'Google', microsoft: 'Microsoft 365', imap: t('connections.by_password', 'By password'), standin: 'Practice mailbox', slack: 'Slack', teams: 'Microsoft Teams', zoom: 'Zoom' } as Record<string, string>)[kind] ?? kind;
 /** A file's size as people say it. */
 export const size = (bytes: number) => (bytes >= 1_048_576 ? `${num(Math.round(bytes / 104_857.6) / 10)} MB` : `${num(Math.max(1, Math.round(bytes / 1024)))} KB`);
 /** The most a message carries: ten files, and what most mailboxes take. */

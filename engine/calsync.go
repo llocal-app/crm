@@ -20,12 +20,16 @@ import (
 // link to the meeting when it is a meeting. Every other event at the calendar only makes its
 // time busy, and is never written here.
 
+// theirCalendar is a person's mailbox that has a calendar: one opened with a password is mail alone.
+const theirCalendar = `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id
+	WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected' AND g.kind <> 'imap' ORDER BY m.id LIMIT 1`
+
 // syncCalendar reads what changed at a person's calendar, a page at a time.
 func (e *Engine) syncCalendar(ctx context.Context, j *base.Job) error {
 	id, _ := strconv.ParseInt(j.About, 10, 64)
 	b, err := e.BoxOf(ctx, id, "personal")
-	if err != nil || b == nil {
-		j.Done = b == nil
+	if err != nil || b == nil || b.System == "imap" {
+		j.Done = err == nil
 		return err
 	}
 	j.Next = e.Now().Add(2 * time.Minute)
@@ -233,8 +237,8 @@ func (e *Engine) eventSteps(ctx context.Context, tx *sql.Tx, ch *base.Change) er
 		return nil
 	}
 	var connected int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.is_active = 1 AND n.state = 'connected'
-		AND m.user_id = coalesce(?, (SELECT owner_id FROM record WHERE id = ?))`, ch.Values["owner_id"], ch.ID).Scan(&connected); err != nil || connected == 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.kind = 'personal' AND m.is_active = 1 AND n.state = 'connected'
+		AND g.kind <> 'imap' AND m.user_id = coalesce(?, (SELECT owner_id FROM record WHERE id = ?))`, ch.Values["owner_id"], ch.ID).Scan(&connected); err != nil || connected == 0 {
 		return err
 	}
 	return e.Queue(ctx, tx, "push_event", fmt.Sprint(ch.ID), e.Now())
@@ -276,8 +280,7 @@ func (e *Engine) push(ctx context.Context, id int64, meeting string) (string, er
 	}
 	ev.Start, ev.End, ev.MeetingURL = instant(start), instant(end), url.String
 	var box int64
-	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
-		ORDER BY m.id LIMIT 1`, owner.Int64).Scan(&box); err == sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, theirCalendar, owner.Int64).Scan(&box); err == sql.ErrNoRows {
 		return "", nil
 	} else if err != nil {
 		return "", err
@@ -391,8 +394,7 @@ func (e *Engine) busy(ctx context.Context, user int64, from, to time.Time) ([][2
 		return nil, err
 	}
 	var box int64
-	if err := e.DB().QueryRowContext(ctx, `SELECT m.id FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.kind = 'personal' AND m.user_id = ? AND m.is_active = 1 AND n.state = 'connected'
-		ORDER BY m.id LIMIT 1`, user).Scan(&box); err == sql.ErrNoRows {
+	if err := e.DB().QueryRowContext(ctx, theirCalendar, user).Scan(&box); err == sql.ErrNoRows {
 		return out, nil
 	} else if err != nil {
 		return nil, err

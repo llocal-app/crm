@@ -13,6 +13,9 @@ import { Toasts } from './ui';
 import { t } from './base/i18n';
 import { AgentLine, pieces } from './base/agent/line';
 import { SlackRooms } from './slack';
+import { PasswordApi } from './base/mail/api';
+import { ByPassword } from './base/mail/password';
+import { WritesAs } from './base/mail/writes';
 
 /** What was granted, in words: what each system calls it is behind the word. */
 const grants: [RegExp, string[]][] = [
@@ -67,12 +70,12 @@ const fieldStep: Record<string, string> = { client_file: 'file', tenant: 'ids', 
 const slackApp = /(?:^|\/)(A[0-9A-Z]{8,14})(?:$|[/?#])/;
 const free = /@(gmail|googlemail)\.com$/i;
 /** Where mail and calendars come from; Slack and Zoom are joined in Setup, not as a mailbox. */
-const mailKinds = ['google', 'microsoft', 'standin'];
+const mailKinds = ['google', 'microsoft', 'imap', 'standin'];
 /** A stretch the CRM reads again by itself waits; one it gave up on, or any on a connection that is failing, is failed. */
 const waits = (c: Conn, f: Failure) => !!f.retry_at && c.state === 'connected';
 const linkOf = (c: Conn) => (c.state === 'connected' ? (c.failures.some(f => !waits(c, f)) || c.mailboxes.some(m => m.error) ? 'broken' : 'ok') : c.state === 'reconnect' ? 'you' : c.state === 'failing' ? 'broken' : 'off');
 /** What kind of thing each system carries, drawn beside its link. */
-const kindOf: Record<string, Meaning> = { google: 'mail', microsoft: 'mail', standin: 'mail', support: 'case', slack: 'chat', teams: 'chat', zoom: 'meeting' };
+const kindOf: Record<string, Meaning> = { google: 'mail', microsoft: 'mail', imap: 'mail', standin: 'mail', support: 'case', slack: 'chat', teams: 'chat', zoom: 'meeting' };
 
 /** What a stretch that failed could not read, as one sentence for each kind of stream. */
 const unread = (f: Failure, from: string, to: string) =>
@@ -111,7 +114,7 @@ export class Stretch {
  */
 @Component({
   selector: 'app-mailbox',
-  imports: [Add, Chips, Face, Glyph, Info, Late, LinkMark, Share, Stretch],
+  imports: [Add, Chips, Face, Glyph, Info, Late, LinkMark, Share, Stretch, WritesAs],
   template: `
     @let c = conn();
     <div class="cx-box" [class.gone]="c.state === 'disconnected'">
@@ -136,7 +139,8 @@ export class Stretch {
         <p class="cx-facts"><span>{{ plural(m.kept_threads, 'thread') }} kept</span><span>{{ m.synced_at ? 'Checked ' + dayTime(m.synced_at) : 'Not checked yet' }}</span>
           @if (filling(m); as p) {<span class="cx-fill"><app-share [p]="p" />First sync {{ p }}%</span>}</p>
         @if (!who() && m.kind === 'personal') {
-          @if (m.sends_as.length > 1 || c.system === 'google') {
+          @if (c.system === 'imap') {<app-writes-as [mailbox]="m.id" [own]="m.address" [addresses]="m.sends_as" />}
+          @else if (m.sends_as.length > 1 || c.system === 'google') {
             <div class="cx-as" role="group" [attr.aria-label]="t('mail.writes_as', 'Writes as')"><span class="cx-l">{{ t('mail.writes_as', 'Writes as') }}<app-info [text]="t('mail.writes_as_about', 'A new mail goes from the first, an answer from the address it was written to.')" /></span>
               @for (s of m.sends_as; track s.address) {<span class="chip" [title]="s.name">{{ s.address }}</span>}
               @if (c.system === 'google') {<a class="addb" [href]="'https://mail.google.com/mail/?authuser=' + c.account + '#settings/accounts'" target="_blank" rel="noopener noreferrer" [title]="t('mail.write_as_about', 'In Gmail’s settings, under Send mail as. It is here a minute after.')"><app-add>{{ t('mail.write_as', 'Address, in Gmail') }}</app-add></a>}</div>
@@ -148,6 +152,7 @@ export class Stretch {
           }
         }
       }
+      @if (c.system === 'imap' && !who() && c.state === 'connected' && c.mailboxes[0]?.kind === 'personal') {<p class="cx-facts"><span>{{ t('connections.no_calendar', 'Mail only: a calendar comes with Google or Microsoft 365.') }}</span></p>}
       @if (c.expires_at) {<p class="cx-note"><app-i m="repeats" [s]="14" />{{ t('google.ends', 'Connect again by {when}', { when: when(c.expires_at) }) }}<app-info [text]="t('google.ends_about', 'Google ends a sign-in after 7 days while the app is in Testing. Publish the app there, or make one of type Personal, and it stays.')" /></p>}
       @for (f of c.failures; track f.id) {<app-stretch [failure]="f" [waiting]="waits(c, f)" (retry)="retry.emit(f)" />}
       <div class="cx-acts">
@@ -276,7 +281,7 @@ abstract class Page {
   styleUrls: ['./crm/mail.css', './crm/mailpages.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'press($event)', '(change)': 'press($event)' },
-  imports: [Chips, Face, Glyph, Info, LinkMark, Mailbox, RouterLink, State],
+  imports: [ByPassword, Chips, Face, Glyph, Info, LinkMark, Mailbox, RouterLink, State],
   template: `
     <header class="mp-head"><h1>My mailbox</h1><app-info text="Connect the mailbox you write to customers from. Mail and meetings with people in the CRM then land on their records, and what you write here goes from your own address." /></header>
     @if (failed(); as text) {
@@ -287,14 +292,22 @@ abstract class Page {
       @if (said()) {<p class="card cx-said" role="alert"><app-i m="late" [s]="18" />{{ said() }}</p>}
       <div class="cx-mine">
         @for (c of mine(); track c.id) {
-          <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" (strangers)="strangers($event)" /></section>
+          <section class="card cx-card" [attr.aria-label]="c.account"><app-mailbox [conn]="c" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="$event.system === 'imap' ? known.set($event.account) : go($event.system, 'personal')" (strangers)="strangers($event)" />
+            @if (known() === c.account) {<app-by-password [known]="c.account" [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()" />}</section>
         }
         @if (!live()) {
           <section class="card cx-card cx-start" aria-label="Connect my mailbox">
             <div class="cx-pic" aria-hidden="true"><app-face [name]="api.me()?.name" size="lg" /><app-link state="off" [long]="true" /><span class="cx-dest"><app-i m="mail" [s]="20" /></span></div>
-            @if (data()!.systems.length) {
+            @if (byPassword() && data()!.sealing) {
+              <p class="cx-line">{{ t('connections.lands', 'Mail with customers lands on their records') }}</p>
+              <app-by-password [systems]="data()!.systems" (road)="go($event, 'personal')" (done)="joined()">
+                @if (data()!.systems.length) {<button type="button" class="btn quiet" (click)="typing.set(false)">{{ t('connections.sign_in_instead', 'Sign in instead') }}</button>}
+                @else if (api.admin()) {<button type="button" class="btn quiet" (click)="practice()">Try a practice mailbox</button>}
+              </app-by-password>
+            } @else if (data()!.systems.length) {
               <p class="cx-line">Mail and meetings with customers land on their records</p>
-              <div class="cx-go">@for (k of data()!.systems; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'personal')">{{ data()!.systems.length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}</div>
+              <div class="cx-go">@for (k of data()!.systems; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'personal')">{{ data()!.systems.length > 1 ? connectTo(k) : 'Connect my mailbox' }}</button>}
+                @if (data()!.passwords) {<button type="button" class="btn quiet" (click)="typing.set(true)">{{ t('connections.with_password', 'With a password') }}</button>}</div>
             } @else if (api.admin()) {
               <p class="cx-line">First, connect the CRM to your company’s Google or Microsoft&nbsp;365</p>
               <div class="cx-go"><a class="btn primary" routerLink="/setup/connections">Set up mail</a>@if (data()!.sealing) {<button type="button" class="btn quiet" (click)="practice()">Try a practice mailbox</button>}</div>
@@ -338,6 +351,11 @@ export class Connections extends Page {
   private readonly router = inject(Router);
   protected readonly mine = computed(() => (this.data()?.connections ?? []).filter(c => c.user_id === this.api.me()?.id && c.mailboxes.some(m => m.kind === 'personal')).filter((c, i, all) => c.state !== 'disconnected' || !all.some(x => x.state !== 'disconnected')).slice(0, 3));
   protected readonly live = computed(() => this.mine().some(c => c.state !== 'disconnected'));
+  /** With an app of the company's to sign in through, that comes first, and a password when asked for. */
+  protected readonly typing = signal(false);
+  protected readonly byPassword = computed(() => this.data()!.passwords && (this.typing() || !this.data()!.systems.length));
+  /** The mailbox whose password is asked again. */
+  protected readonly known = signal('');
   protected readonly signature = signal('');
   /** The person's own capture rules, with the company's never list beside them. */
   protected readonly myCapture = signal<MyCapture | undefined>(undefined);
@@ -363,6 +381,7 @@ export class Connections extends Page {
     const stop = this.api.onChange(object => (object === 'connection' || object === '*') && this.load());
     effect(onCleanup => onCleanup(stop));
   }
+  protected joined() { this.act(async () => { this.known.set(''); this.mail.work(); }, t('connections.joined', 'Mailbox connected')); }
   protected practice() { this.act(async () => { await this.mail.practice(); this.mail.work(); }, 'Practice mailbox connected'); }
   protected ask() { this.act(() => this.mail.askForMail(), 'Your Admins were asked'); }
   protected readonly since = since;
@@ -523,7 +542,7 @@ export class ZoomHosts {
   styleUrls: ['./crm/mail.css', './crm/mailpages.css'],
   encapsulation: ViewEncapsulation.None,
   host: { '(click)': 'press($event)', '(drop)': 'press($event)', '(change)': 'press($event)' },
-  imports: [AgentLine, Dialog, Face, Glyph, Info, Late, LinkMark, Mailbox, RouterLink, SlackRooms, State, Stretch, ZoomHosts],
+  imports: [AgentLine, ByPassword, Dialog, Face, Glyph, Info, Late, LinkMark, Mailbox, RouterLink, SlackRooms, State, Stretch, ZoomHosts],
   template: `
     <header class="su-head"><h1>Connections</h1><app-info text="Mail, calendars, chat and meetings come through apps your company makes at Google or Microsoft, Slack and Zoom, so nothing passes through anyone else. An Admin sets each up once; then each person connects their own mailbox." /></header>
     @if (failed(); as text) {
@@ -573,7 +592,7 @@ export class ZoomHosts {
             <ul class="cx-sup" aria-label="Support mailboxes">@for (m of supportBoxes(); track m.id) {<li><a routerLink="/setup/mail" [attr.aria-label]="m.address + ', its settings'"><span class="cx-who"><b>{{ m.address }}</b><span class="meta">{{ m.team_id ? 'Cases go to ' + teamName(m.team_id) : 'Cases go to no team' }}</span></span><app-i m="go" [s]="14" [b]="true" /></a></li>}</ul>
           }
           <div class="cx-acts"><span class="grow"></span>
-            @if (d.systems.length) {<button type="button" class="btn sm" (click)="adding.set(true)"><app-i m="add" [s]="16" />{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</button>}
+            @if (d.sealing && (d.systems.length || d.passwords)) {<button type="button" class="btn sm" (click)="adding.set(true)"><app-i m="add" [s]="16" />{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</button>}
             @else {<a class="btn quiet sm" routerLink="/setup/mail">Support mail settings</a>}
           </div>
         </section>
@@ -778,7 +797,7 @@ export class ZoomHosts {
       <section class="card cx-all" aria-label="Mailboxes">
         <header class="cx-gh"><h2>Mailboxes</h2><span class="meta">{{ plural(live().length, 'connected', 'connected') }}</span></header>
         @for (c of live(); track c.id) {
-          <div class="cx-one"><app-mailbox [conn]="c" [who]="true" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="go($event.system, 'personal')" /></div>
+          <div class="cx-one"><app-mailbox [conn]="c" [who]="true" (disconnect)="disconnect($event)" (retry)="retry($event)" (again)="again($event)" /></div>
         } @empty {
           <app-state m="mail" line="Nobody has connected a mailbox yet" [small]="true" [flat]="true">@if (d.sealing && !d.systems.length) {<button type="button" class="btn quiet sm" (click)="practice()">Try a practice mailbox</button>}</app-state>
         }
@@ -787,6 +806,7 @@ export class ZoomHosts {
       @if (settings(); as s) {
         <section class="card cx-set" aria-label="Mail settings">
           <header class="cx-gh"><h2>How mail is kept</h2></header>
+          <div class="cx-row"><span class="cx-l">{{ t('connections.passwords', 'Mailboxes by password') }}<app-info [text]="t('connections.passwords_about', 'Anyone may connect a mailbox with its address and a password, which opens all of it. It is kept sealed. Switched off, those connected stop and their passwords are deleted.')" /></span><input type="checkbox" role="switch" class="swi" [attr.aria-label]="t('connections.passwords', 'Mailboxes by password')" [checked]="d.passwords" (change)="allow($any($event.target))" /></div>
           <div class="cx-row"><span class="cx-l">First sync reads back</span><span class="seg" role="radiogroup" aria-label="A first sync reads back">@for (n of [30, 90, 365]; track n) {<button type="button" role="radio" [attr.aria-checked]="s.mail_days === n" [class.on]="s.mail_days === n" (click)="setting({ mail_days: n })">{{ n }} days</button>}</span></div>
           @if (!api.cat()?.alone) {<div class="cx-row"><span class="cx-l">Who sees a person’s mail<app-info text="Its owner alone: a thread is its owner’s until they share it. Everyone: it is read by whoever may read the record it is on. Either way a person can make a thread private." /></span><span class="seg" role="radiogroup" aria-label="Mail from a person’s own mailbox">
             <button type="button" role="radio" [attr.aria-checked]="s.personal_mail !== 'shared'" [class.on]="s.personal_mail !== 'shared'" (click)="setting({ personal_mail: 'owner' })">Its owner alone</button>
@@ -796,16 +816,22 @@ export class ZoomHosts {
           <div class="cx-row"><span class="cx-l">Notices sent from<app-info text="The mailbox the CRM’s own notices and scheduled reports go out from." /></span><label class="chip pickc"><select aria-label="Notices and reports go from" #nb (change)="setting({ notice_mailbox_id: +nb.value || null })"><option value="">The first support mailbox</option>@for (m of mailboxes(); track m.id) {<option [value]="m.id" [selected]="m.id === s.notice_mailbox_id">{{ m.address }}</option>}</select><app-i m="opens" [s]="12" [b]="true" /></label></div>
         </section>
       }
-      <app-dialog [open]="adding()" (closed)="adding.set(false)">
+      <app-dialog [open]="stopping()" (closed)="stopping.set(false)">
+        <h2 head>{{ t('connections.passwords_stop', 'Stop mailboxes by password?') }}</h2>
+        <div class="dialog-body"><p>{{ t('connections.passwords_stop_said', '{n, plural, one {# mailbox stops} other {# mailboxes stop}} and its password is deleted. Mail already kept stays.', { n: byPassword() }) }}</p></div>
+        <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="stopping.set(false)">{{ t('mail.cancel', 'Cancel') }}</button><button type="button" class="btn danger" (click)="stopping.set(false); allowed(false)">{{ t('connections.passwords_stop_do', 'Stop them') }}</button></footer>
+      </app-dialog>
+      <app-dialog [open]="adding()" (closed)="adding.set(false); known.set('')">
         <h2 head>{{ support().length ? 'Connect another support mailbox' : 'Connect a support mailbox' }}</h2>
         <div class="dialog-body cx-addbox">
           @if (teams().length) {
             <div class="field"><label for="cx-st">Its cases go to</label><select id="cx-st" #team (change)="supportTeam.set(+team.value || undefined)"><option value="">No team</option>@for (t of teams(); track t['id']) {<option [value]="t['id']" [selected]="t['id'] === supportTeam()">{{ t['name'] }}</option>}</select></div>
           }
-          <p class="meta">You sign in there as the support address, and its new mail becomes cases.</p>
+          @if (data()?.passwords && adding()) {<app-by-password mailbox="support" [known]="known()" [team]="supportTeam()" [systems]="data()!.systems" (road)="go($event, 'support', supportTeam())" (done)="supportJoined()" />}
+          @else {<p class="meta">You sign in there as the support address, and its new mail becomes cases.</p>}
         </div>
         <footer class="dialog-foot"><button type="button" class="btn quiet" (click)="adding.set(false)">Cancel</button>
-          @for (k of data()?.systems ?? []; track k) {<button type="button" class="btn" [class.primary]="$first" (click)="go(k, 'support', supportTeam())">{{ (data()?.systems?.length ?? 0) > 1 ? 'Connect at ' + systemName(k) : 'Connect' }}</button>}</footer>
+          @for (k of data()?.systems ?? []; track k) {<button type="button" class="btn" [class.primary]="$first && !data()?.passwords" (click)="go(k, 'support', supportTeam())">{{ data()?.passwords || (data()?.systems?.length ?? 0) > 1 ? 'Connect at ' + systemName(k) : 'Connect' }}</button>}</footer>
       </app-dialog>
     }
   `,
@@ -950,6 +976,27 @@ export class SetupConnections extends Page {
   protected addChannel(name: string, url: string, form: HTMLFormElement) { this.act(async () => { await this.mail.addTeams(name, url); form.reset(); }, `${name} added`); }
   protected testChannel(ch: Channel) { this.act(() => this.mail.testTeams(ch.id), `A card was sent to ${ch.name}`); }
   protected removeChannel(ch: Channel) { this.act(() => this.mail.removeTeams(ch.id), `${ch.name} removed`); }
+  protected readonly byPassword = computed(() => this.live().filter(c => c.system === 'imap').length);
+  /** The support mailbox whose password is asked again. */
+  protected readonly known = signal('');
+  protected readonly stopping = signal(false);
+  private readonly passwords = inject(PasswordApi);
+  private readonly router = inject(Router);
+  protected allow(box: HTMLInputElement) {
+    if (box.checked || !this.byPassword()) return void this.allowed(box.checked);
+    box.checked = true;
+    this.stopping.set(true);
+  }
+  protected allowed(on: boolean) { return this.act(() => this.passwords.allow(on), on ? t('connections.passwords_on', 'Mailboxes by password are on') : t('connections.passwords_off', 'Mailboxes by password are off')); }
+  protected supportJoined() { this.act(async () => { this.adding.set(false); this.known.set(''); this.mail.work(); }, t('connections.joined', 'Mailbox connected')); }
+  protected again(c: Conn) {
+    if (c.system !== 'imap') this.go(c.system, 'personal');
+    else if (c.mailboxes[0].kind !== 'support') this.router.navigateByUrl('/connections');
+    else {
+      this.known.set(c.account);
+      this.adding.set(true);
+    }
+  }
   protected setting(change: Partial<MailSettings>) { this.act(() => this.mail.saveSettings({ ...this.settings()!, ...change })); }
   protected practice() { this.act(async () => { await this.mail.practice(); this.mail.work(); }, 'Practice mailbox connected'); }
 }
