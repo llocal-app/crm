@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"maps"
 	"slices"
+	"sync/atomic"
 
 	"github.com/llocal-app/crm/base/define"
 )
@@ -30,6 +31,7 @@ type registry struct {
 	unowned      bool
 	keepsPlaces  bool
 	undoneWhole  bool
+	undoing      atomic.Pointer[resting]
 	remarks      []func(*ImportRun, func(string) int64) []string
 	checks       func(context.Context, *ImportRun, map[string]*ObjectMap, *sql.DB) (any, error)
 	moved        []func(*Work, *ImportRun) error
