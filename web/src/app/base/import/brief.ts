@@ -87,6 +87,7 @@ interface Kind { object: string; came: number; short: number; name: string }
                   <b>{{ num(k.came) }}</b><span class="meta">{{ k.name }}</span></li>
               }
             </ul>
+            @if (later() && !comes()) {<p>{{ t('brief.nothing_new', 'Nothing is new there') }}</p>}
             @for (said of ch.remarks; track said) {<p class="meta">{{ said }}</p>}
             @if (unsure()) {
               <div class="mb-days" role="group" [attr.aria-label]="t('brief.days', '5/12/2026 is')"><span>{{ t('brief.days', '5/12/2026 is') }}</span>
@@ -95,11 +96,11 @@ interface Kind { object: string; came: number; short: number; name: string }
             @if (r.state === 'ready') {
               <div class="mv-act">
                 @if (stale()) {<button type="button" class="btn primary" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('brief.again', 'Check again') }}</button>}
-                @else {<button type="button" class="btn primary" [disabled]="saving() || !comes()" (click)="start(false)">{{ t('brief.import', 'Import {what}', { what: open(comes()) }) }}</button>}
+                @else if (!later() || comes()) {<button type="button" class="btn primary" [disabled]="saving() || !comes()" (click)="start(false)">{{ later() ? t('brief.import.changed', 'Import what changed') : t('brief.import', 'Import {what}', { what: open(comes()) }) }}</button>}
                 <span class="mb-room" [class.over]="p.need_bytes > p.free_bytes"><i><i [style.width.%]="pct(p.need_bytes, p.free_bytes)"></i></i><span class="meta">{{ t('brief.room', '{need} of {free} free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span></span>
               </div>
               @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
-              <p class="meta mb-calm">{{ t('brief.import.calm', 'You can undo it for 14 days. Nobody is told that it happened.') }} <button type="button" class="btn quiet small" [disabled]="saving()" (click)="discard()">{{ r.has_token ? t('brief.cancel_token', 'Cancel, and remove the token') : t('common.cancel', 'Cancel') }}</button></p>
+              <p class="meta mb-calm">{{ t('brief.import.calm', 'You can undo it for 14 days. Nobody is told that it happened.') }} <button type="button" class="btn quiet small" [disabled]="saving()" (click)="discard()">{{ r.has_token && !later() ? t('brief.cancel_token', 'Cancel, and remove the token') : t('common.cancel', 'Cancel') }}</button></p>
             } @else if (seen(); as s) {
               <div class="mv-act"><a class="btn primary" [routerLink]="s.link">{{ s.label }}<app-i m="go" [s]="16" /></a></div>
             }
@@ -193,12 +194,13 @@ export class MoveBrief extends SetupMove {
     const r = this.run();
     return !!r && !r.is_undoing && (r.state === 'done' && (r.undo_until ?? '') >= today() || !!r.stuck_job && !r.is_dry_run);
   });
+  protected readonly later = computed(() => !!this.run()?.since_at);
   protected readonly tally = computed<Kind[]>(() => {
     const out = new Map<string, Kind>(), order = [...setup().core, 'activity', 'file', 'link'];
     for (const o of this.check()?.objects ?? []) {
       if (!o.object || o.object === 'setup' || own().uncounted?.includes(o.object)) continue;
       const k = out.get(o.object) ?? { object: o.object, came: 0, short: 0, name: '' };
-      k.came += o.made + o.updated + o.unchanged;
+      k.came += o.made + o.updated + (this.later() ? 0 : o.unchanged);
       k.short += o.refused;
       out.set(o.object, k);
     }
@@ -240,6 +242,7 @@ export class MoveBrief extends SetupMove {
     if (!r) return '';
     if (r.is_undoing) return t('move.state.undoing', 'Undoing');
     if (r.state === 'receiving') return r.is_pull ? t('brief.pulling', 'Reading {source}', { source: vendor(r.kind)?.name() ?? '' }) : t('move.state.reading', 'Reading');
+    if (r.state === 'mapping' && this.saving()) return t('move.state.checking', 'Checking');
     if (r.state === 'loading' || r.state === 'checking') return r.is_dry_run ? t('move.state.checking', 'Checking') : t('brief.importing', 'Importing');
     return '';
   });
@@ -265,7 +268,7 @@ export class MoveBrief extends SetupMove {
     if (r.is_pull && own().waits && !r.since_at) return pullPath(r, checked.tone, moved.tone);
     return [{ id: 'in', name: r.is_pull ? t('move.step.pull', 'Pull') : t('brief.path.file', 'File'), ...read }, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
   });
-  private tried = false;
+  private tried = 0;
   private readonly parts = signal<{ waits?: Type<unknown>; counts?: Type<unknown> }>({});
   protected readonly waits = computed(() => this.parts().waits);
   protected readonly counts = computed(() => (this.check()?.own ? this.parts().counts : undefined));
@@ -277,8 +280,8 @@ export class MoveBrief extends SetupMove {
     super();
     effect(() => {
       const p = this.plan();
-      if (p?.run.state !== 'mapping' || p.problems || this.tried || !this.map()) return;
-      this.tried = true;
+      if (p?.run.state !== 'mapping' || p.problems || this.tried === p.run.id || !this.map()) return;
+      this.tried = p.run.id;
       untracked(() => this.start(true));
     });
     effect(() => {
@@ -330,7 +333,7 @@ export class MoveBrief extends SetupMove {
   protected async days(first: boolean) {
     this.saving.set(true);
     try {
-      this.tried = false;
+      this.tried = 0;
       const run = await this.setup.readDays(this.run()!.id, first);
       this.map.set(undefined);
       this.check.set(undefined);
