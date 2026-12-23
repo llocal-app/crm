@@ -39,7 +39,7 @@ import { PasswordApi, Servers } from './api';
       @if (s.by === 'password' || s.by === 'ask') {
         <form class="bp-f" autocomplete="off" (submit)="$event.preventDefault(); connect()">
           <p class="bp-say">{{ t('mail.opens_all', 'This password opens the whole mailbox.') }}
-            @if (narrower()) { <a [routerLink]="setup()" [queryParams]="{ guide: 'google' }">{{ t('mail.narrower', 'Google’s Personal type opens less') }}</a>}</p>
+            @if (narrower()) { <a [routerLink]="setup()" [queryParams]="{ guide: 'google' }">{{ t('mail.narrower', 'Google’s Personal type opens less.') }}</a>}</p>
           @if (servers() || s.by === 'ask') {
             <div class="bp-two">
               <div class="field"><label for="bp-i">{{ t('mail.imap', 'Reads from (IMAP)') }}</label><input id="bp-i" autocapitalize="off" spellcheck="false" [placeholder]="t('mail.imap_example', 'imap.example.com')" [value]="imap()" (input)="imap.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['imap'] || null" /></div>
@@ -48,12 +48,12 @@ import { PasswordApi, Servers } from './api';
             </div>
           }
           @for (why of [errors()['imap'], errors()['smtp']]; track $index) {@if (why) {<app-late role="alert">{{ why }}</app-late>}}
+          @if (s.page) {<a class="btn bp-make" [href]="s.page" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ t('mail.make_password', 'Make an app password at {name}', { name: s.name! }) }}</a>}
           <div class="field"><label for="bp-p">{{ s.page ? t('mail.app_password', 'App password') : t('mail.password', 'Password') }}@if (s.page) {<app-info [text]="t('mail.app_password_about', 'A password {name} makes for one app, which you can end there at any time. Your own password doesn’t work here. It may ask you to turn on two-step sign-in first.', { name: s.name! })" />}</label>
             <input id="bp-p" type="password" autocomplete="off" maxlength="500" [value]="password()" (input)="password.set($any($event.target).value)" [attr.aria-invalid]="!!errors()['password'] || null" />
             @if (errors()['password']; as why) {<app-late role="alert">{{ why }}</app-late>}</div>
           @if (said()) {<app-late role="alert">{{ said() }}</app-late>}
           <div class="bp-go"><button class="btn primary" [disabled]="busy() || !password() || !imap().trim() || !smtp().trim()">{{ busy() ? t('mail.asking', 'Asking the mail server') : t('mail.connect', 'Connect') }}</button>
-            @if (s.page) {<a class="btn" [href]="s.page" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="16" />{{ t('mail.make_password', 'Make one at {name}', { name: s.name! }) }}</a>}
             @if (s.by === 'password' && !servers()) {<button type="button" class="btn quiet" (click)="servers.set(true)">{{ t('mail.servers', 'Servers') }}</button>}</div>
         </form>
       }

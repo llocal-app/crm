@@ -897,6 +897,9 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 		return nil, err
 	}
 	out := &Connections{Sealing: e.Sealing(), Connections: []Connection{}}
+	if out.Passwords, err = e.Passwords(ctx); err != nil {
+		return nil, err
+	}
 	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit FROM company`).Scan(&out.DailyLimit); err != nil {
 		return nil, err
 	}

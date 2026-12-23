@@ -39,6 +39,9 @@ func TestAMailboxByItsPassword(t *testing.T) {
 			if status, _, field := c.ask(ada, "POST", "/api/connections/password", map[string]any{"address": "carol@shop.example", "mailbox": "personal", "password": password, "imap": imap, "smtp": smtp}); status != 400 || field != "address" {
 				t.Errorf("a lead's address was taken: %d %s", status, field)
 			}
+			if c.get(ada, "GET", "/api/connections", nil)["passwords"] != true {
+				t.Error("nobody is told that a mailbox may be connected by password")
+			}
 			c.get(ada, "POST", "/api/connections/password", form)
 			if status, _, field := c.ask(ben, "POST", "/api/connections/password", form); status != 400 || field != "address" {
 				t.Errorf("a colleague's address was taken: %d %s", status, field)

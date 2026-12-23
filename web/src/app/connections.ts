@@ -70,12 +70,12 @@ const fieldStep: Record<string, string> = { client_file: 'file', tenant: 'ids', 
 const slackApp = /(?:^|\/)(A[0-9A-Z]{8,14})(?:$|[/?#])/;
 const free = /@(gmail|googlemail)\.com$/i;
 /** Where mail and calendars come from; Slack and Zoom are joined in Setup, not as a mailbox. */
-const mailKinds = ['google', 'microsoft', 'standin'];
+const mailKinds = ['google', 'microsoft', 'imap', 'standin'];
 /** A stretch the CRM reads again by itself waits; one it gave up on, or any on a connection that is failing, is failed. */
 const waits = (c: Conn, f: Failure) => !!f.retry_at && c.state === 'connected';
 const linkOf = (c: Conn) => (c.state === 'connected' ? (c.failures.some(f => !waits(c, f)) || c.mailboxes.some(m => m.error) ? 'broken' : 'ok') : c.state === 'reconnect' ? 'you' : c.state === 'failing' ? 'broken' : 'off');
 /** What kind of thing each system carries, drawn beside its link. */
-const kindOf: Record<string, Meaning> = { google: 'mail', microsoft: 'mail', standin: 'mail', support: 'case', slack: 'chat', teams: 'chat', zoom: 'meeting' };
+const kindOf: Record<string, Meaning> = { google: 'mail', microsoft: 'mail', imap: 'mail', standin: 'mail', support: 'case', slack: 'chat', teams: 'chat', zoom: 'meeting' };
 
 /** What a stretch that failed could not read, as one sentence for each kind of stream. */
 const unread = (f: Failure, from: string, to: string) =>
@@ -152,7 +152,7 @@ export class Stretch {
           }
         }
       }
-      @if (c.system === 'imap' && !who() && c.state === 'connected' && c.mailboxes[0]?.kind === 'personal') {<p class="cx-note"><app-i m="info" [s]="14" />{{ t('connections.no_calendar', 'Mail only: a calendar comes with Google or Microsoft 365.') }}</p>}
+      @if (c.system === 'imap' && !who() && c.state === 'connected' && c.mailboxes[0]?.kind === 'personal') {<p class="cx-facts"><span>{{ t('connections.no_calendar', 'Mail only: a calendar comes with Google or Microsoft 365.') }}</span></p>}
       @if (c.expires_at) {<p class="cx-note"><app-i m="repeats" [s]="14" />{{ t('google.ends', 'Connect again by {when}', { when: when(c.expires_at) }) }}<app-info [text]="t('google.ends_about', 'Google ends a sign-in after 7 days while the app is in Testing. Publish the app there, or make one of type Personal, and it stays.')" /></p>}
       @for (f of c.failures; track f.id) {<app-stretch [failure]="f" [waiting]="waits(c, f)" (retry)="retry.emit(f)" />}
       <div class="cx-acts">

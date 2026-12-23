@@ -171,7 +171,7 @@ export class Thread {
   }
   protected readonly linked = linked;
   protected readonly unlinked = unlinked;
-  protected opens(m: Msg) { return ({ google: 'Open in Gmail', microsoft: 'Open in Outlook' } as Record<string, string>)[m.mail.system] ?? ''; }
+  protected opens(m: Msg) { return ({ google: 'Open in Gmail', imap: 'Open in Gmail', microsoft: 'Open in Outlook' } as Record<string, string>)[m.mail.system] ?? ''; }
 
   /** A reply to any message of the thread: to who wrote it, or for one of ours to whom it went. */
   protected reply(m: Msg) {
