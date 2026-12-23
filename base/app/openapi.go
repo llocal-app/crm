@@ -1,11 +1,51 @@
 package app
 
 import (
+	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
+
+	"llocal.app/kit"
 )
+
+// called is a route as the description has it, from the tool on it: its arguments are in the path, the address or the body.
+func called(t kit.Tool, method, at string) map[string]any {
+	type obj = map[string]any
+	var in schema
+	if raw, some := t.Input.(json.RawMessage); some {
+		json.Unmarshal(raw, &in)
+	}
+	op, params := obj{"operationId": t.Name, "summary": t.Title, "description": t.Description}, []obj{}
+	body := schema{Type: "object", Properties: obj{}, Required: []string{}}
+	read := method == http.MethodGet || method == http.MethodDelete
+	for _, is := range in.Properties {
+		if is := is.(obj); is["type"] == "binary" {
+			read = true
+			op["requestBody"] = obj{"required": true, "content": obj{"application/octet-stream": obj{"schema": obj{"type": "string", "format": "binary"}}}}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(in.Properties)) {
+		is, needed := in.Properties[name].(obj), slices.Contains(in.Required, name)
+		switch inPath := strings.Contains(at, "{"+name+"}"); {
+		case is["type"] == "binary":
+		case inPath || read:
+			params = append(params, obj{"name": name, "in": map[bool]string{true: "path", false: "query"}[inPath], "required": needed || inPath, "description": is["description"], "schema": is})
+		default:
+			if body.Properties[name] = is; needed {
+				body.Required = append(body.Required, name)
+			}
+		}
+	}
+	if op["parameters"] = params; len(body.Properties) > 0 {
+		op["requestBody"] = obj{"required": true, "content": obj{"application/json": obj{"schema": body}}}
+	}
+	return op
+}
 
 func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 	c := a.E.For(v)
@@ -113,6 +153,19 @@ func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 		}
 		paths[base+"/{id}/history"] = obj{"get": obj{"operationId": "history_" + o.Name, "summary": "What happened to a record", "tags": tags, "parameters": []obj{id}, "responses": answers(obj{})}}
 		paths[base+"/{id}/related"] = obj{"get": obj{"operationId": "related_" + o.Name, "summary": "The records that look up to a record", "tags": tags, "parameters": []obj{id}, "responses": answers(obj{})}}
+	}
+	for _, route := range a.machines {
+		method, pattern, _ := strings.Cut(route, " ")
+		if a.leftOut(pattern) {
+			continue
+		}
+		at := strings.TrimPrefix(pattern, "/api")
+		if paths[at] == nil {
+			paths[at] = obj{}
+		}
+		op := called(a.tools[route], method, at)
+		op["responses"] = answers(obj{})
+		paths[at].(obj)[strings.ToLower(method)] = op
 	}
 	return obj{
 		"openapi":    "3.1.0",

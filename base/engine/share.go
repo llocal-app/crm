@@ -60,6 +60,9 @@ type Standing struct {
 
 const Everyone = "everyone"
 
+// byKey is the share a machine's key has in what it saved, which is nobody's: it alone holds it as an owner would. No screen has it.
+const byKey = "key"
+
 func (e *Engine) saved() {
 	e.Saves(Thing{Kind: "report", Table: "report", Page: "/reports/{id}", Ready: "t.template IS NOT NULL",
 		Fixed:  i18n.T("report.ready", "A ready-made report stays as it is: save a copy of it."),
@@ -133,6 +136,8 @@ func (v *Viewer) among(s Share) bool {
 	switch s.With {
 	case Everyone:
 		return true
+	case byKey:
+		return n != 0 && n == v.Key
 	case "user":
 		return n != 0 && n == v.Self()
 	case "team":
@@ -149,15 +154,22 @@ type keptThing struct {
 
 func (e *Engine) stands(t Thing, v *Viewer, k keptThing) (s *Standing, open bool) {
 	me := v.Self()
-	s = &Standing{Owner: k.owner, Mine: me != 0 && k.owner == me, Starred: k.starred, Shared: k.shares, Alone: !k.ready && len(k.shares) == 0}
-	s.Change = s.Mine
+	s = &Standing{Owner: k.owner, Mine: me != 0 && k.owner == me, Starred: k.starred, Shared: []Share{}}
 	for _, one := range k.shares {
+		if one.With == byKey {
+			s.Mine = s.Mine || v.among(one)
+		} else {
+			s.Shared = append(s.Shared, one)
+		}
+	}
+	s.Change, s.Alone = s.Mine, !k.ready && len(s.Shared) == 0
+	for _, one := range s.Shared {
 		if v.among(one) {
 			open, s.Change = true, s.Change || one.Edit && e.edits(v)
 		}
 	}
 	// What someone here keeps to themselves is theirs alone, an Admin's or not.
-	admin := v != nil && v.Admin && (k.ready || k.gone || k.owner == 0 || len(k.shares) > 0)
+	admin := v != nil && v.Admin && (k.ready || k.gone || k.owner == 0 || !s.Alone)
 	open = open || k.ready || s.Mine || admin
 	s.Change, s.Give = s.Change || admin, s.Mine || admin && !k.ready
 	if s.fixed = k.ready && t.Fixed.Key != ""; s.fixed {
@@ -352,7 +364,7 @@ func (w *Work) Share(kind string, id int64, shares []Share) error {
 	held := func(s Share) bool {
 		return slices.ContainsFunc(was.Shared, func(x Share) bool { return x.With == s.With && x.Whom == s.Whom })
 	}
-	if err := w.Exec(`DELETE FROM share WHERE kind = ? AND thing = ?`, kind, id); err != nil {
+	if err := w.Exec(`DELETE FROM share WHERE kind = ? AND thing = ? AND audience <> ?`, kind, id, byKey); err != nil {
 		return err
 	}
 	for _, s := range shares {
@@ -367,6 +379,14 @@ func (w *Work) Share(kind string, id int64, shares []Share) error {
 		}
 	}
 	return nil
+}
+
+// Keeps says whose a thing just saved is: a person's, whose number goes in its row, or a key's, for which there is none.
+func (w *Work) Keeps(kind string, id int64) error {
+	if w.V.Key == 0 {
+		return nil
+	}
+	return w.Exec(`INSERT INTO share (kind, thing, audience, whom, can_edit) VALUES (?, ?, ?, ?, 1)`, kind, id, byKey, strconv.FormatInt(w.V.Key, 10))
 }
 
 func (w *Work) mayShare(kind string, s Share) error {
@@ -403,7 +423,7 @@ func (e *Engine) Give(ctx context.Context, v *Viewer, kind string, id, to int64)
 				return err
 			}
 		}
-		return w.Exec(`UPDATE `+Ident(e.things[kind].Table)+` SET user_id = ? WHERE id = ?`, to, id)
+		return CmpErr(w.Exec(`DELETE FROM share WHERE kind = ? AND thing = ? AND audience = ?`, kind, id, byKey), w.Exec(`UPDATE `+Ident(e.things[kind].Table)+` SET user_id = ? WHERE id = ?`, to, id))
 	})
 	return e.reshared(ctx, kind, err)
 }

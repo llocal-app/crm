@@ -432,7 +432,7 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 		if _, err = w.Readable(f.Record); err == nil {
 			err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
 		}
-	} else if f.By != nil && f.By == w.Me() {
+	} else if me := w.V.Self(); me != 0 && f.By == me {
 		_, err = w.Readable(f.Record)
 	} else {
 		_, _, err = w.Mine(object, f.Record)

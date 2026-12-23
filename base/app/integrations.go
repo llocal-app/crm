@@ -224,6 +224,7 @@ func (a *App) integrationRoutes(on shared) {
 		return record, err
 	}))
 	on.Get("/api/openapi", a.As(a.openAPI))
+	a.machineRoutes()
 
 	on.Post("/in/{token}", func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
@@ -305,7 +306,40 @@ func (a *App) Keyed(w http.ResponseWriter, r *http.Request, key string, writes b
 	return v, nil
 }
 
+// Machines are routes a key may call too, each described by the tool on it.
 func (a *App) Machines(routes ...string) { a.machines = append(a.machines, routes...) }
+
+// Machine is one that is no tool, with what it would say as one. What an argument of the type binary holds is the whole body.
+func (a *App) Machine(route string, t kit.Tool) {
+	a.machines, a.tools[route] = append(a.machines, route), a.worded(t)
+}
+
+const uploading = "a file over 8 MB, or on a poor line, goes a piece at a time: start_upload, then send_piece from where it is until the answer has file"
+
+func (a *App) machineRoutes() {
+	a.Machines("GET /api/dashboards", "GET /api/dashboards/{id}", "GET /api/gadgets/{kind}", "GET /api/reports", "GET /api/reports/{id}", "GET /api/reports/run", "GET /api/setup/audit",
+		"GET /api/shared", "GET /api/shared/{kind}/{id}", "PUT /api/shared/{kind}/{id}")
+	file, upload := "id integer: the file's id, from list_files", "id string: the upload's id, from start_upload"
+	a.Machine("GET /api/records/{object}/{id}/files", kit.Tool{Name: "list_files", Title: "List a record's files",
+		Description: "The files on a record, newest first, each with its id, name, size in bytes, type, when it came and who added it.", Input: Args(Object, Record)})
+	a.Machine("POST /api/records/{object}/{id}/files", kit.Tool{Name: "attach_file", Title: "Attach a file",
+		Description: "Puts a file on a record: the body is the file itself. 50 MB at most in one request, and no more than the company lets a file be; " + uploading + ".",
+		Input:       Args(Object, Record, "name string: what the file is called", "file binary: the file")})
+	a.Machine("GET /api/files/{id}", kit.Tool{Name: "get_file", Title: "Fetch a file", Description: "The file itself. Range is answered.", Input: Args(file)})
+	a.Machine("DELETE /api/files/{id}", kit.Tool{Name: "remove_file", Title: "Remove a file", Description: "Takes a file off its record, for good.", Input: Args(file)})
+	a.Machine("POST /api/records/{object}/{id}/uploads", kit.Tool{Name: "start_upload", Title: "Begin a file that comes in pieces",
+		Description: "Answers the upload's id and received_bytes, or why the file isn't taken before any of it is sent. One that isn't finished is kept for a day.",
+		Input:       Args(Object, Record, "name string: what the file is called", "total_bytes integer: its size", "mark? string: your own name for this very file: begun again with the same one, it goes on where it was")})
+	a.Machine("PUT /api/uploads/{id}", kit.Tool{Name: "send_piece", Title: "Send the next piece of a file",
+		Description: "The body is the bytes from offset on, 32 MB at most. What came of one that was cut off is kept. The answer has received_bytes, where the next begins, and file once it is whole; 409 says it is elsewhere.",
+		Input:       Args(upload, "offset integer: where the piece begins", "file binary: the bytes")})
+	a.Machine("GET /api/uploads/{id}", kit.Tool{Name: "get_upload", Title: "Read how far an upload is", Description: "received_bytes, total_bytes, and file once it is whole.", Input: Args(upload)})
+	a.Machine("DELETE /api/uploads/{id}", kit.Tool{Name: "drop_upload", Title: "Give up an upload", Description: "Throws away what came of it.", Input: Args(upload)})
+	person := "person integer: the colleague's number"
+	a.Machine("GET /api/records/{object}/{id}/followers", kit.Tool{Name: "list_followers", Title: "List who follows a record", Description: "The colleagues who hear of a record's changes, as far as the key may read them.", Input: Args(Object, Record)})
+	a.Machine("POST /api/records/{object}/{id}/followers/{person}", kit.Tool{Name: "add_follower", Title: "Have someone follow a record", Description: "From then on they hear of its changes. They must be able to read it.", Input: Args(Object, Record, person)})
+	a.Machine("DELETE /api/records/{object}/{id}/followers/{person}", kit.Tool{Name: "remove_follower", Title: "Have someone stop following a record", Description: "They hear of it no more.", Input: Args(Object, Record, person)})
+}
 
 func (a *App) forMachines(method, path string) bool {
 	for _, route := range append(slices.Clone(machineAt), a.machines...) {
