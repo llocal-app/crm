@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, output, resource, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, ViewEncapsulation, computed, effect, inject, input, linkedSignal, output, resource, signal, untracked, viewChild } from '@angular/core';
 import { Rec, linkedApps, refusal } from '../base/api';
 import { Doc } from '../base/editor/doc';
 import { Editor } from '../base/editor/editor';
@@ -25,7 +25,7 @@ const tones: Record<string, string> = { progress: 'new', done: 'solved', out: 's
   styleUrl: './escalate.css',
   encapsulation: ViewEncapsulation.None,
   template: `
-    <app-dialog [open]="true" [wide]="true" (closed)="closed.emit()">
+    <app-dialog [open]="true" [wide]="true" [held]="!exists()" (closed)="closed.emit()">
       <span head class="sv-head"><app-logo [of]="there()" /><h2>{{ t('escalate.title', 'Escalate {case}', { case: called(kase()['number']) }) }}</h2></span>
       <div class="dialog-body esc">
         <div class="seg" role="radiogroup" [attr.aria-label]="t('escalate.which', 'New or existing')">
@@ -108,12 +108,14 @@ export class Escalate {
       if (!box) return;
       box.focus();
       box.select();
-      this.show(this.desk.issuesLike(this.kase()['id']));
+      untracked(() => this.show(this.desk.issuesLike(this.kase()['id'])));
     });
   }
 
+  private asked = 0;
   private show(all: Promise<There[]>) {
-    all.then(found => { this.found.set(found); this.on.set(0); this.sought.set(true); this.wrong.set(''); }, e => this.wrong.set(refusal(e).lines[0].text));
+    const mine = ++this.asked, last = (then: () => void) => mine === this.asked && then();
+    all.then(found => last(() => { this.found.set(found); this.on.set(0); this.sought.set(true); this.wrong.set(''); }), e => last(() => this.wrong.set(refusal(e).lines[0].text)));
   }
   protected key(e: KeyboardEvent) {
     const n = this.found().length, by = ({ ArrowDown: 1, ArrowUp: n - 1 } as Record<string, number>)[e.key];
@@ -125,6 +127,7 @@ export class Escalate {
 
   protected seek(q: string) {
     clearTimeout(this.wait);
+    this.asked++;
     this.sought.set(false);
     if (!q.trim()) return this.found.set([]);
     this.wait = setTimeout(() => this.show(this.linked.findThere('projects', 'issue', q)), 350);
