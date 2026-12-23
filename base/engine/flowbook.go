@@ -48,7 +48,7 @@ type FlowVersion struct {
 
 const flowsSQL = `SELECT f.id, f.name, f.within, o.name, f.template, f.is_active, (SELECT number FROM flow_version WHERE id = f.version_id),
 	(SELECT max(number) FROM flow_version WHERE flow_id = f.id), (SELECT trigger_kind FROM flow_version WHERE flow_id = f.id ORDER BY number DESC LIMIT 1), f.last_run_at,
-	(SELECT r.state FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
+	(SELECT coalesce(nullif(r.outcome, ''), r.state) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
 	(SELECT coalesce(nullif(json_extract(r.steps_done, '$[#-1].fix'), ''), nullif(r.error, '')) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.outcome <> 'unmet' ORDER BY r.id DESC LIMIT 1),
 	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state = 'failed' AND r.ended_at > ?),
 	(SELECT count(*) FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id WHERE v.flow_id = f.id AND r.state IN ('running', 'waiting'))
@@ -358,15 +358,22 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		if err := w.Exec(`UPDATE flow SET is_active = 1, version_id = ? WHERE id = ?`, f.version, id); err != nil {
 			return err
 		}
-		if clocked(f.trigger) {
-			if err := w.Exec(`INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
-				fmt.Sprint(id), w.Now, fmt.Sprintf(`{"at": %d}`, f.times.Last(w.e.Now(), c.zone).Unix())); err != nil {
-				return err
-			}
+		if err := e.wind(w.Ctx, w.Tx, f); err != nil {
+			return err
 		}
 		return w.Audit("flow", "changed", name, map[string]any{"id": id, "is_active": true, "version": f.number})
 	})
 	e.flows.Store(nil)
+	return err
+}
+
+// wind sets the clock going of a flow that starts by the time.
+func (e *Engine) wind(ctx context.Context, q Queryer, f *flow) error {
+	if !clocked(f.trigger) {
+		return nil
+	}
+	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
+		fmt.Sprint(f.id), e.Stamp(), fmt.Sprintf(`{"at": %d}`, f.times.Last(e.Now(), e.Catalog().zone).Unix()))
 	return err
 }
 
@@ -456,18 +463,9 @@ func (e *Engine) live(ctx context.Context) (*flowSet, error) {
 	if set := e.flows.Load(); set != nil && set.c == c {
 		return set, nil
 	}
-	set, err := e.liveIn(ctx, e.db, c)
-	if err != nil {
-		return nil, err
-	}
-	e.flows.Store(set)
-	return set, nil
-}
-
-func (e *Engine) liveIn(ctx context.Context, q Queryer, c *Catalog) (*flowSet, error) {
 	set := &flowSet{c: c, on: map[string][]*flow{}, heard: map[string][]*flow{}, called: map[string][]*flow{}, broken: map[int64]brokenFlow{}}
 	numbers := [][2]int64{}
-	err := Each(ctx, q, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 ORDER BY f.id`, nil, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, `SELECT f.id, v.number FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.is_active = 1 ORDER BY f.id`, nil, func(rows *sql.Rows) error {
 		var of [2]int64
 		err := rows.Scan(&of[0], &of[1])
 		numbers = append(numbers, of)
@@ -477,7 +475,7 @@ func (e *Engine) liveIn(ctx context.Context, q Queryer, c *Catalog) (*flowSet, e
 		return nil, err
 	}
 	for _, of := range numbers {
-		f, problems, err := e.version(ctx, q, c, of[0], int(of[1]))
+		f, problems, err := e.version(ctx, e.db, c, of[0], int(of[1]))
 		if err != nil {
 			return nil, err
 		}
@@ -494,5 +492,6 @@ func (e *Engine) liveIn(ctx context.Context, q Queryer, c *Catalog) (*flowSet, e
 			set.on[f.object.Name] = append(set.on[f.object.Name], f)
 		}
 	}
+	e.flows.Store(set)
 	return set, nil
 }

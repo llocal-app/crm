@@ -84,6 +84,8 @@ own, by name:
   blank then in every list, filter, total, history and search, and keeps what it held; `ch.Refuse` adds what is wrong
   with a write to what else is;
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
+- `Guard(func(w, record) error)` is asked of a record before anything is put on it or taken off: the record itself, a note, a
+  reaction, a file, a follower and whatever hangs on it by a lookup, by every road;
 - what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`;
 - who may see and do what, where that isn't an owner's, a team's or a role's to say: `Scope`, under "Whose records";
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
@@ -108,7 +110,8 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `SetupTables` are the tables of Setup a bundle carries, each once: `Held` the record fields that rest on its rows, `Of`
   the record its rows are part of, `Named` the column no two share, `IDs` what stands for the ids inside a document.
 - `Remarks` says in the check what the person should know of such a file.
-- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move.
+- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move. Its flows land
+  switched off, and it says which were on, for whoever began it to switch on.
 - `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
   what was made in Setup too.
 - `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,
@@ -159,8 +162,8 @@ log. An app adds to it by name, in the part that owns the thing:
   `{{change}}` reads (with `Changes`), `fits` reads its `Own`;
 - a step: `e.Step("mail", StepKind{Own, Names, Check, Do, Makes})`. `Own` makes the struct its fields are read into,
   `Names` which of them are ids of which table, `Check` says what is wrong when it is saved, and `Do` does it for
-  `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says. `Outside` is for what
-  happens before the transaction;
+  `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says, and `d.Make` takes back what it made, so a
+  trial says what would be refused. `Outside` is for what happens before the transaction;
 - a condition: `e.Condition("@open", Condition{Check, Holds, Means})`, used as a filter's field: `Holds` asks it of one
   record, `Means` says it as filters, so it finds records too, and `Here` has it only where there is a record;
 - a value: `e.Fact("plan", Fact{Sample, Read, On})`, read as `{{plan.name}}`; `Sample` has its shape, so a
@@ -190,8 +193,9 @@ saved meanwhile with that step `off`, and `w.allowed` tells whoever asked once i
 
 **What becomes of a flow** is told as the flow's and never as the record's (`engine/flownews.go`): that it failed at a step, can't
 run any more, was held back or switched off, once a day at most and not again while unread. Every change of Setup has
-`checkFlows` look for one that lost what it reads, and `e.FlowsWithout` names those a field holds up before it is deleted.
-A record that an If turned away leaves its last time in the log, as the outcome `unmet`.
+`checkFlows` look for one that lost what it reads, and `e.FlowsWithout` names those that use a field, on or off, before it is deleted.
+A record that an If turned away leaves its last time in the log, as the outcome `unmet`; a letter nobody could be sent ends its
+run in `errors`.
 
 **A condition** is filters wherever they can say it, which find records too and move with a company by name. The builder writes
 them as lines (`web/flows/lines.ts`), each value picked from what its field may hold; a formula is for the rest.
@@ -219,7 +223,7 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
 - A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
-  letter, written as it leaves for what they may still see and still want, and at once for the kinds `AtOnce`.
+  letter, written as it leaves for what they may still see and still want, and a second after the write for the kinds `AtOnce`.
 - `e.Tells(object)` leaves telling people of an object's changes to the app, which calls `w.Ring`; `e.Apart` keeps
   kinds in the bell's second tab, `e.NoticeSays` fills in what each says, and `e.Watching` says who may have someone
   else follow a record.
@@ -266,7 +270,7 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 	}})
 ```
 
-- `How` says how its figures are worked out, behind an (i) beside its title.
+- `How` says how its figures are worked out, behind an (i) beside its title. Where `Off` says so it isn't offered.
 - `engine.Point(n, func() []int64, …)` is a point whose records are looked for only once it is pressed; `a.Of(ids)` then says which it is all of.
 - `a.Like(ctx, engine.Report{Rows: …, Chart: …})` answers with a report of the records themselves, narrowed as this one was asked.
 - An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`). `Blank` says
@@ -401,6 +405,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
+- `a.SettingWords`, what its settings are called in the sheet of the audit trail;
 - `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Beside` (what a report's
   answer carries with it).
 

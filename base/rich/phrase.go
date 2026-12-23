@@ -21,6 +21,8 @@ type piece struct {
 type opening struct {
 	at   int
 	sign string
+	// marked is how far what follows has each of its marks: a run of signs marks the same words once for each.
+	marked map[string]int
 }
 
 type phrases struct {
@@ -28,6 +30,8 @@ type phrases struct {
 	text     strings.Builder
 	opened   []opening
 	brackets []int
+	// unsafe is where an address that can't be a link ended: what is in it isn't tried again.
+	unsafe int
 }
 
 var (
@@ -35,6 +39,7 @@ var (
 	target  = regexp.MustCompile(`^\(\s*(?:<([^<>\n]*)>|((?:[^\s()]|\([^\s()]*\))*))(?:\s+"[^"\n]*")?\s*\)`)
 	tag     = regexp.MustCompile(`(?i)^<(/?)([a-z]+)(?:\s+color="?(\w+)"?)?\s*/?>`)
 	angled  = regexp.MustCompile(`^<([^<>\s]+)>`)
+	chipped = regexp.MustCompile(`^(mention|date|status|file):`)
 )
 
 var tags = map[string]string{
@@ -80,20 +85,22 @@ func (p *phrases) step(s string, i int) int {
 			p.text.WriteString(html.UnescapeString(e))
 			return len(e)
 		}
-	case c == 'h' && !wordy(before):
-		if url := bareURL(rest); url != "" {
+	case c == 'h' && !wordy(before) && i >= p.unsafe:
+		found := address.FindString(rest)
+		if url := bareURL(found); url != "" {
 			p.node(Text(url, Mark{"link", Attrs{Href: url}}))
 			return len(url)
 		}
+		p.unsafe = i + len(found)
 	}
 	_, n := utf8.DecodeRuneInString(rest)
 	p.text.WriteString(rest[:n])
 	return n
 }
 
-func bareURL(s string) string {
-	url := strings.TrimRight(address.FindString(s), ".,:;!?'*_~")
-	for strings.HasSuffix(url, ")") && strings.Count(url, ")") > strings.Count(url, "(") {
+func bareURL(found string) string {
+	url := strings.TrimRight(found, ".,:;!?'*_~")
+	for more := strings.Count(url, ")") - strings.Count(url, "("); more > 0 && strings.HasSuffix(url, ")"); more-- {
 		url = strings.TrimRight(url[:len(url)-1], ".,:;!?'*_~")
 	}
 	if !Safe(url) {
@@ -171,7 +178,7 @@ func (p *phrases) open(text, sign string, count int, opens bool) {
 	p.node(Node{Type: "text"})
 	p.out[len(p.out)-1].sign, p.out[len(p.out)-1].count = text, count
 	if opens {
-		p.opened = append(p.opened, opening{len(p.out) - 1, sign})
+		p.opened = append(p.opened, opening{len(p.out) - 1, sign, map[string]int{}})
 		p.opened = p.opened[max(0, len(p.opened)-mostOpen):]
 	}
 }
@@ -198,7 +205,8 @@ func (p *phrases) close(sign string, count int) int {
 		if n > count || n > opener.count {
 			break
 		}
-		p.mark(p.opened[i].at+1, Mark{mark, Attrs{Color: opener.Attrs.Color}})
+		p.mark(max(p.opened[i].at+1, p.opened[i].marked[mark]), Mark{mark, Attrs{Color: opener.Attrs.Color}})
+		p.opened[i].marked[mark] = len(p.out)
 		opener = &p.out[p.opened[i].at]
 		opener.count -= n
 		count -= n
@@ -233,18 +241,30 @@ func (p *phrases) link(rest string) int {
 	to := strings.TrimSpace(html.UnescapeString(m[1] + m[2]))
 	picture := p.out[at].Text == "!["
 	p.flush()
-	var label strings.Builder
-	for _, inner := range p.out[at+1:] {
-		label.WriteString(inner.Text + strings.Repeat(inner.sign, inner.count))
-	}
-	if chip, ok := chip(label.String(), to, picture); ok {
+	if chipped.MatchString(to) {
+		var label strings.Builder
+		for _, inner := range p.out[at+1:] {
+			label.WriteString(inner.Text + strings.Repeat(inner.sign, inner.count))
+		}
+		chip, ok := chip(label.String(), to, picture)
+		if !ok {
+			p.brackets = nil
+			p.text.WriteByte(']')
+			return 1
+		}
 		p.out = append(p.out[:at], piece{Node: chip})
+		for _, o := range p.opened {
+			for mark, upTo := range o.marked {
+				o.marked[mark] = min(upTo, at)
+			}
+		}
 	} else if Safe(to) {
-		if label.Len() == 0 {
+		if len(p.out) == at+1 {
 			p.node(Text(to))
 		}
 		p.mark(at+1, Mark{"link", Attrs{Href: to}})
 		p.out[at].Text = ""
+		p.brackets = nil // a link is in no other
 	} else {
 		p.text.WriteByte(']')
 		return 1

@@ -2831,7 +2831,7 @@ CREATE INDEX flow_line_record ON flow_line (record_id) WHERE record_id IS NOT NU
   `any_change` at any of the four, a webhook subscription's flow. Each such run keeps what
   happened in `cause` (`{"event": "deleted"}`), which a call sends, and a run of `deleted` or
   `any_change` reads its record in the bin; `field_becomes` (`{"field": "status", "value": "Working"}`)
-  when a write changes the field to the value; `date_near` (`{"field": "close_date",
+  when a write changes the field to the value, or whichever way with none; `date_near` (`{"field": "close_date",
   "days": 7, "hour": 9}`: the date is seven days from today; `-2` two days past) and
   `time_of_day` (`{"hour": 7, "minute": 30}`, with or without an object) are each worked by
   a job of the flow's own (`flow_clock`), in the company's time zone; `form` (`{"form": 3}`)
@@ -4090,7 +4090,7 @@ CREATE TABLE import_row (                -- one row per record of the source, as
   changed        TEXT NOT NULL DEFAULT '',   -- JSON: what it changed in a record that was here before, each field as it was and as it is
   wants          TEXT NOT NULL DEFAULT '',   -- JSON: of a refused row, each field its refusal names and the value the row has for it
   lacks          TEXT NOT NULL DEFAULT '[]', -- JSON: what of a row that comes stays empty, a sentence each
-  stays          TEXT NOT NULL DEFAULT '',  -- JSON: the fields changed here since the last pull, which this one leaves as they are
+  stays          TEXT NOT NULL DEFAULT '',   -- JSON: of a later pull's row, the fields changed here since, which are left as they are
   turn           INTEGER NOT NULL DEFAULT 0,   -- how many of its own kind it is under: those above come in first
   seat           INTEGER,                -- its place in its object's own order, where the source says it another way than the file's
   UNIQUE (source_object, source_id)

@@ -102,6 +102,7 @@ type Field struct {
 type Look struct {
 	Label   string `json:"label,omitempty"`
 	Color   string `json:"color,omitempty"`
+	Meaning string `json:"meaning,omitempty"`
 	Default bool   `json:"is_default,omitempty"`
 }
 

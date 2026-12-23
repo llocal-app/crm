@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"strings"
 	"testing"
+	"time"
 )
 
 func called(a Attrs) string {
@@ -173,6 +175,45 @@ func TestWhatComesFromOutside(t *testing.T) {
 		_, err := Read([]byte(raw))
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%.200s: %v; want %q", raw, err, want)
+		}
+	}
+}
+
+// Whatever is sent is read by one pass over it: what looks further at each of its signs would hold everybody's writes for
+// minutes, and then this test.
+func TestNoTextTakesLong(t *testing.T) {
+	defer debug.SetMaxStack(debug.SetMaxStack(64 << 20))
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(512 << 20))
+	const size = 256 << 10
+	full := func(s string) string { return strings.Repeat(s, size/len(s)) }
+	for name, text := range map[string]string{
+		"signs that open": full(" *a"), "one opening closed again and again": strings.Repeat("*", size/4) + full("a* "), "two signs of it": strings.Repeat("**", size/4) + full("a** "), "brackets": full("["),
+		"links in links": strings.Repeat("[", size/12) + full("a](http://a)"), "names in names": strings.Repeat("[", size/8) + full("a](date:x)"), "addresses that are none": full("https://%"), "an address and brackets": "https://a" + full(")") + full(")"),
+		"a fence in code": "~~~\n" + full("`") + "\n~~~", "ticks in code": "~~~\n" + full("` `` ") + "\n~~~", "quotes": full(">"), "lists": full("- "), "folds": full("<details>\n"), "tags": full("<b>a"),
+	} {
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			FromLines(text).Markdown(called)
+		}()
+		select {
+		case <-done:
+		case <-time.After(8 * time.Second):
+			t.Fatalf("%s: still reading", name)
+		}
+	}
+	if _, err := From(full("a\n") + "a"); err == nil {
+		t.Error("a text of any length is read")
+	}
+	for name, table := range map[string]string{"short rows": strings.Repeat("|a", 90) + "\n" + strings.Repeat("|-", 90) + "\n" + strings.Repeat("|\n", 1000), "wide": strings.Repeat("|a", 400) + "\n" + strings.Repeat("|-", 400) + "\n" + strings.Repeat("|\n", 400)} {
+		cells := 0
+		FromLines(table).Walk(func(n Node) {
+			if strings.HasPrefix(n.Type, "tableCell") {
+				cells++
+			}
+		})
+		if cells > 2*padded {
+			t.Errorf("%s: %d bytes make %d cells", name, len(table), cells)
 		}
 	}
 }

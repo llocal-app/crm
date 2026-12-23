@@ -27,16 +27,19 @@ type Query struct {
 	Words   string
 	Sort    []string
 	After   string
-	Limit   int
-	Bin     bool
-	Change  bool
-	Tag     string
+	// Skip passes over so many before the page begins, for whoever counts from the start.
+	Skip   int
+	Limit  int
+	Bin    bool
+	Change bool
+	Tag    string
 
 	ID   int64
 	Free bool
 	// Every lists what is set aside too.
 	Every  bool
 	any    bool
+	acts   bool
 	total  bool
 	whole  bool
 	Busy   bool
@@ -496,19 +499,19 @@ func (s *Select) restrict(q *Query) {
 		}
 	}
 	if !q.Bin && !q.any && !q.Every && q.ID == 0 {
-		s.leaveAside(o, q.Filters)
+		s.leaveAside(o, q)
 	}
 }
 
-func (s *Select) leaveAside(o *Object, filters []Filter) {
+func (s *Select) leaveAside(o *Object, q *Query) {
 	named := map[string]bool{}
-	eachLeaf(filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
+	eachLeaf(q.Filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
 	for _, x := range s.c.family(o) {
 		var set []string
 		for _, path := range s.e.traits[x.Name].Aside {
 			field, over, through := strings.Cut(path, ".")
 			switch f := x.byName[field]; {
-			case named[path]:
+			case named[path] || through && !q.acts && aboutOne(q.Filters, field):
 			case through:
 				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
 			default:
@@ -519,6 +522,19 @@ func (s *Select) leaveAside(o *Object, filters []Filter) {
 			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
 		}
 	}
+}
+
+// aboutOne says whether all that filters let through is of one record, which a field names. What is asked of one alone is asked of
+// it even where it is set aside, but for what a flow would act on.
+func aboutOne(filters []Filter, field string) bool {
+	return slices.ContainsFunc(filters, func(f Filter) bool {
+		if f.Op == "and" {
+			in, err := f.within()
+			return err == nil && aboutOne(in, field)
+		}
+		among, _ := f.Value.([]any)
+		return f.Field == field && (f.Op == "=" || f.Op == "in" && len(among) == 1)
+	})
 }
 
 type key struct {
@@ -794,7 +810,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		order[i] = k.expr + map[bool]string{true: " DESC"}[k.desc]
 		sorted[i] = fmt.Sprintf("page.k%d%s", i, map[bool]string{true: " DESC"}[k.desc])
 	}
-	page, args := s.SQL(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d", strings.Join(order, ", "), l.limit+1))
+	page, args := s.SQL(strings.Join(found, ", "), fmt.Sprintf(" ORDER BY %s LIMIT %d OFFSET %d", strings.Join(order, ", "), l.limit+1, max(q.Skip, 0)))
 
 	out := e.Select(c, v, s.root.o, q.Free)
 	out.page, out.prefix, out.Where = page, "b", []string{"1"}

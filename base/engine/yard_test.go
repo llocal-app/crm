@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -93,6 +94,37 @@ func newYard(t *testing.T) *yard {
 	_, err := y.WriteNote(y.ctx, y.readers[1], Note{Records: []int64{y.ids["Rig"]}, Body: "Shrouds need painting"})
 	ok(err)
 	return y
+}
+
+// carry pulls all this app holds into another, whose flows run or are quiet while it does.
+func (y *yard) carry(t *testing.T, there *Engine, flows bool) {
+	t.Helper()
+	ada, out := y.readers[0], bytes.Buffer{}
+	ok := func(err error) {
+		if t.Helper(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain := func() {
+		for more := true; more; {
+			var err error
+			more, err = there.Work(y.ctx)
+			ok(err)
+		}
+	}
+	ok(y.Export(y.ctx, ada, &out, false))
+	run, err := there.StartImport(y.ctx, ada, "yard.zip", int64(out.Len()))
+	ok(err)
+	_, err = there.AddImportPiece(y.ctx, ada, run.ID, 0, &out)
+	ok(err)
+	drain()
+	plan, err := there.ImportMapping(y.ctx, ada, run.ID)
+	ok(err)
+	_, err = there.SaveImportMapping(y.ctx, ada, run.ID, plan.Mapping)
+	ok(err)
+	_, err = there.LoadImport(y.ctx, ada, run.ID, false, flows)
+	ok(err)
+	drain()
 }
 
 func (y *yard) named(names string) string {
@@ -224,8 +256,28 @@ func TestWhatIsSetAside(t *testing.T) {
 	if hits, err := y.Find(y.ctx, ada, "sand", "", false, 10); err != nil || len(hits) != 0 {
 		t.Errorf("a search finds what was set aside: %v, %v", hits, err)
 	}
+	y.finds(t, `[{"op": "and", "value": [{"field": "boat", "op": "=", "value": #Gull}]}]`, "", "Mast Rig")
+	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull]}]`, "", "Mast Rig")
+	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull, #Tern]}]`, "", "Hull Refit")
+	if acts, _, err := y.idsOf(y.ctx, y.db, y.Catalog(), ada, Query{Object: "chore", Filters: y.filters(t, `[{"field": "boat", "op": "=", "value": #Gull}]`)}, 10); err != nil || len(acts) != 0 {
+		t.Errorf("a flow acts on what was set aside: %v, %v", acts, err)
+	}
 	if _, err := y.Get(y.ctx, ada, "chore", y.ids["Sand"], []string{"name"}); err != nil {
 		t.Errorf("what was set aside still opens: %v", err)
+	}
+	y.Guard(func(_ *Work, id int64) error {
+		if id == y.ids["Gull"] {
+			return errors.New("sold")
+		}
+		return nil
+	})
+	for _, boat := range []string{"Gull", "Tern"} {
+		_, said := y.WriteNote(y.ctx, ada, Note{Records: []int64{y.ids[boat]}, Body: Prose("Ahoy")})
+		for road, err := range map[string]error{"a note": said, "a follower": y.Follow(y.ctx, ada, "boat", y.ids[boat], ada.ID, true)} {
+			if (err == nil) != (boat == "Tern") {
+				t.Errorf("%s on %s: %v", road, boat, err)
+			}
+		}
 	}
 }
 
@@ -346,34 +398,9 @@ func TestEachKindOfField(t *testing.T) {
 	if err := y.Rank(y.ctx, ada, "chore", []int64{y.ids["Sand"]}, Beside{Before: y.ids["Refit"]}); err != nil {
 		t.Fatal(err)
 	}
-	var out bytes.Buffer
-	if err := y.Export(y.ctx, ada, &out, false); err != nil {
-		t.Fatal(err)
-	}
 	theirs := newApp(t)(harborYard)
 	theirs.db.Exec(`INSERT INTO _group (id, llocal_id, name) VALUES (7, 'office', 'Office')`)
-	run, err := theirs.StartImport(y.ctx, ada, "yard.zip", int64(out.Len()))
-	drain := func() {
-		for more := true; more && err == nil; {
-			more, err = theirs.Work(y.ctx)
-		}
-		if err != nil {
-			t.Helper()
-			t.Fatal(err)
-		}
-	}
-	if err == nil {
-		_, err = theirs.AddImportPiece(y.ctx, ada, run.ID, 0, &out)
-	}
-	drain()
-	plan, err := theirs.ImportMapping(y.ctx, ada, run.ID)
-	if err == nil {
-		plan, err = theirs.SaveImportMapping(y.ctx, ada, run.ID, plan.Mapping)
-	}
-	if err == nil {
-		_, err = theirs.LoadImport(y.ctx, ada, run.ID, false, false)
-	}
-	drain()
+	y.carry(t, theirs, false)
 	fields := []string{"name", "crew.name", "gangs.name", "time", "weight", "work", "grade__c", "draft__c"}
 	records := func(e *Engine) string {
 		page, err := e.List(y.ctx, ada, Query{Object: "chore", Fields: fields, Filters: y.filters(t, `[{"field": "beside", "op": "some", "value": [{"field": "name", "op": "=", "value": "Gull"}]}]`)})

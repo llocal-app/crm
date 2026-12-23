@@ -82,6 +82,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	boxes, began := map[int64]Sender{}, time.Now()
 	out, over := context.WithTimeout(ctx, sendingMost)
 	defer over()
+	sent := false
 	for _, o := range waiting {
 		if time.Since(began) > sendingFor {
 			j.Next = e.Now()
@@ -124,9 +125,14 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 			}
 			continue
 		}
+		sent = sent || err == nil
 		if err := e.went(ctx, o, went, err); err != nil {
 			return err
 		}
+	}
+	// What was told while these went is next.
+	if sent && e.Exists(ctx, e.db, `SELECT 1 FROM outbox WHERE state = 'waiting' AND tries = 0 AND send_at <= ?`, e.Stamp()) == nil {
+		j.Next = e.Now()
 	}
 	return nil
 }

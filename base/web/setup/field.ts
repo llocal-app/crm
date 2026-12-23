@@ -795,8 +795,12 @@ export class FieldPanel {
   }
 
   protected async askRemove() {
-    this.removing.set(true);
-    this.stops.set(await this.setup.flowsWithout(this.object().name, this.field()!.name).catch(() => []));
+    try {
+      this.stops.set(await this.setup.flowsWithout(this.object().name, this.field()!.name));
+      this.removing.set(true);
+    } catch (e) {
+      this.problem.set(refusal(e).lines[0].text);
+    }
   }
 
   protected async remove() {

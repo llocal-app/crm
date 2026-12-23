@@ -8,7 +8,7 @@ import { Face, Glyph, Late, Phrase, Tile, glyphFor } from '../marks/marks';
 import { RunDot, RunMark } from '../marks/marks-setup';
 import {
   About, AccessSettings, AgentSetup, AuditLine, Company, Flow, Run, SetupApi, SetupPipeline, Storage, Stuck, Waiting, Work,
-  bytes, near, runDots, share, used,
+  bytes, near, runDots, runEnded, share, used,
 } from './api';
 import { tell } from './tell';
 import { Shell } from '../shell/shell';
@@ -84,10 +84,10 @@ interface Got {
         <div class="su-p">
           @if (g.flows; as flows) {
             <span class="su-fls" role="img" [attr.aria-label]="t('setup.tile.flows_on', '{n} of {all} flows are on', { n: on(), all: flows.length })">
-              @for (f of shownFlows(); track f.id) {<span class="su-fl" [class.calm]="!f.is_active" [title]="t('setup.tile.flow_on', '{name}: {on, select, yes {on} other {off}}', { name: f.name, on: f.is_active ? 'yes' : 'no' })">@if (f.object) {<app-tile [object]="f.object" size="xs" />}<span>{{ f.name }}</span>@if (f.last_run_state) {<app-run [dots]="[dot(f.last_run_state)]" [label]="f.last_run_state" />@if (f.last_run_state === 'failed') {<span class="su-flw">{{ t('setup.tile.failed', 'Failed') }}</span>}}</span>}
+              @for (f of shownFlows(); track f.id) {<span class="su-fl" [class.calm]="!f.is_active" [title]="t('setup.tile.flow_on', '{name}: {on, select, yes {on} other {off}}', { name: f.name, on: f.is_active ? 'yes' : 'no' })">@if (f.object) {<app-tile [object]="f.object" size="xs" />}<span>{{ f.name }}</span>@if (f.last_run_state) {<app-run [dots]="[dot(f.last_run_state)]" [label]="ended(f.last_run_state)[0]" />@if (f.last_run_state === 'failed') {<span class="su-flw">{{ t('setup.tile.failed', 'Failed') }}</span>}}</span>}
             </span>
             <p class="su-n"><app-phrase [of]="parts('setup.tile.on', '{n} on', { n: bold(on()) })" />@if (flows.length > on()) {<span><app-phrase [of]="parts('setup.tile.off', '{n} off', { n: bold(flows.length - on()) })" /></span>}@if (failedRuns(); as n) {<app-late>{{ t('setup.tile.failed_day', '{n} failed in the last day', { n }) }}</app-late>}</p>
-            @if (g.run; as r) {<p class="su-run"><app-run [dots]="runDots(r)" [label]="r.flow + ', ' + r.state" /><span class="meta"><span class="su-rf">{{ r.flow }}</span><span>{{ ended(r.state) }} · {{ when(r.started_at) }}</span></span></p>}
+            @if (g.run; as r) {<p class="su-run"><app-run [dots]="runDots(r)" [label]="r.flow + ', ' + ended(r.outcome || r.state)[0]" /><span class="meta"><span class="su-rf">{{ r.flow }}</span><span>{{ ended(r.outcome || r.state)[0] }} · {{ when(r.started_at) }}</span></span></p>}
           } @else if (failed().includes('flows')) {
             <span class="su-fail">{{ t('setup.tile.failed_load', 'Didn’t load') }}<button type="button" (click)="load()">{{ t('common.try_again', 'Try again') }}</button></span>
           } @else {
@@ -103,7 +103,7 @@ interface Got {
             <span class="su-pls">
               @for (p of shapes; track p.name + p.object) {
                 <span class="su-pl">
-                  <span class="su-cols" role="img" [attr.aria-label]="p.name + ': ' + p.open + ' open'">@for (c of p.cols; track $index) {<span [title]="c.name"><small>{{ c.n }}</small><i [style.height]="'calc((100% - 14px) * ' + c.h / 100 + ')'"></i></span>}</span>
+                  <span class="su-cols" [class.many]="p.cols.length > 12" role="img" [attr.aria-label]="p.name + ': ' + p.open + ' open'">@for (c of p.cols; track $index) {<span [title]="c.name"><small>{{ c.n }}</small><i [style.height]="'calc((100% - 14px) * ' + c.h / 100 + ')'"></i></span>}</span>
                   <span class="su-n"><b>{{ p.name }}</b><span>{{ t('setup.tile.open', '{n} open', { n: p.open }) }}</span></span>
                 </span>
               }
@@ -248,16 +248,14 @@ export class Setup {
   protected readonly core = computed(() => this.objects().filter(o => this.own.core.includes(o.name)));
   protected readonly others = computed(() => this.objects().filter(o => !this.own.core.includes(o.name)));
   protected readonly t = t;
-  protected ended(state: string) {
-    return ({ done: t('setup.run.done', 'Done'), failed: t('setup.run.failed', 'Failed'), waiting: t('setup.run.waiting', 'Waiting') } as Record<string, string>)[state] ?? t('setup.run.running', 'Running');
-  }
+  protected readonly ended = runEnded;
   protected readonly on = computed(() => (this.got().flows ?? []).filter(f => f.is_active).length);
   protected readonly failedRuns = computed(() => (this.got().flows ?? []).reduce((n, f) => n + f.failed_last_day, 0));
   protected readonly shownFlows = computed(() => {
     const last = this.got().run?.flow;
     return [...(this.got().flows ?? [])].sort((a, b) => +(b.name === last) - +(a.name === last) || +b.is_active - +a.is_active).slice(0, 3);
   });
-  protected dot(state: string): RunDot { return state === 'done' ? 'ok' : state === 'failed' ? 'bad' : 'now'; }
+  protected dot(how: string): RunDot { return runEnded(how)[1] ? 'bad' : how === 'done' ? 'ok' : how === 'waiting' || how === 'running' ? 'now' : 'skip'; }
   protected readonly shapes = computed(() => {
     const pipes = this.got().pipes?.filter(p => p.is_active).map(p => ({ p, open: p.stages.filter(s => s.is_active && !partOf('stages', p.object)!.ends.includes(s.category)) }));
     const most = Math.max(1, ...(pipes ?? []).flatMap(x => x.open.map(s => s.open ?? 0)));

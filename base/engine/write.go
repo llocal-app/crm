@@ -59,6 +59,7 @@ type Work struct {
 	Filling int64
 	Heard   []int64
 	unmets  int
+	soon    bool
 }
 
 type stale struct {
@@ -97,7 +98,9 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
-	e.hurry()
+	if e.hurry(); w.soon {
+		e.later()
+	}
 	return nil
 }
 
@@ -442,6 +445,9 @@ func (o *Object) wrong(problems []FieldError) *Error {
 func (w *Work) settle(ch *Change) error {
 	o := ch.Object
 	ch.Values["id"] = ch.ID
+	if err := w.hangs(o, ch.Old, ch.Values); err != nil {
+		return err
+	}
 	for _, step := range w.e.hook(o.Name).before {
 		if err := step(w.Ctx, w.Tx, ch); err != nil {
 			return err
@@ -649,8 +655,8 @@ func (w *Work) points(o *Object, f *Field, id int64) (bool, error) {
 	if w.e.keepsPlaces && w.V.Does("import") && (to.Name == "user" || to.Name == "team") {
 		return true, nil
 	}
-	// What a move brings may rest on what is set aside.
-	return w.reaches(to, id, &Query{Every: w.V.Does("import")})
+	// What a move brings may rest on what is set aside, and the guard says in its own words why nothing else hangs on it.
+	return w.reaches(to, id, &Query{Every: w.V.Does("import") || f.OnDelete == "cascade" && w.e.guard != nil})
 }
 
 func (w *Work) reaches(o *Object, id int64, q *Query) (bool, error) {
@@ -855,6 +861,9 @@ func (w *Work) Delete(object string, id int64) error {
 	if o.Kind != "detail" && act == ToChange && !w.e.Access.May(w.V, o, "delete") {
 		return Refusing(403, i18n.T("record.cant_delete", "You can't delete {plural}.", "plural", strings.ToLower(o.Plural)))
 	}
+	if err := w.hangs(o, old); err != nil {
+		return err
+	}
 	for _, step := range w.e.hook(o.Name).deleting {
 		if err := step(w, id); err != nil {
 			return err
@@ -961,6 +970,9 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		}
 		if act == ToChange && !w.e.Access.May(w.V, o, "delete") {
 			return Refusing(403, i18n.T("record.cant_restore_any", "You can't restore {plural}.", "plural", strings.ToLower(o.Plural)))
+		}
+		if err := w.hangs(o, row); err != nil {
+			return err
 		}
 		back := map[*Object][]int64{}
 		err = Each(w.Ctx, w.Tx, `UPDATE record SET deleted_at = NULL, deleted_by = NULL, deleted_with_id = NULL WHERE id = ?1 OR deleted_with_id = ?1 RETURNING id, object_id`,

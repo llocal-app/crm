@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -14,6 +16,58 @@ type hostMail struct{ sent []Message }
 func (h *hostMail) Send(_ context.Context, m Message) (string, error) {
 	h.sent = append(h.sent, m)
 	return "", nil
+}
+
+type byHand func(Message)
+
+func (send byHand) Send(_ context.Context, m Message) (string, error) {
+	send(m)
+	return "", nil
+}
+
+// With no page open and no tick, a mention is written of once its moment has passed, and so is one made while that letter leaves.
+func TestALetterToldAtOnceLeavesByItself(t *testing.T) {
+	t.Parallel()
+	e := newApp(t)(harbor, func(e *Engine) {
+		e.ByMail("mentioned")
+		e.Roads("notice", ByHost)
+		e.Gathers(Gathering{Wait: 10 * time.Minute, AtOnce: []string{"mentioned"}, Write: func(context.Context, *Viewer, []Notice, bool) (*Letter, error) {
+			return &Letter{Subject: "Tern", Body: "You were mentioned"}, nil
+		}})
+	})
+	var passed atomic.Int64
+	began := time.Now()
+	e.Now = func() time.Time { return began.Add(time.Duration(passed.Load())) }
+	e.Sleep = func(d time.Duration) { passed.Add(int64(d)) }
+	ada, _ := e.People(t.Context(), 1)
+	boat, err := e.Create(t.Context(), ada, "boat", map[string]any{"name": "Tern", "length": 8})
+	mention := func(whom int64) {
+		if err := e.Write(t.Context(), &Viewer{ID: 3 - whom, Name: "x", Admin: true}, func(w *Work) error { return w.Notify(whom, "mentioned", boat, "") }); err != nil {
+			t.Error(err)
+		}
+	}
+	to := make(chan string, 2)
+	e.Host = byHand(func(m Message) {
+		if to <- m.To[0]; m.To[0] == "bo@harbor.example" {
+			mention(1)
+		}
+	})
+	if e.AtOnce(); err == nil {
+		mention(2)
+	}
+	for _, want := range []string{"bo@harbor.example", "ada@harbor.example"} {
+		select {
+		case got := <-to:
+			if got != want {
+				t.Errorf("written to %s, want %s", got, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s is not written to: %v", want, err)
+		}
+	}
+	for e.hurried.Load() > 0 {
+		runtime.Gosched()
+	}
 }
 
 func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {

@@ -26,7 +26,7 @@ export interface SetupStage { id: number; name: string; category: string; probab
 export interface SetupPipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: SetupStage[]; fields?: string[] }
 export interface Storage { database_bytes: number; files_bytes: number; files: number; room_bytes: number; objects: { object: string; label: string; count: number }[] }
 export interface AuditParts { people: { id: number; name: string }[]; areas: string[] }
-export interface AuditLine { id: number; changed_at: string; user_id: number | null; 'user_id.name': string | null; through: string | null; area: string; operation: string; target: string; detail: unknown; folded?: boolean }
+export interface AuditLine { id: number; changed_at: string; user_id: number | null; 'user_id.name': string | null; through: string | null; area: string; operation: string; target: string; detail: unknown }
 export interface Waiting { id: number; kind: 'field' | 'object'; object: string; name: string; label: string; type?: string; removed_at: string; goes_at: string }
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
 export interface Conversion { in_place: boolean; values: number; lost: number; examples: { value: unknown; count: number }[]; picklist_values?: string[] }
@@ -70,7 +70,7 @@ export interface Flow {
   last_run_at: string | null; last_run_state: string | null; last_run_error: string | null; failed_last_day: number; waiting_runs: number; broken?: Problem[]; versions?: FlowVersion[];
 }
 export interface Done {
-  step: number; at: string; did?: string; said?: { key: string; args?: Args }; way?: number; unread?: string[]; looped?: boolean; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
+  step: number; at: string; did?: string; said?: { key: string; args?: Args }; way?: number; unread?: string[]; looped?: boolean; wrong?: boolean; error?: string; fix?: string; ms: number; record_id?: number; waiting?: string; answer?: string; object?: string; name?: string; held?: string;
   delivery_id?: number; sent?: { state: Delivery['state']; tries: number; status: number | null; next_at: string | null };
 }
 export interface Run {
@@ -316,10 +316,19 @@ export function bytes(n: number): string {
 
 export const skipped = (d: { did?: string }) => /^Skipped/.test(d.did ?? '');
 
+/** How a run ended, or what it is at, and whether something went wrong. */
+export function runEnded(how: string | null): [string, boolean] {
+  return ({
+    failed: [t('alerts.failed', 'Failed'), true], errors: [t('flow.end.errors', 'Some errors'), true], loop: [t('flow.end.loop', 'A loop'), true], held: [t('flow.end.held', 'Held back'), true],
+    stopped: [t('flow.stopped', 'Stopped'), false], nothing: [t('flow.end.nothing', 'Nothing to do'), false], unmet: [t('flow.end.unmet', 'Its If wasn’t met'), false],
+    waiting: [t('move.said.held', 'Waiting'), false], running: [t('setup.run.running', 'Running'), false],
+  } as Record<string, [string, boolean]>)[how ?? ''] ?? [t('common.done', 'Done'), false];
+}
+
 export function runDots(r: Run): RunDot[] {
-  const dots: RunDot[] = Array(r.step_count).fill('');
-  for (const n of r.inner_steps ?? []) dots[n] = 'ok';
-  for (const d of r.steps) if (d.step >= 0 && d.step < dots.length) dots[d.step] = d.error ? 'bad' : skipped(d) || d.held !== undefined ? 'skip' : 'ok';
+  const dots: RunDot[] = Array(r.step_count).fill(''), did = r.outcome === 'nothing' ? 'skip' : 'ok';
+  for (const n of r.inner_steps ?? []) dots[n] = did;
+  for (const d of r.steps) if (d.step >= 0 && d.step < dots.length) dots[d.step] = d.error || d.wrong ? 'bad' : skipped(d) || d.held !== undefined ? 'skip' : did;
   const at = r.steps.at(-1)?.step === r.next_step && !!r.steps.at(-1)?.waiting ? r.next_step : r.next_step - 1;
   if (r.state === 'waiting' && at >= 0) dots[at] = 'now';
   if (r.state === 'running' && r.next_step < dots.length) dots[r.next_step] = 'now';

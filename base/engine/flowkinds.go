@@ -273,12 +273,23 @@ func (d *Doing) Tells(m i18n.Msg) {
 	d.out.d.Did, d.out.d.Said = said.String(), &said
 }
 
+var errTried = errors.New("a trial is taken back")
+
+// Make makes a record. A trial takes it back, and says what refused it.
 func (d *Doing) Make(object string, values map[string]any) (err error) {
-	if !d.Dry {
-		d.out.d.Record, err = d.e.Create(d.Ctx, d.V, object, values)
-		d.out.d.Object = object
-		d.r.makes(object, d.out.d.Record)
+	if d.Dry {
+		err = d.e.Write(d.Ctx, d.V, func(w *Work) error {
+			_, err := w.Create(object, values)
+			return CmpErr(err, errTried)
+		})
+		if err == errTried {
+			return nil
+		}
+		return err
 	}
+	d.out.d.Record, err = d.e.Create(d.Ctx, d.V, object, values)
+	d.out.d.Object = object
+	d.r.makes(object, d.out.d.Record)
 	return err
 }
 

@@ -161,6 +161,9 @@ func (e *Engine) WorkFor(ctx context.Context, d time.Duration) (worked int, more
 
 const hurryFor = 2 * time.Second
 
+// aMoment is how long what is told at once is gathered, before it leaves as one letter.
+const aMoment = time.Second
+
 // AtOnce has what a write leaves due done right after it. What takes longer, or is due later, is the tick's.
 func (e *Engine) AtOnce() { e.hurries = true }
 
@@ -178,8 +181,8 @@ func (e *Engine) hurry() {
 				log.Printf("due work: %v\n%s", crash, debug.Stack())
 			}
 		}()
-		for until := time.Now().Add(hurryFor); ; {
-			seen := e.hurried.Load()
+		for {
+			seen, until := e.hurried.Load(), time.Now().Add(hurryFor)
 			for more := true; more && time.Now().Before(until); {
 				var err error
 				if more, err = e.work(context.Background(), 0); err != nil {
@@ -191,6 +194,16 @@ func (e *Engine) hurry() {
 			}
 		}
 	}()
+}
+
+// later looks again once a moment has passed.
+func (e *Engine) later() {
+	if e.hurries {
+		go func() {
+			e.Sleep(aMoment + 10*time.Millisecond)
+			e.hurry()
+		}()
+	}
 }
 
 func (e *Engine) Tick(ctx context.Context) (int, bool, error) {
