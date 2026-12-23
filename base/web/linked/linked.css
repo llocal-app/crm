@@ -29,3 +29,4 @@
 .rth .sheet b{min-inline-size:0;overflow:hidden;font-weight:var(--weight-medium);text-overflow:ellipsis;white-space:nowrap}
 .rth .sheet .meta{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tl-on{color:var(--accent-ink);font-size:var(--m)}
+@media (max-width:639.98px){.rth .sheet a{flex-wrap:wrap}.rth .sheet b{flex:1}.rth .sheet .meta{flex:1 0 100%;order:1}}
