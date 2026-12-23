@@ -88,7 +88,7 @@ func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id in
 		by[m.source] = append(by[m.source], m.id)
 	}
 	found := map[string]map[int64]map[string]any{}
-	if found["item"], err = e.items(ctx, c, v, id, by["item"]); err != nil {
+	if found["item"], err = e.withReplies(ctx, c, v, id, by["item"]); err != nil {
 		return nil, err
 	}
 	for _, x := range e.comings {
@@ -139,11 +139,13 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 	}
 	if len(talk) > 0 {
 		s := e.Select(c, v, c.ByName["record"], false)
+		// Replies whose first note is in the bin keep its place.
+		const at = `iif(i.answers_id IS NULL, i.occurred_at, coalesce((SELECT b.kept->>'$.item[0].occurred_at' FROM item_bin b WHERE b.id = i.answers_id), i.occurred_at))`
 		arms = append(arms, fmt.Sprintf(`WITH lc AS MATERIALIZED (SELECT l.conversation_id AS id, c.private_user_id AS private, (%s) AS ok
 			FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id WHERE l.record_id = :rec%s AND %s)
-			SELECT 'item' AS source, i.occurred_at AS at, i.id AS id FROM lc JOIN item i ON i.conversation_id = lc.id
-			WHERE i.kind IN (%s) AND CASE WHEN lc.private IS NOT NULL THEN lc.private = %d WHEN lc.ok IS 1 THEN 1 ELSE %s END`,
-			s.thread("c"), e.talk.theirs(own), s.audience("c"), strings.Join(talk, ", "), s.v.Self(), s.own("i"))+before("i.occurred_at", "item", "i.id")+tail)
+			SELECT 'item' AS source, `+at+` AS at, i.id AS id FROM lc JOIN item i ON i.conversation_id = lc.id
+			WHERE i.kind IN (%s) AND (i.answers_id IS NULL OR i.id = (SELECT min(x.id) FROM item x WHERE x.conversation_id = lc.id)) AND CASE WHEN lc.private IS NOT NULL THEN lc.private = %d WHEN lc.ok IS 1 THEN 1 ELSE %s END`,
+			s.thread("c"), e.talk.theirs(own), s.audience("c"), strings.Join(talk, ", "), s.v.Self(), s.own("i"))+before(at, "item", "i.id")+tail)
 	}
 	var along []string
 	for _, x := range e.comings {
@@ -181,6 +183,34 @@ func (e *Engine) PastSQL(c *Catalog, v *Viewer, o *Object, id int64, wants func(
 		append(args, e.Params(c, v)...)
 }
 
+// withReplies are items, each with what answers it, the oldest first. Where the note they answer is in the bin, one that is gone stands for it.
+func (e *Engine) withReplies(ctx context.Context, c *Catalog, v *Viewer, rec int64, ids []int64) (map[int64]map[string]any, error) {
+	out, err := e.items(ctx, c, v, rec, ids)
+	at := map[int64]int64{}
+	for id, one := range out {
+		at[Num(one["conversation_id"])] = id
+	}
+	if err != nil || len(at) == 0 {
+		return out, err
+	}
+	answers, err := idsIn(ctx, e.db, `SELECT id FROM item WHERE answers_id IS NOT NULL AND conversation_id IN (`+Ints(slices.Collect(maps.Keys(at)))+`) ORDER BY occurred_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	found, err := e.items(ctx, c, v, rec, answers)
+	for _, id := range answers {
+		one := found[id]
+		one["at"] = one["occurred_at"]
+		first := at[Num(one["conversation_id"])]
+		if out[first]["answers"] != nil {
+			out[first] = map[string]any{"id": one["answers"], "kind": one["kind"], "is_gone": true, "conversation_id": one["conversation_id"], "mentions": []any{}}
+		}
+		replies, _ := out[first]["replies"].([]map[string]any)
+		out[first]["replies"] = append(replies, one)
+	}
+	return out, err
+}
+
 func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, ids []int64) (map[int64]map[string]any, error) {
 	out := map[int64]map[string]any{}
 	if len(ids) == 0 {
@@ -190,9 +220,9 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var id, public int64
 		var kind, at, body, mentions, reactions string
-		var direction, subject, duration, outcome, by, byName, through, updated, conversation, url, reason, via, viaKind, viaName, doc, audience, keptTo any
+		var direction, subject, duration, outcome, by, byName, through, updated, conversation, url, reason, via, viaKind, viaName, doc, audience, keptTo, answers any
 		if err := rows.Scan(&id, &kind, &direction, &public, &at, &subject, &body, &duration, &outcome, &by, &byName, &through, &updated, &conversation, &url, &reason,
-			&via, &viaKind, &viaName, &mentions, &reactions, &doc, &audience, &keptTo); err != nil {
+			&via, &viaKind, &viaName, &mentions, &reactions, &doc, &audience, &keptTo, &answers); err != nil {
 			return err
 		}
 		one := map[string]any{"id": id, "kind": kind, "direction": direction, "is_public": public == 1, "occurred_at": at, "subject": subject, "body": body,
@@ -203,6 +233,10 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 		}
 		if doc != nil {
 			one["doc"] = doc
+		}
+		if answers != nil {
+			one["answers"] = answers
+			delete(one, "subject")
 		}
 		if audience != nil {
 			one["audience"] = Kept{Str(audience), Str(keptTo)}
@@ -242,7 +276,7 @@ func (e *Engine) ItemsSQL(c *Catalog, v *Viewer, rec int64, ids []int64) (string
 		(SELECT json_group_array(json_object('id', m.user_id, 'name', mu.name)) FROM item_mention m JOIN _user mu ON mu.id = m.user_id WHERE m.item_id = i.id),
 		(SELECT json_group_array(json_object('emoji', x.emoji, 'people', json(x.people))) FROM (SELECT ir.emoji, json_group_array(json_object('id', ir.user_id, 'name', iu.name)) AS people
 			FROM item_reaction ir JOIN _user iu ON iu.id = ir.user_id WHERE ir.item_id = i.id GROUP BY ir.emoji ORDER BY min(ir.created_at), ir.emoji) x),
-		i.doc, c.audience, `+e.audienceName("c")+`
+		i.doc, c.audience, `+e.audienceName("c")+`, i.answers_id
 		FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN _user u ON u.id = i.created_by
 		LEFT JOIN conversation_link l ON l.conversation_id = i.conversation_id AND l.record_id = ?
 		LEFT JOIN record vr ON vr.id = l.via_record_id AND vr.deleted_at IS NULL AND (%s) IS 1

@@ -286,7 +286,8 @@ func (a *App) timelineTools(on shared) {
 		Description: "Writes a note on a record's timeline, as the person, and on also_on too. mentions are colleagues to tell, who must be able to read the record. Answers its id.",
 		Input: Args(Object, Record, "body string: what it says, as Markdown; "+Mentioning, "subject? string: a line that says what it is",
 			"also_on? integers: ids of other records to put it on as well", "mentions? integers: colleagues' numbers (owner_id values) to tell of it",
-			"audience? string: keep it to some of those who read the record: a key from list_audiences")})
+			"audience? string: keep it to some of those who read the record: a key from list_audiences",
+			"answers? integer: the id of the note it replies to, from timeline: it stands under that one, and whoever reads that one reads it")})
 	on.Tool("GET /api/records/{object}/{id}/audiences", kit.Tool{Name: "list_audiences", Title: "Who a note may be kept to",
 		Description: "The groups of people the person is in that a note on this record may be kept to, each with its key and name. Empty: everyone who reads the record reads its notes.",
 		Input:       Args(Object, Record)})
@@ -305,7 +306,7 @@ func (a *App) timelineTools(on shared) {
 			"Ask the person first.",
 		Input: Args("id integer: the activity's id, from timeline", "subject? string: the line that says what it was", "body? string: what was said, as Markdown", "audience? string: whom it is kept to: a key from list_audiences, or empty for everyone who reads the record")})
 	on.Tool("DELETE /api/activities/{id}", kit.Tool{Name: "delete_activity", Title: "Delete a note",
-		Description: "Moves a note, or anything else logged by hand, to the Recycle Bin, where restore_activity brings it back for 30 days. Only whoever wrote it " +
+		Description: "Moves a note, or anything else logged by hand, to the Recycle Bin, where restore_activity brings it back for 30 days. Replies to it stay. Only whoever wrote it " +
 			"may, or an Admin. Ask the person first.",
 		Input: Args("id integer: the activity's id, from timeline")})
 	on.Tool("GET /api/activities/bin", kit.Tool{Name: "list_activity_bin", Title: "List deleted notes",
@@ -317,7 +318,7 @@ func (a *App) timelineTools(on shared) {
 		Description: "Puts a deleted note back on the timelines it was on, as it was.", Input: Args("id integer: its id, from list_activity_bin")})
 	on.Tool("GET /api/records/{object}/{id}/timeline", kit.Tool{Name: "timeline", Title: "Read a record's timeline",
 		Description: "What was said and done on a record, and what is next: next is what is to come; past is " +
-			"newest first: what was said, and changes to its fields with who made them and through which agent. What came through a record under it names that record (via), and is left out when own is true. Each entry has its kind and at; body is Markdown. " +
+			"newest first: what was said, and changes to its fields with who made them and through which agent. What came through a record under it names that record (via), and is left out when own is true. Each entry has its kind and at; body is Markdown. A note has the replies to it, oldest first; is_gone says it was deleted, and they stay. " +
 			"For more, pass after from the answer before.",
 		Input: Args(Object, Record, "kind? strings: only these kinds, as entries name theirs: note, change",
 			"own? boolean: the record's own only, without what came through the records under it",

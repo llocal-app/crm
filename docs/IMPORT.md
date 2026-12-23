@@ -127,6 +127,8 @@ One record a line:
   change made now: no flow runs and nobody is told.
 - `also` lists other ids the record is pointed at by, there.
 - `_audience` among an activity's `fields` keeps it to some of its readers, as `team:Legal`.
+- `_answers` among them is the id of the note it replies to, on the same record and earlier in the file. A reply is read by
+  whoever reads that note; where the note isn't there it stands by itself.
   One kept to a team that isn't here is refused, never shown to everyone.
 
 ## Spreadsheets
