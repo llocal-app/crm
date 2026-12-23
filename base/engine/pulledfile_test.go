@@ -162,6 +162,12 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 	if given > 32<<20 {
 		t.Errorf("%d bytes were taken of a file without an end", given)
 	}
+	e.Free = func() (int64, error) { return 0, nil }
+	if kept, _, err := (pulled{e, 1}).File("1"); err != nil {
+		t.Error(err)
+	} else if got, part, err := e.StageFile(t.Context(), "a.mov", kept); err != nil || got.Size != int64(len(long)) || part == "" {
+		t.Error("what is on the disk already needs the room twice:", err)
+	}
 	e.Free = func() (int64, error) { return 300 << 20, nil }
 	if _, err := attach("6", "/whole"); err != nil {
 		t.Error("with room:", err)
