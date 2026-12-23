@@ -408,6 +408,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"ImportEmptyLinks":     second(e.ImportEmptyLinks(ctx, v, 1)),
 			"UndoImport":           second(e.UndoImport(ctx, v, 1)),
 			"UndoLeaves":           second(e.UndoLeaves(ctx, v, 1)),
+			"LookAgain":            second(e.LookAgain(ctx, v, 1)),
 			"LoadSample":           second(e.LoadSample(ctx, v)),
 			"RemoveSample":         second(e.RemoveSample(ctx, v)),
 			"TakeOutSample":        second(e.TakeOutSample(ctx, v)),

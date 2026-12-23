@@ -53,6 +53,9 @@ func (e *Engine) Unowned() { e.unowned = true }
 // UndoneWhole says that an undo takes away what a move made in Setup too, where nothing left uses it.
 func (e *Engine) UndoneWhole() { e.undoneWhole = true }
 
+// TriesItself says that a move is tried as soon as it is read, where nothing in it waits for a person to say.
+func (e *Engine) TriesItself() { e.triesItself = true }
+
 func (e *Engine) UndoesWhole() bool { return e.undoneWhole }
 
 // Moved is told when everything a move brought is in.

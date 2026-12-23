@@ -101,6 +101,7 @@ func (a *App) importRoutes(on shared) {
 		}
 		return a.E.GoOn(r.Context(), v, ID(r), in.Chosen)
 	}))
+	on.Post("/api/setup/imports/{id}/look-again", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.LookAgain(r.Context(), v, ID(r)) }))
 	on.Post("/api/setup/imports/{id}/load", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		var in struct {
 			Dry     bool            `json:"dry_run"`
@@ -251,6 +252,8 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: a pull whose import_status says is_held has read what is there and waits: its survey says who isn't here, what can't come and how large the files are. " +
 			"Show the person all of it, ask what the survey asks, then send their answers. Nothing has moved yet.",
 		Input: Args(run, "chosen object: each answer, by the name the survey gives its question")})
+	on.Tool("POST /api/setup/imports/{id}/look-again", kit.Tool{Name: "look_again_import", Title: "Read again what a pull that waits found",
+		Description: "For an Admin: has a pull that is_held read what is there from the start, as after something its survey said is in_recycle_bin was restored. It waits again with a new survey.", Input: Args(run)})
 	on.Tool("POST /api/setup/imports/{id}/stop", kit.Tool{Name: "stop_import", Title: "Stop an import",
 		Description: "For an Admin: stops an import, or its trial, after the slice of work it is in. What came stays, and it carries on from there when its stuck_job is retried in Setup's Work, or undo_import takes it all away.",
 		Input:       Args(run)})

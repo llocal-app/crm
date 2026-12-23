@@ -660,7 +660,7 @@ func (p *Pulling) finish(ctx context.Context) error {
 	}
 	raw, _ := json.Marshal(p.Manifest)
 	_, err := p.e.db.ExecContext(ctx, `UPDATE import_run SET manifest = ?, state = 'mapping', waiting = '' WHERE id = ? AND state = 'receiving'`, string(raw), p.r.ID)
-	return err
+	return CmpErr(err, p.e.thenTries(ctx, p.r.ID))
 }
 
 // Remember keeps what a step learned of the source itself: its people, its objects' fields.
@@ -730,6 +730,37 @@ func (e *Engine) GoOn(ctx context.Context, v *Viewer, id int64, chosen map[strin
 		return nil, Refusing(409, overtaken)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE import_pull SET is_done = 1 WHERE import_run_id = ? AND object = ?`, id, hold); err != nil {
+		return nil, err
+	}
+	if err := e.Queue(ctx, tx, "import_pull", fmt.Sprint(id), e.Now()); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	e.goesOn(id)
+	return e.RunOf(ctx, id)
+}
+
+// LookAgain has a pull that waits read what is there from the start, as after a project it left out was restored here.
+func (e *Engine) LookAgain(ctx context.Context, v *Viewer, id int64) (*ImportRun, error) {
+	if err := OnlyAdmin(v); err != nil {
+		return nil, err
+	}
+	if _, err := e.RunOf(ctx, id); err != nil {
+		return nil, err
+	}
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if took, err := tx.ExecContext(ctx, `UPDATE import_run SET summary = json_remove(summary, '$.held', '$.survey') WHERE id = ? AND summary ->> '$.held'`, id); err != nil {
+		return nil, err
+	} else if n, _ := took.RowsAffected(); n == 0 {
+		return nil, Refusing(409, overtaken)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM import_pull WHERE import_run_id = ?`, id); err != nil {
 		return nil, err
 	}
 	if err := e.Queue(ctx, tx, "import_pull", fmt.Sprint(id), e.Now()); err != nil {

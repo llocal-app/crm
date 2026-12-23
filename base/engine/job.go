@@ -220,7 +220,7 @@ func (e *Engine) goesOn(run int64) {
 	go func() {
 		for {
 			seen := e.going.Load()
-			for e.Exists(context.Background(), e.db, `SELECT 1 FROM job WHERE kind IN ('import_pull', 'import_stage', 'import_load', 'import_undo') AND failed_at IS NULL AND run_at <= ?`, e.Now().Add(soon).UTC().Format(Stamp)) == nil {
+			for e.Exists(context.Background(), e.db, `SELECT 1 FROM job WHERE kind IN ('import_pull', 'import_stage', 'import_try', 'import_load', 'import_undo') AND failed_at IS NULL AND run_at <= ?`, e.Now().Add(soon).UTC().Format(Stamp)) == nil {
 				// Another at work on it, as an open page is, has its slice for a moment.
 				if worked, _, err := e.WorkFor(context.Background(), time.Minute); err != nil {
 					log.Printf("a move under way: %v", err)

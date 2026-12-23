@@ -730,7 +730,14 @@ func (l *loader) putBack(ctx context.Context, part *SetupTable, keys []fkey, pk 
 		if mine, err := l.made(ctx, e.db, of); err != nil || !here {
 			return err
 		} else if !mine {
-			return l.kept(ctx, part, old, 0, nil, row)
+			row[part.Of] = of
+			id, err := l.leftBehind(ctx, part, pk, row)
+			return CmpErr(err, l.kept(ctx, part, old, id, nil, row))
+		}
+	}
+	if part.Of == "" || row[part.Of] == nil {
+		if id, err := l.leftBehind(ctx, part, pk, row); err != nil || id != 0 {
+			return CmpErr(err, l.kept(ctx, part, old, id, nil, row))
 		}
 	}
 	for _, k := range keys {
@@ -841,6 +848,26 @@ func (l *loader) whoIsThere(ref map[string]any) string {
 	}
 	name, _ := l.teamThere(Str(ref["team"]))
 	return cmp.Or(name, Str(ref["team"]))
+}
+
+// leftBehind is the row an undone move of the same source left here under this name, since something that stayed rests on it.
+func (l *loader) leftBehind(ctx context.Context, part *SetupTable, pk string, row map[string]any) (int64, error) {
+	known, err := l.e.columns(ctx, part.Table)
+	if err != nil || pk == "" || !known["name"] || Str(row["name"]) == "" {
+		return 0, err
+	}
+	where, args := `t.name = ?`, []any{l.r.Source, part.Table, Str(row["name"])}
+	for _, col := range []string{"kind", part.Of} {
+		if known[col] && row[col] != nil {
+			where, args = where+" AND t."+Ident(col)+" = ?", append(args, row[col])
+		}
+	}
+	left, err := idsIn(ctx, l.e.db, fmt.Sprintf(`SELECT DISTINCT t.id FROM %s t JOIN import_set s ON s.made = t.id JOIN import_run r ON r.id = s.import_run_id
+		WHERE r.source = ? AND r.state = 'undone' AND s.tbl = ? AND %s`, Ident(part.Table), where), args...)
+	if err != nil || len(left) != 1 {
+		return 0, err
+	}
+	return left[0], nil
 }
 
 func (l *loader) alike(ctx context.Context, part *SetupTable, cols []string, args []any) (int64, error) {

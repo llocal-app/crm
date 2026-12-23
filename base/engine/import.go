@@ -211,7 +211,7 @@ const importRun = "import_run"
 
 func (e *Engine) imports() {
 	e.Signal(importRun, false)
-	e.jobs["import_pull"] = e.PullJob
+	e.jobs["import_pull"], e.jobs["import_try"] = e.PullJob, e.tryJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {
 		var id int64
@@ -851,7 +851,7 @@ func (e *Engine) stageJob(ctx context.Context, j *Job) error {
 	}
 	j.Done = true
 	_, err = e.db.ExecContext(ctx, `UPDATE import_run SET state = 'mapping' WHERE id = ? AND state = 'receiving'`, id)
-	return err
+	return CmpErr(err, e.thenTries(ctx, id))
 }
 
 func (e *Engine) how(r *ImportRun) bundle.How {

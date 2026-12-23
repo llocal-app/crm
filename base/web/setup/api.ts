@@ -272,6 +272,8 @@ export class SetupApi {
   forgetImport(id: number) { return firstValueFrom(this.http.delete(`/api/setup/imports/${id}`)); }
   canPull() { return firstValueFrom(this.http.get<{ can_keep_keys: boolean }>('/api/setup/pulls')); }
   startPull(from: string, c: Credentials) { return firstValueFrom(this.http.post<ImportRun>('/api/setup/pulls', { from, ...c })); }
+  /** Reads what is there from the start again, as after a project was restored here. */
+  lookAgain(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/look-again`, {})); }
   goOn(id: number, chosen: Record<string, string>) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/go`, { chosen })); }
   peopleListed(id: number, list: Blob) { return firstValueFrom(this.http.post<ImportPlan>(`/api/setup/imports/${id}/people`, list)); }
   pullAgain(id: number) { return firstValueFrom(this.http.post<ImportRun>(`/api/setup/imports/${id}/again`, {})); }

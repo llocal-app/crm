@@ -30,6 +30,7 @@ type registry struct {
 	sheet        *Sheet
 	unowned      bool
 	keepsPlaces  bool
+	triesItself  bool
 	undoneWhole  bool
 	undoing      atomic.Pointer[resting]
 	remarks      []func(*ImportRun, func(string) int64) []string

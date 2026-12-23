@@ -281,8 +281,6 @@ export class MoveBrief extends SetupMove {
     if (r.is_pull && own().waits && !r.since_at) return pullPath(r, checked.tone, moved.tone);
     return [{ id: 'in', name: r.is_pull ? t('move.step.pull', 'Pull') : t('brief.path.file', 'File'), ...read }, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
   });
-  private tried = 0;
-  protected override days(first: boolean) { this.tried = 0; return super.days(first); }
   private readonly parts = signal<{ waits?: Type<unknown>; counts?: Type<unknown> }>({});
   protected readonly waits = computed(() => this.parts().waits);
   protected readonly counts = computed(() => (this.check()?.own ? this.parts().counts : undefined));
@@ -292,12 +290,6 @@ export class MoveBrief extends SetupMove {
 
   constructor() {
     super();
-    effect(() => {
-      const p = this.plan();
-      if (p?.run.state !== 'mapping' || p.problems || this.tried === p.run.id || !this.map()) return;
-      this.tried = p.run.id;
-      untracked(() => this.start(true));
-    });
     effect(() => {
       const part = this.run()?.is_held ? 'waits' : this.check()?.own ? 'counts' : undefined;
       if (part && !this.parts()[part]) untracked(() => own()[part]?.().then(it => this.parts.update(all => ({ ...all, [part]: it }))));

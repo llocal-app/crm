@@ -83,6 +83,32 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 	return e.RunOf(ctx, id)
 }
 
+// takesOver makes what an undone move left, and this one found, this one's, with all that came on it: from now on it is brought up
+// to date with the rest, and leaves with it.
+func (l *loader) takesOver(ctx context.Context) error {
+	const undone = `import_run_id IN (SELECT id FROM import_run WHERE source = ?2 AND state = 'undone')`
+	found, err := idsIn(ctx, l.stage, `SELECT DISTINCT record_id FROM import_row WHERE state IN ('unchanged', 'updated', 'merged') AND record_id IS NOT NULL`)
+	if err != nil {
+		return err
+	}
+	for some := range slices.Chunk(found, 500) {
+		for _, take := range []string{`UPDATE external_ref SET import_run_id = ?1 WHERE record_id IN (%[1]s) AND ` + undone,
+			`UPDATE import_made SET import_run_id = ?1 WHERE ` + undone + ` AND (file_id IN (SELECT id FROM file WHERE record_id IN (%[1]s))
+				OR item_id IN (SELECT i.id FROM item i JOIN conversation_link l ON l.conversation_id = i.conversation_id WHERE l.record_id IN (%[1]s)))`} {
+			if _, err := l.e.db.ExecContext(ctx, fmt.Sprintf(take, Ints(some)), l.r.ID, l.r.Source); err != nil {
+				return err
+			}
+		}
+	}
+	set, err := Table(ctx, l.stage, `SELECT DISTINCT tbl, new FROM setup_id`)
+	for _, row := range set {
+		if err == nil {
+			_, err = l.e.db.ExecContext(ctx, `UPDATE import_set SET import_run_id = ?1 WHERE tbl = ?3 AND made = ?4 AND `+undone, l.r.ID, l.r.Source, row["tbl"], row["new"])
+		}
+	}
+	return err
+}
+
 // daysSaid refuses a move whose days may be either way, or each would come with its day and its month changed about.
 func daysSaid(m *Mapping) error {
 	for _, om := range m.Objects {
@@ -93,6 +119,39 @@ func daysSaid(m *Mapping) error {
 		}
 	}
 	return nil
+}
+
+// thenTries has a move whose every line has its place tried as soon as it is read, where the app does that by itself.
+func (e *Engine) thenTries(ctx context.Context, id int64) error {
+	if !e.triesItself || !e.hurries {
+		return nil
+	}
+	if err := e.Queue(ctx, e.db, "import_try", fmt.Sprint(id), e.Now()); err != nil {
+		return err
+	}
+	e.goesOn(id)
+	return nil
+}
+
+func (e *Engine) tryJob(ctx context.Context, j *Job) error {
+	j.Done = true
+	r, err := e.RunOf(ctx, WholeNum(j.About))
+	if err != nil || r.State != "mapping" || r.StartedBy == nil {
+		return nil
+	}
+	v, err := e.People(ctx, *r.StartedBy)
+	if err != nil {
+		return err
+	}
+	plan, err := e.ImportMapping(ctx, v, r.ID)
+	if err == nil && plan.Problems == 0 {
+		_, err = e.LoadImport(ctx, v, r.ID, true, false)
+	}
+	// What needs somebody waits for them, on its page.
+	if TurnedDown(err) {
+		return nil
+	}
+	return err
 }
 
 // TryImport tries a run with a mapping, which it keeps for the run and makes nothing for.
@@ -518,6 +577,11 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 			finished, err := l.setup(ctx, j, b, func() bool { return time.Now().After(until) })
 			done()
 			if err != nil || !finished {
+				return err
+			}
+		}
+		if !l.dry && e.undoneWhole {
+			if err := l.takesOver(ctx); err != nil {
 				return err
 			}
 		}
