@@ -639,7 +639,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 		return err
 	}
 	if !l.dry {
-		if err := e.Queue(ctx, e.db, "import_tidy", fmt.Sprint(id), e.Now().AddDate(0, 0, 7)); err != nil {
+		if err := CmpErr(e.learnSoon(ctx), e.Queue(ctx, e.db, "import_tidy", fmt.Sprint(id), e.Now().AddDate(0, 0, 7))); err != nil {
 			return err
 		}
 		var waiting int

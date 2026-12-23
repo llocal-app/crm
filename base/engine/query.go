@@ -58,7 +58,7 @@ func (q *Query) act() Act {
 	return cmp.Or(q.to, ToRead)
 }
 
-const Longest = 5000
+const Longest = 20_000
 
 type Page struct {
 	Records []map[string]any `json:"records"`
@@ -155,8 +155,12 @@ var ofRegistry = regexp.MustCompile(`\br\.`)
 // if nothing asks more of the registry than what is in the bin.
 func (s *Select) unregister(selects string) {
 	at, o := s.object, s.root.o
-	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" ||
-		ofRegistry.MatchString(strings.Join(slices.Concat([]string{selects}, s.joins, s.Where[:at], s.Where[at+2:]), " ")) {
+	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" {
+		return
+	} else if ofRegistry.MatchString(strings.Join(slices.Concat([]string{selects}, s.joins, s.Where[:at], s.Where[at+2:]), " ")) {
+		if !s.narrow {
+			s.Where[at] = "+" + s.Where[at]
+		}
 		return
 	}
 	s.alone, s.Where = true, slices.Concat(s.Where[:at], []string{"t.id NOT IN (SELECT id FROM record WHERE deleted_at IS NOT NULL)"}, s.Where[at+2:])
@@ -201,7 +205,12 @@ func (s *Select) absent(n *node, f *Field) string {
 
 // found is whether a query of a field's own tables finds the record: never, where the record has no such field.
 func (s *Select) found(n *node, f *Field, in, query string) string {
-	x, gone := fmt.Sprintf("%s.id %s (%s)", n.rec, in, query), s.absent(n, f)
+	at := n.rec
+	if n.joined {
+		// Of the same table as what stands beside it in an OR, whose arms SQLite then answers each by an index.
+		at = n.tbl
+	}
+	x, gone := fmt.Sprintf("%s.id %s (%s)", at, in, query), s.absent(n, f)
 	switch {
 	case gone == "":
 		return x
@@ -211,12 +220,16 @@ func (s *Select) found(n *node, f *Field, in, query string) string {
 	return "(" + x + " OR (" + gone + ") IS TRUE)"
 }
 
-// present leaves out the rows of a past whose record has no such field.
-func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
+// present leaves out the rows of a past whose record has no such field, of the fields asked for or of any.
+func (e *Engine) present(c *Catalog, o *Object, record, field string, asked ...int64) string {
 	s, arms := e.Select(c, nil, o, true), ""
+	var some []int64
 	for _, f := range o.Fields {
+		if len(asked) > 0 && !slices.Contains(asked, f.ID) {
+			continue
+		}
 		if gone := s.absent(s.root, f); gone != "" {
-			arms += fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone)
+			arms, some = arms+fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone), append(some, f.ID)
 		}
 	}
 	if arms == "" {
@@ -224,7 +237,7 @@ func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
 	}
 	s.Where = []string{"r.id = " + record, "CASE " + field + arms + " END"}
 	query, _ := s.SQL("1", "")
-	return " AND NOT EXISTS (" + query + ")"
+	return fmt.Sprintf(" AND (%s NOT IN (%s) OR NOT EXISTS (%s))", field, Ints(some), query)
 }
 
 func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }
@@ -602,7 +615,8 @@ func (s *Select) keys(q *Query) ([]key, error) {
 			keys = append(keys, key{x, desc, x != "r.name" && x != `r."created_at"` && x != `r."updated_at"`})
 		}
 	}
-	if len(keys) == 0 {
+	unordered := q.Long && slices.Equal(q.Sort, []string{"id"})
+	if len(keys) == 0 && !unordered {
 		switch {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
@@ -620,10 +634,18 @@ func (s *Select) keys(q *Query) ([]key, error) {
 			keys = append(keys, key{"r.name", false, false})
 		}
 	}
-	// The + keeps the registry's indexes out, so SQLite walks the column's index in order and stops at the page's end.
+	// The + keeps the registry's indexes out where neither the order nor a filter is of the registry: they would only find every record of
+	// the object. In the order of one column with an index SQLite then walks that, and stops at the page's end.
 	id := "r.id"
-	if len(keys) == 1 && !s.narrow && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] && strings.HasPrefix(keys[0].expr, "t.") {
-		id, s.Where[s.object] = "t.id", "+"+s.Where[s.object]
+	if unordered {
+		// What is read whole is found first and put in order after.
+		id = "+r.id"
+	}
+	if !s.narrow && (len(keys) > 0 || unordered) && !slices.ContainsFunc(keys, func(k key) bool { return ofRegistry.MatchString(k.expr) }) {
+		s.Where[s.object] = "+" + s.Where[s.object]
+		if len(keys) == 1 && strings.HasPrefix(keys[0].expr, "t.") && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] {
+			id = "t.id"
+		}
 	}
 	return append(keys, key{id, len(keys) > 0 && keys[len(keys)-1].desc, false}), nil
 }
@@ -971,6 +993,37 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 		err = e.shownRich(ctx, db, v, page.Records, richly...)
 	}
 	return page, err
+}
+
+// IDs are the records a query finds, all of them and in no order.
+func (e *Engine) IDs(ctx context.Context, v *Viewer, q Query) (ids []int64, err error) {
+	query, args, err := e.idsSQL(e.Catalog(), v, q)
+	if err != nil {
+		return nil, err
+	}
+	ctx, done := Bounded(ctx, &err)
+	defer done()
+	err = Each(ctx, e.Reader(ctx), query, args, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		ids = append(ids, id)
+		return err
+	})
+	return ids, err
+}
+
+func (e *Engine) idsSQL(c *Catalog, v *Viewer, q Query) (string, []any, error) {
+	q.total = true
+	s, err := e.Prepare(c, v, &q)
+	if err != nil {
+		return "", nil, err
+	}
+	id := "r.id"
+	if s.unregister(""); s.alone {
+		id = "t.id"
+	}
+	query, args := s.SQL(id, "")
+	return query, args, nil
 }
 
 func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fields []string) (map[string]any, error) {
@@ -1541,13 +1594,14 @@ func overLast(c *Catalog) string {
 	return "CASE r.object_id " + strings.Join(whens, " ") + " ELSE 0 END, "
 }
 
-var ReadFor = 2 * time.Second
+// ReadFor is as long as one read may take: enough for a report whose records are all still on the disk.
+var ReadFor = 5 * time.Second
 
 func Bounded(ctx context.Context, err *error) (context.Context, func()) {
 	timed, cancel := context.WithTimeout(ctx, ReadFor)
 	return timed, func() {
 		if *err != nil && errors.Is(*err, context.DeadlineExceeded) && ctx.Err() == nil {
-			*err = Refusing(400, i18n.T("query.too_many", "Too many matches to read at once. Add a filter to narrow them."))
+			*err = Refusing(400, i18n.T("query.too_many", "This took too long to read. Add a filter, or try again."))
 		}
 		cancel()
 	}

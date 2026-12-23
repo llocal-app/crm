@@ -2793,7 +2793,7 @@
   "query.page_gone": "That page is no longer there: start the list again.",
   "query.scopes": "A list is of {scopes}.",
   "query.too_deep": "{path} goes through more than two lookups.",
-  "query.too_many": "Too many matches to read at once. Add a filter to narrow them.",
+  "query.too_many": "This took too long to read. Add a filter, or try again.",
   "query.was": "Say what {field} was.",
   "query.when": "{value} is not a day or a time, like 2026-12-05 or 2026-12-05T15:04:05Z.",
   "rank.none": "{plural} have no order of their own.",

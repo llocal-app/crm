@@ -322,7 +322,7 @@ type Clash struct {
 }
 
 var jobWords = map[string]string{"index": "Getting a field ready", "drop_field": "Removing a field for good", "drop_object": "Removing an object for good",
-	"purge_bin": "Emptying the Recycle Bin", "reindex": "Writing records into search again", hiding: "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
+	"purge_bin": "Emptying the Recycle Bin", "learn": "Counting what the indexes hold", "reindex": "Writing records into search again", hiding: "Writing records into search again", "hand_on": "Handing records on", "even_rank": "Evening out the order of records", "trim_bell": "Trimming old notifications",
 	"sweep_files": "Sweeping away files no record names", "report_send": "Sending a report", "flow_run": "A flow’s run", setUp: "Starting flows on a change to the settings", "flow_clock": "A flow’s clock", "flow_check": "Checking that flows can still run",
 	"trim_runs": "Trimming old flow runs and calls outside", "delivery": "Calling an address outside again", "same_sweep": "Checking for duplicates", "same_merge": "Merging sure duplicates",
 	"import_stage": "Reading an import", "import_try": "Checking an import", "import_load": "Loading an import", "import_undo": "Undoing an import", "import_owners": "Giving imported records to people who joined",
@@ -550,7 +550,7 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		err := e.db.QueryRowContext(ctx, `SELECT id, object_id FROM record WHERE deleted_at IS NOT NULL AND deleted_at <= ? ORDER BY deleted_with_id IS NULL, id LIMIT 1`, cutoff).Scan(&id, &kind)
 		if err == sql.ErrNoRows {
 			j.Next = e.Quiet(c, e.Now())
-			_, err = e.db.ExecContext(ctx, ``+Learn+`; PRAGMA incremental_vacuum(2000);
+			_, err = e.db.ExecContext(ctx, `PRAGMA incremental_vacuum(2000);
 				INSERT INTO search (search, rank) VALUES ('merge', 500);
 				INSERT INTO text_stem (text_stem, rank) VALUES ('merge', 500); INSERT INTO text_start (text_start, rank) VALUES ('merge', 500)`)
 			return err

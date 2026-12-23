@@ -214,6 +214,10 @@ func (s *Select) compare(x string, field *Field, f Filter) (string, error) {
 			return "", err
 		}
 		blank = v == nil
+		// The number of a record is written out: SQLite then knows how many it finds, and the driver looks for each name among them all.
+		if n, whole := v.(int64); whole && field.Target != nil {
+			return strconv.FormatInt(n, 10), nil
+		}
 		return s.Arg(v), nil
 	}
 	if token, ok := f.Value.(string); ok && (as == "date" || as == "datetime") {
@@ -269,10 +273,7 @@ func (s *Select) compare(x string, field *Field, f Filter) (string, error) {
 		params := make([]string, len(list))
 		for i, raw := range list {
 			var err error
-			// A number is written out: the driver looks for each of a thousand names among them all.
-			if n, whole := raw.(int64); whole && field.Target != nil {
-				params[i] = strconv.FormatInt(n, 10)
-			} else if params[i], err = bind(raw); err != nil {
+			if params[i], err = bind(raw); err != nil {
 				return "", err
 			}
 		}

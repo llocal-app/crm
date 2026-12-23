@@ -213,7 +213,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts, e.Free = e.VendorHost, e.free
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding, (*Engine).learning}, parts...) {
 		part(e)
 	}
 	e.ask()
@@ -243,10 +243,6 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	_, err = db.ExecContext(ctx, Learn)
 	return e, err
 }
-
-// Learn has SQLite count what its indexes hold, where a table has grown much since it did. Without it the planner guesses between
-// the registry's partial indexes, and with a lower limit it takes a project of 50,000 records for one of a few hundred.
-const Learn = `PRAGMA analysis_limit = 10000; PRAGMA optimize = 0x10002`
 
 func (e *Engine) Start(do func(context.Context) error) { e.starts = append(e.starts, do) }
 
