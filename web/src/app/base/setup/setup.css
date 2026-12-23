@@ -176,7 +176,7 @@
 @media (max-width:899.98px){.su-t{flex-basis:260px}.su-t.wide4{flex-basis:100%}}
 @media (max-width:639.98px){
   .su{gap:var(--space-3)}
-  .su-t{flex-basis:calc(50% - 6px);padding:var(--space-4);gap:var(--space-3)}
+  .su-t,.su-t.small{flex-basis:calc(50% - 6px);padding:var(--space-4);gap:var(--space-3)}
   .su-t.wide4,.su-t.wide-p{flex-basis:100%}
   .su-n .late{white-space:normal}
   .su-p{min-height:0}
