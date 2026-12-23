@@ -56,7 +56,7 @@ import { FlowsNav } from './nav';
         <h2 class="fwl-h">{{ t('work.waits', 'What waits') }}</h2>
         <ul class="sheet wo-k" id="waits" [attr.aria-label]="t('work.waits', 'What waits')">
           @for (k of w.kinds; track k.what) {
-            <li><span class="wo-j"><b>{{ k.what }}</b>@if (k.count > 1) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: k.count }) }}</span>}</span>
+            <li><span class="wo-j"><b>{{ k.what }}</b>@if (k.count > 1) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: k.count }) }}</span>}@if (k.error) {<app-late>{{ k.error }}</app-late>}</span>
               <span class="wo-w meta">@if (k.ran_at && due(k.ran_at)) {<span>{{ t('flow.page.last_ran', 'Last ran {when}', { when: when(k.ran_at) }) }}</span>}<span [class.wo-due]="k.due">{{ !k.due ? t('work.next', 'Next {when}', { when: soon(k.next_at) }) : k.count > 1 ? t('work.n_due', '{n, number} due now', { n: k.due }) : t('work.due', 'Due now') }}</span></span></li>
           }
         </ul>

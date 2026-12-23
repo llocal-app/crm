@@ -563,6 +563,7 @@ func (e *Engine) mails() {
 	e.Handle("push_event", e.pushEvent)
 	e.Handle("booking_reminder", e.remindBooking)
 	e.Handle("cancel_event", e.cancelled)
+	e.Standing("sync_mail", "sync_calendar")
 	e.JobWords(map[string]string{"sync_mail": "Reading a person's mailbox", "chase": "Reminding of mail nobody answered", "sync_calendar": "Reading a person's calendar", "push_event": "Sending an event to a calendar",
 		"cancel_event": "Taking an event off a calendar", "booking_reminder": "Reminding of a booked meeting", "sequence": "Sending sequences' steps"})
 	e.Roads("message", base.ByOwnBox)

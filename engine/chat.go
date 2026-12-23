@@ -36,6 +36,7 @@ func (e *Engine) chats() {
 	e.Handle("slack", e.slackJob)
 	e.Handle("zoom_meetings", e.zoomMeetings)
 	e.Handle("zoom_event", e.zoomFollow)
+	e.Standing("zoom_meetings")
 	e.JobWords(map[string]string{"slack": "Answering Slack", "zoom_meetings": "Reading finished Zoom meetings", "zoom_event": "Moving or cancelling a Zoom meeting with its event",
 		"slack_watch": "Listing the Slack conversations the app is in", "slack_read": "Reading a Slack conversation"})
 	e.slacks()

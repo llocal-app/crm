@@ -313,7 +313,15 @@ func (d *Doing) Change(values map[string]any) error {
 	return d.e.Update(d.Ctx, d.V, d.on.Name, d.id, values, nil)
 }
 
-func (d *Doing) Render(parts []MergePart) (string, error) { return d.fill(d.facts(), parts) }
+func (d *Doing) Render(parts []MergePart) (string, error) {
+	var key strings.Builder
+	for _, p := range parts {
+		key.WriteString(p.Text + p.Raw + "\x00")
+	}
+	said, err := d.worded("text "+key.String(), func(d *Doing) (any, error) { return d.fill(d.facts(), parts) })
+	text, _ := said.(string)
+	return text, err
+}
 
 func (d *Doing) Eval(f *Formula) (any, error) { return d.eval(d.facts(), f) }
 

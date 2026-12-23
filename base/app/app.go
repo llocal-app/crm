@@ -76,7 +76,16 @@ func Run(s Spec) {
 		log.Fatal(err)
 	}
 	a.E.AtOnce()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		<-a.Live.stop.Done()
+		if err := a.E.Stop(); err != nil {
+			log.Printf("work under way as the app stops: %v", err)
+		}
+	}()
 	k.Run()
+	<-stopped
 }
 
 func Start(s Spec, k *kit.App) (*App, error) {
@@ -112,6 +121,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	for _, part := range s.Parts {
 		part(a)
 	}
+	e.Siblings = patient{e.Siblings}
 	a.places = placed(a.places)
 	a.seen = append(a.seen, seen...)
 	settle(a.seen)

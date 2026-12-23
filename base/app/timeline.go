@@ -216,7 +216,7 @@ func (a *App) addPiece(v *engine.Viewer, r *http.Request) (any, error) {
 	if err != nil || at < 0 {
 		return nil, engine.Refusing(http.StatusBadRequest, i18n.T("import.offset", "Say where the piece starts, as ?offset= in bytes."))
 	}
-	return a.E.AddPiece(r.Context(), v, r.PathValue("id"), at, http.MaxBytesReader(nil, r.Body, engine.UploadPiece))
+	return a.E.AddPiece(r.Context(), v, r.PathValue("id"), at, http.MaxBytesReader(nil, arriving{r.Body, r.Context()}, engine.UploadPiece))
 }
 
 // Only an image shows in the page: nothing else is ever rendered, whatever it is called.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -23,10 +24,12 @@ func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.Handl
 			as := *v
 			as.Documents, v = true, &as
 		}
-		if err == nil && v != nil && r.Method == http.MethodGet {
+		if err == nil && v != nil {
+			var in context.Context
 			var over func()
-			if over, err = a.Turn(r.Context(), v); err == nil {
+			if in, over, err = a.Turn(r.Context(), v); err == nil {
 				defer over()
+				r = r.WithContext(in)
 			}
 		}
 		var out any
@@ -109,7 +112,11 @@ func (a *App) Stream(do func(*engine.Viewer, http.ResponseWriter, *http.Request)
 		}
 		out := &started{ResponseWriter: w}
 		if err == nil {
-			err = do(v, out, r)
+			var over func()
+			if out.ctx, over, err = a.Turn(r.Context(), v); err == nil {
+				defer over()
+				err = do(v, out, r.WithContext(out.ctx))
+			}
 		}
 		var refusal *engine.Error
 		switch {
@@ -126,10 +133,12 @@ func (a *App) Stream(do func(*engine.Viewer, http.ResponseWriter, *http.Request)
 
 type started struct {
 	http.ResponseWriter
+	ctx   context.Context
 	wrote bool
 }
 
 func (s *started) Write(p []byte) (int, error) {
+	defer aside(s.ctx)()
 	s.wrote = true
 	return s.ResponseWriter.Write(p)
 }

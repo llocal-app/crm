@@ -12,6 +12,7 @@ import (
 
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/rich"
+	"github.com/llocal-app/crm/base/values"
 )
 
 type Change struct {
@@ -59,6 +60,7 @@ type Work struct {
 	Filling int64
 	Heard   []int64
 	unmets  int
+	ifs     *values.Allowance
 	soon    bool
 	rereads bool
 }

@@ -88,7 +88,7 @@ func (p *phrases) step(s string, i int) int {
 	case c == 'h' && !wordy(before) && i >= p.unsafe:
 		found := address.FindString(rest)
 		if url := bareURL(found); url != "" {
-			p.node(Text(url, Mark{"link", Attrs{Href: url}}))
+			p.node(Text(url, Mark{"link", &Attrs{Href: url}}))
 			return len(url)
 		}
 		p.unsafe = i + len(found)
@@ -178,7 +178,7 @@ func (p *phrases) open(text, sign string, count int, opens bool) {
 	p.node(Node{Type: "text"})
 	p.out[len(p.out)-1].sign, p.out[len(p.out)-1].count = text, count
 	if opens {
-		p.opened = append(p.opened, opening{len(p.out) - 1, sign, map[string]int{}})
+		p.opened = append(p.opened, opening{at: len(p.out) - 1, sign: sign})
 		p.opened = p.opened[max(0, len(p.opened)-mostOpen):]
 	}
 }
@@ -205,7 +205,10 @@ func (p *phrases) close(sign string, count int) int {
 		if n > count || n > opener.count {
 			break
 		}
-		p.mark(max(p.opened[i].at+1, p.opened[i].marked[mark]), Mark{mark, Attrs{Color: opener.Attrs.Color}})
+		p.mark(max(p.opened[i].at+1, p.opened[i].marked[mark]), Mark{mark, opener.Attrs})
+		if p.opened[i].marked == nil {
+			p.opened[i].marked = map[string]int{}
+		}
 		p.opened[i].marked[mark] = len(p.out)
 		opener = &p.out[p.opened[i].at]
 		opener.count -= n
@@ -262,7 +265,7 @@ func (p *phrases) link(rest string) int {
 		if len(p.out) == at+1 {
 			p.node(Text(to))
 		}
-		p.mark(at+1, Mark{"link", Attrs{Href: to}})
+		p.mark(at+1, Mark{"link", &Attrs{Href: to}})
 		p.out[at].Text = ""
 		p.brackets = nil // a link is in no other
 	} else {
@@ -275,24 +278,25 @@ func (p *phrases) link(rest string) int {
 
 func chip(label, to string, picture bool) (Node, bool) {
 	kind, value, _ := strings.Cut(to, ":")
-	n := Node{Type: kind}
+	n, a := Node{Type: kind}, &Attrs{}
+	n.Attrs = a
 	switch kind {
 	case "mention":
-		n.Attrs.Name = strings.TrimPrefix(label, "@")
+		a.Name = strings.TrimPrefix(label, "@")
 		if team, ok := strings.CutPrefix(value, "team-"); ok {
-			n.Attrs.Team, _ = strconv.ParseInt(team, 10, 64)
+			a.Team, _ = strconv.ParseInt(team, 10, 64)
 		} else {
-			n.Attrs.Person, _ = strconv.ParseInt(value, 10, 64)
+			a.Person, _ = strconv.ParseInt(value, 10, 64)
 		}
 	case "date":
-		n.Attrs.Day = value
+		a.Day = value
 	case "status":
-		n.Attrs = Attrs{Text: label, Color: value}
+		a.Text, a.Color = label, value
 	case "file":
 		id, width, _ := strings.Cut(value, "?width=")
-		n.Attrs.File, _ = strconv.ParseInt(id, 10, 64)
-		n.Attrs.Width, _ = strconv.Atoi(width)
-		n.Attrs.Name = label
+		a.File, _ = strconv.ParseInt(id, 10, 64)
+		a.Width, _ = strconv.Atoi(width)
+		a.Name = label
 		if picture {
 			n.Type = "media"
 		}
@@ -313,14 +317,14 @@ func (p *phrases) tag(rest string) int {
 			return len(m[0])
 		case mark != "" && m[1] == "":
 			p.open(m[0], mark, 1, true)
-			p.out[len(p.out)-1].Attrs.Color = m[3]
+			p.out[len(p.out)-1].Attrs = With(Attrs{Color: m[3]})
 			return len(m[0])
 		case mark != "" && p.close(mark, 1) == 0 || mark == "color":
 			return len(m[0])
 		}
 	}
 	if m := angled.FindStringSubmatch(rest); m != nil && Safe(m[1]) {
-		p.node(Text(m[1], Mark{"link", Attrs{Href: m[1]}}))
+		p.node(Text(m[1], Mark{"link", &Attrs{Href: m[1]}}))
 		return len(m[0])
 	}
 	p.text.WriteByte('<')
@@ -329,7 +333,7 @@ func (p *phrases) tag(rest string) int {
 
 func (p *phrases) done() []Node {
 	p.flush()
-	var nodes []Node
+	nodes := make([]Node, 0, len(p.out))
 	var text strings.Builder
 	for i, n := range p.out {
 		slices.SortFunc(n.Marks, outward)
@@ -350,5 +354,11 @@ func (p *phrases) done() []Node {
 }
 
 func alike(a, b []Mark) bool {
-	return len(a) == len(b) && !slices.ContainsFunc(a, func(m Mark) bool { return !slices.Contains(b, m) })
+	return len(a) == len(b) && !slices.ContainsFunc(a, func(m Mark) bool {
+		return !slices.ContainsFunc(b, func(other Mark) bool { return m.is(other) })
+	})
+}
+
+func (m Mark) is(other Mark) bool {
+	return m.Type == other.Type && (m.Attrs == other.Attrs || m.Attrs.Said() == other.Attrs.Said())
 }

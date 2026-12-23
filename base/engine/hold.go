@@ -92,7 +92,7 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 		return false, err
 	}
 	request, err := d.Render(st.message)
-	if err != nil {
+	if err != nil && err != errIf {
 		return false, err
 	}
 	asked := *ch

@@ -62,7 +62,7 @@ export interface Approval {
 }
 export interface Notice { id: number; kind: string; record_id: number | null; report_id?: number | null; object?: string; name?: string; subject?: string; due_date?: string; about?: string; actor_id: number | null; 'actor_id.name': string | null; body?: string; created_at: string; read_at: string | null; merge_id?: number; page?: string; says?: any; teller?: string; flow?: FlowNews; ask?: Wish }
 /** What became of a flow, for whoever looks after it, and what an Admin is asked for or has allowed. */
-export interface FlowNews { id: number; name: string; page: string; did: 'failed' | 'broken' | 'held' | 'stopped'; step?: number; why: string; said?: { key: string; args?: Record<string, any> } }
+export interface FlowNews { id: number; name: string; page: string; did: 'failed' | 'broken' | 'held' | 'stopped' | 'work'; step?: number; why: string; said?: { key: string; args?: Record<string, any> } }
 export interface Wish { what: 'flow' | 'places' | 'letters'; address?: string; flow_id?: number; flow?: string; place?: string }
 
 

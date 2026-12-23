@@ -23,7 +23,7 @@ declare module '../parts' {
 
 const news = {
   failed: (at: Args) => parts('news.failed', '“{flow}” failed at step {n}', at), broken: (at: Args) => parts('news.broken', '“{flow}” can’t run any more', at),
-  held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at),
+  held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at), work: (at: Args) => parts('news.work', '“{flow}” keeps failing', at),
 };
 const facts = (n: Notice) => app.objects[n.object ?? ''];
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };
@@ -211,6 +211,7 @@ export class Bell {
   protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (n.flow || n.teller ? 'flow' : this.hook(n) ? 'out' : ({ report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
   protected under(n: Notice & { also?: Notice[] }) {
     const kind = partOf('notice', n.kind), said = n.flow?.said;
+    if (n.flow?.did === 'work') return { text: t('job.put_off', '{why} It is tried again, an hour later at the most.', said?.args) };
     if (n.flow) return { text: said ? told(said.key, n.flow.why, said.args) : n.flow.why };
     if (n.ask) return n.ask.place ? { text: n.ask.place } : undefined;
     if (n.kind === 'said') return { text: n.body!.split('\n').slice(1).join(' ') };

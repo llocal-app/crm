@@ -235,7 +235,8 @@ func (w *Work) watch(o *Object, id int64, values map[string]any) error {
 			return err
 		}
 		if f.stops() {
-			if held, err := d.asked(f.stop, f.spec.StopAt); err != nil {
+			// One that takes too long to ask is asked by the run itself.
+			if held, err := d.asked(f.stop, f.spec.StopAt); err != nil && err != errIf {
 				return err
 			} else if held {
 				if err := w.stopRun(r.run, r.step, f, id); err != nil {

@@ -73,7 +73,7 @@ func (e *Engine) Run(ctx context.Context, v *Viewer, id int64) (*Run, error) {
 }
 
 func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...any) ([]Run, error) {
-	out := []Run{}
+	out, held := []Run{}, 0
 	err := Each(ctx, e.db, query, args, func(rows *sql.Rows) error {
 		var r Run
 		var object sql.NullString
@@ -85,7 +85,14 @@ func (e *Engine) RunsOf(ctx context.Context, v *Viewer, query string, args ...an
 		r.Object = object.String
 		out = append(out, r)
 		last := &out[len(out)-1]
-		return errors.Join(counted(steps, &last.Count), json.Unmarshal([]byte(done), &last.Steps), json.Unmarshal([]byte(inner), &last.Inner), json.Unmarshal([]byte(cause), &last.Cause), json.Unmarshal([]byte(changed), &last.Changed))
+		err := errors.Join(counted(steps, &last.Count), json.Unmarshal([]byte(done), &last.Steps), json.Unmarshal([]byte(inner), &last.Inner), json.Unmarshal([]byte(cause), &last.Cause), json.Unmarshal([]byte(changed), &last.Changed))
+		// Of many long ones the later say no more than how each step begins: one by itself is read whole.
+		if held += len(done); held > 2*logMost {
+			for i, line := range last.Steps {
+				last.Steps[i] = line.short(briefly)
+			}
+		}
+		return err
 	})
 	if err != nil {
 		return nil, err

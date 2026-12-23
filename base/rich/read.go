@@ -104,9 +104,11 @@ func Read(raw []byte) (Node, error) {
 func (n *Node) check(depth int) error {
 	s := shapes[n.Type]
 	ok := true
-	if s.attrs == nil {
-		n.Attrs = Attrs{}
-	} else if n.Attrs, ok = s.attrs(n.Attrs); !ok {
+	if a := n.Attrs.Said(); s.attrs == nil {
+		n.Attrs = nil
+	} else if a, ok = s.attrs(a); ok {
+		n.Attrs = With(a)
+	} else {
 		return fmt.Errorf("a %s has attributes it cannot have", n.Type)
 	}
 	if (n.Type == "text") != (n.Text != "") {
@@ -139,19 +141,19 @@ func (n *Node) check(depth int) error {
 func (n *Node) checkMarks() error {
 	for i := range n.Marks {
 		m := &n.Marks[i]
-		href, color := m.Attrs.Href, m.Attrs.Color
-		m.Attrs = Attrs{}
+		href, color := m.Attrs.Said().Href, m.Attrs.Said().Color
+		m.Attrs = nil
 		switch {
 		case !slices.Contains(marks, m.Type):
 			return fmt.Errorf("there is no mark called %q", m.Type)
 		case m.Type == "link" && !Safe(href):
 			return fmt.Errorf("%q is not an address a link can go to", href)
 		case m.Type == "link":
-			m.Attrs.Href = href
+			m.Attrs = &Attrs{Href: href}
 		case m.Type == "color" && !slices.Contains(colors, color):
 			return fmt.Errorf("%q is not a colour words can have", color)
 		case m.Type == "color":
-			m.Attrs.Color = color
+			m.Attrs = &Attrs{Color: color}
 		}
 	}
 	slices.SortStableFunc(n.Marks, outward)

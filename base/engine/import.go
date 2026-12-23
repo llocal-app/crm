@@ -211,6 +211,7 @@ const importRun = "import_run"
 
 func (e *Engine) imports() {
 	e.Signal(importRun, false)
+	e.Standing("import_owners")
 	e.jobs["import_pull"], e.jobs["import_try"] = e.PullJob, e.tryJob
 	e.jobs["import_stage"], e.jobs["import_load"], e.jobs["import_undo"], e.jobs["import_owners"] = e.stageJob, e.loadJob, e.undoJob, e.ownersJob
 	e.jobs["import_tidy"] = func(_ context.Context, j *Job) error {

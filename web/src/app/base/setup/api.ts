@@ -83,7 +83,7 @@ export interface Run {
 export interface RunLine extends Done { id: number; about_id: number; about_object?: string; about_name?: string }
 export interface FlowChange { flow_id?: number; flow: string; did: string; by: string | null; is_active?: boolean; version?: number; address?: string }
 export interface Logged { at: string; run?: Run; change?: FlowChange }
-export interface Work { runs_by_itself: boolean; ticked_at: string | null; due: number; later: number; gave_up: number; kinds: { what: string; count: number; due: number; next_at: string; ran_at: string | null }[] }
+export interface Work { runs_by_itself: boolean; ticked_at: string | null; due: number; later: number; gave_up: number; kinds: { what: string; count: number; due: number; error?: string; next_at: string; ran_at: string | null }[] }
 export interface Stuck { id: number; kind: string; what: string; about: string; error: string; tries: number; failed_at: string; clash?: { field: string; plural: string; value: string; records: { id: number; object: string; name: string }[] } }
 export interface SlackChannel { id: string; name: string; is_private: boolean; is_shared: boolean }
 export interface SlackRoom {

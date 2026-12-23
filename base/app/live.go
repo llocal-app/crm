@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -25,6 +26,7 @@ type Hub struct {
 	mu      sync.Mutex
 	pages   map[*page]bool
 	waiting []note
+	full    int // as many as wait before the same told twice is looked for again
 	telling bool
 	known   map[string]*engine.Viewer // whose the pages are, by what they may do at `at`
 	at      string
@@ -63,16 +65,19 @@ func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.C
 }
 
 func (h *Hub) publish(events ...engine.Event) {
+	notes := make([]note, len(events))
+	for i, on := range events {
+		notes[i] = note{on: on}
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	for _, on := range events {
-		h.say(note{on: on})
-	}
+	h.say(notes...)
 }
 
-func (h *Hub) say(n note) {
-	if h.waiting = append(h.waiting, n); len(h.waiting) > 100 {
+func (h *Hub) say(notes ...note) {
+	if h.waiting = append(h.waiting, notes...); len(h.waiting) > h.full {
 		h.waiting = fewer(h.waiting)
+		h.full = max(100, 2*len(h.waiting))
 	}
 	if !h.telling {
 		h.telling = true
@@ -89,7 +94,9 @@ func fewer(notes []note) []note {
 			}
 		}
 	}
-	slices.SortFunc(notes, func(a, b note) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	slices.SortFunc(notes, func(a, b note) int {
+		return cmp.Or(strings.Compare(a.word, b.word), strings.Compare(a.on.Object, b.on.Object), cmp.Compare(a.on.ID, b.on.ID))
+	})
 	return slices.Compact(notes)
 }
 

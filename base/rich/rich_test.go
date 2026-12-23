@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
@@ -214,6 +215,24 @@ func TestNoTextTakesLong(t *testing.T) {
 		})
 		if cells > 2*padded {
 			t.Errorf("%s: %d bytes make %d cells", name, len(table), cells)
+		}
+	}
+}
+
+// A note is read in memory that stands in some proportion to it: eight at once would fill a small machine.
+func TestATextIsNoGreatLoad(t *testing.T) {
+	made := func() uint64 {
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		return m.TotalAlloc
+	}
+	for _, bit := range []string{"**a** _b_ `c` ", "*a", "a<br>", "- a\n", "|a|b|\n|-|-|\n"} {
+		was := made()
+		if _, err := From(strings.Repeat(bit, MaxText/len(bit))); err != nil {
+			t.Fatal(err)
+		}
+		if took := made() - was; took > 100<<20 {
+			t.Errorf("%d KB of %q takes %d MB", MaxText>>10, bit, took>>20)
 		}
 	}
 }

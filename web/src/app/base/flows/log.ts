@@ -164,7 +164,7 @@ export class FlowLog {
   }
   protected ended(r: Run) { return runEnded(r.outcome || r.state); }
   protected whyDone(r: Run) {
-    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), unmet: t('flow.why_unmet', 'What its If asks didn’t hold, so it did nothing.'), errors: t('flow.why_errors', 'It went on past what couldn’t be done.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
+    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), unmet: r.error ? t('flow.if_worn', 'What its If asks takes more work than somebody’s change may wait for, so it did nothing.') : t('flow.why_unmet', 'What its If asks didn’t hold, so it did nothing.'), errors: t('flow.why_errors', 'It went on past what couldn’t be done.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
   }
   protected seconds(r: Run) { return Math.max(1, Math.round((r.worked_ms ?? 0) / 1000)); }
   protected left(until: string) { return span((new Date(until).getTime() - Date.now()) / 60_000); }

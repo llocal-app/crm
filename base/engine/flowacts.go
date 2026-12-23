@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,6 +66,9 @@ func doKeep(d *Doing) error {
 	}
 	name := d.st.Step.Name
 	d.r.kept.Values[name] = value
+	if all, _ := json.Marshal(d.r.kept.Values); len(all) > values.TextMost {
+		return Refusing(400, i18n.T("flow.keep_all", "All that a flow keeps comes to {n, number} characters at the most.", "n", values.TextMost))
+	}
 	if d.r.kept.Aside = slices.DeleteFunc(slices.Clone(d.r.kept.Aside), func(x string) bool { return x == name }); d.r.told {
 		d.r.kept.Aside = append(d.r.kept.Aside, name)
 	}

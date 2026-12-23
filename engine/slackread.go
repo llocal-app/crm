@@ -949,4 +949,5 @@ func (e *Engine) TieSlack(ctx context.Context, v *base.Viewer, channel string, t
 func (e *Engine) slacks() {
 	e.Handle("slack_watch", e.slackWatch)
 	e.Handle("slack_read", e.slackRead)
+	e.Standing("slack_watch", "slack_read")
 }

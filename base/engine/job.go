@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"log"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/llocal-app/crm/base/i18n"
@@ -37,8 +40,12 @@ func (e *Engine) JobKinds() map[string]string {
 
 func (e *Engine) Handle(kind string, run func(context.Context, *Job) error) { e.jobs[kind] = run }
 
+// Standing is work that comes round by itself: where it fails it is put off, longer each time, and never given up.
+func (e *Engine) Standing(kinds ...string) { e.standing = append(e.standing, kinds...) }
+
 func (e *Engine) Repeat(kind string, run func(context.Context, *Job) error, first func() time.Time) {
 	e.jobs[kind] = run
+	e.Standing(kind)
 	e.Start(func(ctx context.Context) error {
 		_, err := e.db.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES (?, '', ?) ON CONFLICT (kind, about) DO NOTHING`, kind, first().UTC().Format(Stamp))
 		return err
@@ -89,22 +96,29 @@ const triesMost = 5
 var jobFor = 4 * time.Minute
 
 func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
+	if e.hands.stopping.Load() {
+		return false, nil
+	}
 	now := e.Stamp()
 	var due int
 	if err := e.db.QueryRowContext(ctx, `SELECT 1 FROM job WHERE failed_at IS NULL AND run_at <= ? AND (lease_ends_at IS NULL OR lease_ends_at < ?) AND ?3 IN (0, id) LIMIT 1`, now, now, only).Scan(&due); err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
 	j := &Job{Progress: map[string]int64{}}
-	var progress string
+	var progress, lease string
+	var ran sql.NullString
 	var tries int
-	lease := e.Now().Add(5 * time.Minute).UTC().Format(Stamp)
-	// A try counts as it is taken: work the app doesn't live through never comes back to say so.
-	err := e.db.QueryRowContext(ctx, `UPDATE job SET lease_ends_at = ?, tries = tries + 1 WHERE id = (SELECT id FROM job WHERE failed_at IS NULL AND run_at <= ?2
-		AND (lease_ends_at IS NULL OR lease_ends_at < ?2) AND ?3 IN (0, id) ORDER BY run_at, id LIMIT 1) RETURNING id, kind, about, progress, tries`,
-		lease, now, only).Scan(&j.ID, &j.Kind, &j.About, &progress, &tries)
+	// A try counts as it is taken: work the app doesn't live through never comes back to say so, and standing work is then taken
+	// up again later each time.
+	err := e.db.QueryRowContext(ctx, `UPDATE job SET tries = tries + 1, lease_ends_at = strftime('%Y-%m-%dT%H:%M:%SZ', ?1, '+' || iif(kind IN (`+inList(e.standing)+`), max(5, min((tries + 1) * (tries + 1), 60)), 5) || ' minutes')
+		WHERE id = (SELECT id FROM job WHERE failed_at IS NULL AND run_at <= ?1 AND (lease_ends_at IS NULL OR lease_ends_at < ?1) AND ?2 IN (0, id) ORDER BY run_at, id LIMIT 1)
+		RETURNING id, kind, about, progress, tries, lease_ends_at, ran_at`, now, only).Scan(&j.ID, &j.Kind, &j.About, &progress, &tries, &lease, &ran)
 	if err != nil {
 		return false, Ignore(err, sql.ErrNoRows)
 	}
+	at, unsaid := e.hands.take(j.ID, lease)
+	tries -= unsaid
+	standing := slices.Contains(e.standing, j.Kind)
 	json.Unmarshal([]byte(progress), &j.Progress)
 	run := e.jobs[j.Kind]
 	if run == nil {
@@ -113,40 +127,130 @@ func (e *Engine) work(ctx context.Context, only int64) (bool, error) {
 			return fmt.Errorf("this version does not know the job %q", j.Kind)
 		}
 	}
-	if tries > triesMost {
+	lost := i18n.T("job.lost", "The app stopped each of the {n} times this was tried.", "n", triesMost)
+	if tries > triesMost && !standing {
 		j.Stop = true
-		err = Refusing(500, i18n.T("job.lost", "The app stopped each of the {n} times this was tried.", "n", triesMost))
+		err = Refusing(500, lost)
 		if j.Kind == "flow_run" {
 			if failed := e.lostRun(ctx, j, err.Error()); failed != nil {
+				e.hands.leave(at, failed)
 				return true, failed
 			}
 		}
 	} else {
+		if tries > triesMost {
+			e.keepsFailing(ctx, j, ran.String, lost.String())
+		}
 		during, over := context.WithTimeout(ctx, jobFor)
 		err = trying(func() error { return run(during, j) })
 		over()
 	}
+	ctx = context.WithoutCancel(ctx)
 	saved, _ := json.Marshal(j.Progress)
+	ends := func(query string, args ...any) error {
+		_, err := e.db.ExecContext(ctx, query+` WHERE id = ? AND lease_ends_at = ?`, append(args, j.ID, e.hands.leased(at))...)
+		e.hands.leave(at, err)
+		return err
+	}
 	switch {
-	case err != nil && (j.Stop || tries >= triesMost):
-		if _, err := e.db.ExecContext(ctx, `UPDATE job SET error = ?, failed_at = ?, lease_ends_at = NULL WHERE id = ? AND lease_ends_at = ?`, err.Error(), now, j.ID, lease); err != nil {
+	case err != nil && (j.Stop || tries >= triesMost && !standing):
+		if err := ends(`UPDATE job SET error = ?, failed_at = ?, tries = ?, lease_ends_at = NULL`, err.Error(), now, tries); err != nil {
 			return true, err
 		}
 		return true, e.Load(ctx)
 	case err != nil:
-		_, err = e.db.ExecContext(ctx, `UPDATE job SET error = ?, run_at = ?, lease_ends_at = NULL, progress = ? WHERE id = ? AND lease_ends_at = ?`,
-			err.Error(), e.Now().Add(time.Duration(tries)*time.Duration(tries)*time.Minute).UTC().Format(Stamp), string(saved), j.ID, lease)
-		return true, err
+		if tries >= triesMost {
+			e.keepsFailing(ctx, j, ran.String, err.Error())
+		}
+		return true, ends(`UPDATE job SET error = ?, run_at = ?, tries = ?, lease_ends_at = NULL, progress = ?`,
+			err.Error(), e.Now().Add(time.Duration(min(tries*tries, 60))*time.Minute).UTC().Format(Stamp), tries, string(saved))
 	case j.Done:
-		_, err = e.db.ExecContext(ctx, `DELETE FROM job WHERE id = ? AND lease_ends_at = ?`, j.ID, lease)
-		return true, err
+		return true, ends(`DELETE FROM job`)
 	}
 	next := now
 	if !j.Next.IsZero() {
 		next = j.Next.UTC().Format(Stamp)
 	}
-	_, err = e.db.ExecContext(ctx, `UPDATE job SET progress = ?, run_at = ?, ran_at = ?, lease_ends_at = NULL, tries = 0, error = '' WHERE id = ? AND lease_ends_at = ?`, string(saved), next, now, j.ID, lease)
-	return true, err
+	return true, ends(`UPDATE job SET progress = ?, run_at = ?, ran_at = ?, lease_ends_at = NULL, tries = 0, error = ''`, string(saved), next, now)
+}
+
+// keepsFailing tells the Admins, once until it works again, of standing work that fails each time.
+func (e *Engine) keepsFailing(ctx context.Context, j *Job, since, why string) {
+	said := i18n.T("job.put_off", "{why} It is tried again, an hour later at the most.", "why", why)
+	body, _ := json.Marshal(map[string]any{"flow": FlowNews{Did: "work", Name: cmp.Or(e.jobWords[j.Kind], j.Kind), Page: "/setup/flows/work", Why: said.String(), Said: &said}})
+	if err := e.Write(ctx, nil, func(w *Work) error {
+		people, err := w.admins()
+		for _, p := range people {
+			if err == nil {
+				err = w.ring(p, "failed_job", nil, nil, fmt.Sprint("job:", j.ID, ":", since), string(body), true)
+			}
+		}
+		return err
+	}); err != nil {
+		log.Printf("telling that work keeps failing: %v", err)
+	}
+}
+
+// hands are the jobs this app is at work on, and the tries of each that ended here and couldn't be written down.
+type hands struct {
+	stopping atomic.Bool
+	mu       sync.Mutex
+	at       map[*inHand]bool
+	unsaid   map[int64]int
+}
+
+type inHand struct {
+	id    int64
+	lease string
+}
+
+func (h *hands) take(id int64, lease string) (of *inHand, unsaid int) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	of = &inHand{id, lease}
+	h.at[of] = true
+	return of, h.unsaid[id]
+}
+
+func (h *hands) leased(of *inHand) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return of.lease
+}
+
+func (h *hands) leave(of *inHand, err error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if delete(h.at, of); err != nil {
+		h.unsaid[of.id]++
+	} else {
+		delete(h.unsaid, of.id)
+	}
+}
+
+// Stop is for an app that was asked to stop: it takes up no more work, and what it is at counts as no try and is due again at
+// once, unless it ends before the app does. It has a way of its own into the database, which may be closing.
+func (e *Engine) Stop() error {
+	h := &e.hands
+	h.stopping.Store(true)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.at) == 0 {
+		return nil
+	}
+	db, err := sql.Open("sqlite", e.file+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	again := e.Now().Add(soon).UTC().Format(Stamp)
+	for of := range h.at {
+		if _, err := db.Exec(`UPDATE job SET tries = max(tries - 1, 0), lease_ends_at = ? WHERE id = ? AND lease_ends_at = ?`, again, of.id, of.lease); err != nil {
+			return err
+		}
+		of.lease = again
+	}
+	return nil
 }
 
 // trying has a crash be the job's own failure, told and tried again as any other, or it would take the app with it.
@@ -288,6 +392,7 @@ type Kind struct {
 	Due   int     `json:"due"`
 	Next  string  `json:"next_at"`
 	Ran   *string `json:"ran_at"`
+	Error string  `json:"error,omitempty"` // of work that keeps failing, and is put off
 }
 
 func (e *Engine) WorkState(ctx context.Context, v *Viewer) (*WorkState, error) {
@@ -306,10 +411,10 @@ func (e *Engine) WorkState(ctx context.Context, v *Viewer) (*WorkState, error) {
 		s.ByItself = e.Now().Sub(at) < 20*time.Minute
 	}
 	s.Kinds = []Kind{}
-	return &s, Each(ctx, e.db, `SELECT kind, count(*), sum(run_at <= ?1), min(run_at), max(ran_at) FROM job WHERE failed_at IS NULL GROUP BY kind ORDER BY min(run_at), kind`, []any{now}, func(rows *sql.Rows) error {
+	return &s, Each(ctx, e.db, `SELECT kind, count(*), sum(run_at <= ?1), min(run_at), max(ran_at), max(iif(tries >= ?2, error, '')) FROM job WHERE failed_at IS NULL GROUP BY kind ORDER BY min(run_at), kind`, []any{now, triesMost}, func(rows *sql.Rows) error {
 		var k Kind
 		var kind string
-		err := rows.Scan(&kind, &k.Count, &k.Due, &k.Next, &k.Ran)
+		err := rows.Scan(&kind, &k.Count, &k.Due, &k.Next, &k.Ran, &k.Error)
 		k.What = cmp.Or(e.jobWords[kind], kind)
 		s.Kinds = append(s.Kinds, k)
 		return err

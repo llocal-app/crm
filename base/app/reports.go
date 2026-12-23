@@ -32,6 +32,7 @@ func (a *App) reportRoutes(on shared) {
 	on.Get("/api/reports/{id}/schedule", a.As(a.schedule))
 	on.Put("/api/reports/{id}/schedule", a.As(a.setSchedule))
 	a.E.Handle("report_send", a.sendReport)
+	a.E.Standing("report_send")
 	on.Tool("GET /api/reports", kit.Tool{Name: "list_reports", Title: "List reports",
 		Description: "The reports the person may open, their own and the shared ones, the ready-made among them: " +
 			"each one's id, name, folder, the object it is of, its definition and whom it is shared with. kinds are the reports {app} works out itself, with the inputs each asks for. Run one with run_report."})

@@ -37,7 +37,7 @@ func (v View) all(b *strings.Builder, nodes []Node) {
 }
 
 func (v View) one(b *strings.Builder, n Node) {
-	a := n.Attrs
+	a := n.Attrs.Said()
 	around := func(tag, attrs string) {
 		b.WriteString("<" + tag + attrs + ">")
 		v.all(b, n.Content)
@@ -87,14 +87,14 @@ func (v View) inline(b *strings.Builder, n Node) {
 		tag, attrs := plainTags[m.Type], ""
 		switch m.Type {
 		case "link":
-			tag, attrs = "a", ` href="`+html.EscapeString(m.Attrs.Href)+`" rel="noopener noreferrer" target="_blank"`
+			tag, attrs = "a", ` href="`+html.EscapeString(m.Attrs.Said().Href)+`" rel="noopener noreferrer" target="_blank"`
 		case "color":
-			tag, attrs = "span", ` style="color:`+inks[m.Attrs.Color]+`"`
+			tag, attrs = "span", ` style="color:`+inks[m.Attrs.Said().Color]+`"`
 		}
 		b.WriteString("<" + tag + attrs + ">")
 		shut = "</" + tag + ">" + shut
 	}
-	a := n.Attrs
+	a := n.Attrs.Said()
 	switch n.Type {
 	case "hardBreak":
 		b.WriteString("<br>")
@@ -133,12 +133,12 @@ func (v View) keyed(text string) string {
 }
 
 func (v View) file(n Node) string {
-	href, shown := v.File(n.Attrs.File)
-	name := html.EscapeString(n.Attrs.Name)
+	href, shown := v.File(n.Attrs.Said().File)
+	name := html.EscapeString(n.Attrs.Said().Name)
 	href = html.EscapeString(href)
 	size := ""
-	if n.Attrs.Width > 0 {
-		size = fmt.Sprintf(` width="%d"`, n.Attrs.Width)
+	if n.Attrs.Said().Width > 0 {
+		size = fmt.Sprintf(` width="%d"`, n.Attrs.Said().Width)
 	}
 	switch {
 	case href == "":

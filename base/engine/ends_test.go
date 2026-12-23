@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"runtime"
 	"runtime/debug"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/llocal-app/crm/base/define"
 )
 
 // Work the app never comes back from is given up like any other that fails, and says so. Goexit is that end for one runner.
@@ -48,6 +51,110 @@ func TestWorkThatEndsTheApp(t *testing.T) {
 	}
 	if got := y.said(flow); got != "failed:\n"+said {
 		t.Errorf("the flow's log says %s", got)
+	}
+}
+
+// Work that comes round by itself is put off and never given up, whatever becomes of it, and the Admins are told once each time.
+func TestStandingWorkIsNeverGivenUp(t *testing.T) {
+	y, came := newQuay(t), []time.Time{}
+	y.Standing("rounds")
+	does := func(what func() error) {
+		y.Handle("rounds", func(_ context.Context, j *Job) error {
+			came, j.Next = append(came, y.Now()), y.Now().Add(time.Minute)
+			return what()
+		})
+	}
+	if err := y.Queue(t.Context(), y.db, "rounds", "", y.Now()); err != nil {
+		t.Fatal(err)
+	}
+	pass := func(d time.Duration, between func()) {
+		for until := y.Now().Add(d); y.Now().Before(until); {
+			over := make(chan struct{})
+			go func() {
+				defer close(over)
+				y.Work(t.Context())
+			}()
+			<-over
+			between()
+			now := y.Now().Add(time.Minute)
+			y.Now = func() time.Time { return now }
+		}
+	}
+	told := func(what string, rings int) {
+		t.Helper()
+		if y.one(`SELECT count(*) FROM job WHERE kind = 'rounds' AND failed_at IS NOT NULL`) != "0" {
+			t.Errorf("%s: it is given up", what)
+		}
+		if got := y.one(`SELECT count(*) / count(DISTINCT user_id) FROM notification WHERE kind = 'failed_job'`); got != fmt.Sprint(rings) {
+			t.Errorf("%s: each Admin is told %s times", what, got)
+		}
+	}
+	nothing := func() {}
+	works := func() { does(func() error { return nil }) }
+	stops := func() { does(func() error { runtime.Goexit(); return nil }) }
+
+	stops()
+	pass(12*time.Hour, nothing)
+	if last := came[len(came)-1].Sub(came[len(came)-2]); last != 61*time.Minute || len(came) > 20 {
+		t.Errorf("the app stopped at it %d times, the last %s after the one before", len(came), last)
+	}
+	told("stopped at each time", 1)
+	works()
+	pass(3*time.Hour, nothing)
+	told("working again", 1)
+	does(func() error { return errors.New("No road to the host.") })
+	came = nil
+	pass(12*time.Hour, nothing)
+	if last := came[len(came)-1].Sub(came[len(came)-2]); last != time.Hour {
+		t.Errorf("it failed %d times, the last %s after the one before", len(came), last)
+	}
+	told("failing each time", 2)
+	if got := y.one(`SELECT body FROM notification WHERE kind = 'failed_job' ORDER BY id DESC LIMIT 1`); !strings.Contains(got, "No road to the host. It is tried again, an hour later at the most.") {
+		t.Errorf("the bell says %s", got)
+	}
+	works()
+	pass(2*time.Hour, nothing)
+
+	// An app asked to stop, as when it is updated, stopped at nothing.
+	stops()
+	came = nil
+	pass(time.Hour, func() {
+		if err := y.Stop(); err != nil {
+			t.Fatal(err)
+		}
+		y.hands.stopping.Store(false)
+	})
+	if len(came) != 60 || y.one(`SELECT tries FROM job WHERE kind = 'rounds'`) != "0" {
+		t.Errorf("an app stopped each minute came to it %d times, with %s tries", len(came), y.one(`SELECT tries FROM job WHERE kind = 'rounds'`))
+	}
+	told("asked to stop", 2)
+}
+
+// Work done that can't be written down, as on a full disk, is no work the app stopped at.
+func TestAFullDiskIsNoFailure(t *testing.T) {
+	y, done := newQuay(t), 0
+	y.Handle("once", func(_ context.Context, j *Job) error { done++; j.Done = true; return nil })
+	if err := y.Queue(t.Context(), y.db, "once", "", y.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := y.db.Exec(`CREATE TRIGGER full BEFORE DELETE ON job BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	hour := func() {
+		for range 60 {
+			y.Work(t.Context())
+			now := y.Now().Add(time.Minute)
+			y.Now = func() time.Time { return now }
+		}
+	}
+	hour()
+	if got := y.one(`SELECT coalesce(failed_at, 'goes on') || error FROM job WHERE kind = 'once'`); got != "goes on" || done < 9 {
+		t.Errorf("after an hour with no room, done %d times: %s", done, got)
+	}
+	y.db.Exec(`DROP TRIGGER full`)
+	hour()
+	if got := y.one(`SELECT count(*) FROM job WHERE kind = 'once'`); got != "0" {
+		t.Error("with room again it isn't done with")
 	}
 }
 
@@ -105,8 +212,25 @@ func TestWhatIsKeptInMemoryHasASize(t *testing.T) {
 			t.Errorf("%s: %v; want %s", what, err, x.want)
 		}
 	}
+	if _, err := y.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO _list_view (object_id, name, scope, columns, position, user_id, created_at, updated_at)
+		SELECT (SELECT id FROM _object WHERE name = 'boat'), 'Moved ' || i, 'all', '[]', i, 1, '2026-03-06T09:00:00Z', '2026-03-06T09:00:00Z' FROM n; INSERT INTO share (kind, thing, audience) SELECT 'view', id, 'everyone' FROM _list_view WHERE name LIKE 'Moved %'`, viewsMost); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := y.SaveView(ctx, y.ada, "boat", mine); err != nil {
-		t.Error("somebody else's view, once Cal has as many as one may:", err)
+		t.Error("Ada's own view, once as many are for everybody:", err)
+	}
+}
+
+// A view that is too long stops nothing but itself.
+func TestALongViewIsLeftOut(t *testing.T) {
+	t.Parallel()
+	start := newApp(t)
+	start(harbor)
+	more := harbor
+	more.Objects = append(slices.Clone(harbor.Objects), define.Object{Name: "buoy", Label: "Buoy", Fields: []define.Field{define.Text("name", "Buoy")}, Views: []define.View{
+		{Name: "Far", Filters: []define.Filter{define.Where("name", "contains", strings.Repeat("a", 2*viewLongest))}}, {Name: "Near", Filters: []define.Filter{define.Where("name", "contains", "a")}}}})
+	if got := (&quay{Engine: start(more), t: t}).one(`SELECT group_concat(name) FROM _list_view WHERE name IN ('Far', 'Near')`); got != "Near" {
+		t.Errorf("made: %s", got)
 	}
 }
 
