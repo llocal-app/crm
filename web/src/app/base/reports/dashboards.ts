@@ -182,9 +182,9 @@ export class Dashboards {
   protected readonly periods = computed(() => {
     const also = (...tokens: string[]) => (this.api.cat()?.company.fiscal_year_month !== 1 ? tokens : []);
     return ['', 'this_quarter', ...also('this_calendar_quarter'), 'this_month', 'last_30_days', 'last_90_days', 'last_quarter', ...also('last_calendar_quarter'), 'last_month', 'this_year', ...also('this_calendar_year')]
-      .map(k => [k, this.periodSaid(k)] as [string, string]);
+      .map(k => [k, k ? this.periodSaid(k) : t('dash.each_own', 'Each its own')] as [string, string]);
   });
-  protected periodSaid(k: string) { return k ? spanSaid(this.api, k) : t('dash.each_own', 'Each its own'); }
+  protected periodSaid(k: string) { return k ? spanSaid(this.api, k) : t('dash.dates', 'Dates'); }
   protected readonly widths = widths;
 
   readonly id = input<string>();
@@ -349,7 +349,7 @@ export class Dashboards {
     return out;
   });
   protected nothing() {
-    const period = lower(this.periodName()), every = this.empties().size === this.placed().length;
+    const period = this.period() && lower(this.periodName()), every = this.empties().size === this.placed().length;
     if (every) return this.whose() === 'mine' ? t('dash.nothing_mine', 'Nothing of yours {period}', { period }) : t('dash.nothing', 'Nothing {period}', { period });
     return t('dash.nothing_in', '{mine, select, yes {Nothing of yours {period} in {tiles}} other {Nothing {period} in {tiles}}}', { mine: this.whose() === 'mine' ? 'yes' : 'no', period, tiles: this.emptyNames() });
   }

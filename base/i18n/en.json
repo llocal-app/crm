@@ -608,6 +608,7 @@
   "dash.copy": "Make a copy",
   "dash.copy_of": "Copy of {name}",
   "dash.dated": "{field, lower} {period}",
+  "dash.dates": "Dates",
   "dash.delete": "Delete the dashboard",
   "dash.delete_ask": "Delete this dashboard?",
   "dash.delete_what": "“{name}” goes for everyone who could open it. Its reports stay.",

@@ -29,7 +29,8 @@
 .pl-svg .slot{fill:transparent}
 .pl-svg .bar{cursor:pointer;outline:0;transition:opacity var(--fast) var(--ease-out)}
 .pl-svg .bar:focus-visible{stroke:var(--ink);stroke-width:2}
-.pl-svg .fig{fill:var(--ink);font-weight:var(--weight-strong);paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.pl-svg .fig{fill:var(--ink);font-weight:var(--weight-strong);paint-order:stroke;stroke:var(--ground);stroke-width:3px}
+.pl-svg.on-card .fig{stroke:var(--surface)}
 .pl-svg .fig.first{fill:var(--ink-mute);font-weight:var(--weight-medium)}
 .pl-now{position:absolute;display:grid;margin:0;padding-inline-start:14px;translate:0 -10px;font-weight:var(--weight-strong);line-height:1.35;white-space:nowrap;pointer-events:none}
 .pl-now.before{translate:-100% -100%;padding:0;text-align:right}

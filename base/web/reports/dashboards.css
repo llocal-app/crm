@@ -1,6 +1,7 @@
 .db-head{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);margin-bottom:var(--space-5)}
 .db-name{display:inline-flex;align-items:center;gap:8px;min-height:40px;border-radius:10px;cursor:pointer}
-.db-name h1{font-size:var(--b);font-weight:var(--weight-heavy)}
+.db-name{min-width:0}
+.db-name h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .db-name .i{color:var(--ink-mute)}
 .db-name:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 .db-pick{display:flex;align-items:center;gap:var(--space-2)}
@@ -13,12 +14,12 @@
 .db-tile.w3{grid-column:span 4}
 .db-tile.w4{grid-column:span 6}
 .db-tile.lift{box-shadow:var(--shadow-pop);rotate:.6deg;z-index:2}
-.db-th{display:flex;align-items:center;gap:10px;min-height:32px;margin-bottom:var(--space-3)}
-.db-th h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.db-th{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:0 10px;min-height:32px;margin-bottom:var(--space-3);padding-inline-end:22px}
+.db-th h2{flex:1 1 auto;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .db-when{display:block;margin-top:1px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .db-hours{font-weight:var(--weight-medium)}
 .db-title{flex:1 1 200px;min-width:0;height:36px}
-.db-grid.editing .db-th{flex-wrap:wrap}.db-grid.editing .db-tools{margin-inline-start:auto}
+.db-grid.editing .db-th{padding-inline-end:0}.db-grid.editing .db-tools{margin-inline-start:auto}
 @media (hover:hover){.db-th h2 a:hover{color:var(--accent-ink)}}
 .db-fig{font-size:18px;font-weight:var(--weight-strong);white-space:nowrap}
 .db-fig.behind{color:var(--warn)}
@@ -59,7 +60,7 @@
 
 .db-tile.shut{align-self:start}
 .db-tile.shut .db-th{margin-bottom:0}
-.db-fold{flex:none;margin-inline-end:-10px;color:var(--ink-mute)}
+.db-fold{position:absolute;inset-block-start:0;inset-inline-end:-10px;color:var(--ink-mute)}
 .db-wall .db-fold{display:none}
 @media (hover:hover){.db-tile:not(.shut) .db-fold:not(:focus-visible){opacity:0}.db-tile:hover .db-fold{opacity:1}}
 .db-about{margin:calc(-1 * var(--space-2)) 0 var(--space-3)}

@@ -85,7 +85,7 @@ let pen: CanvasRenderingContext2D | undefined;
             <li>
               <button type="button" class="ch-row" [attr.aria-label]="k.label + ': ' + say(k.value) + ', ' + noun(k.cell.count)" (click)="pick(k.at, k.label, k.cell)" (pointermove)="hover($event, k.label, [{ label: m.name, value: avg(k.cell, say(k.value, true)) }, { label: nouns(), value: count(k.cell.count) }])">
                 <span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span>
-                <svg class="ch-b" aria-hidden="true"><rect [attr.width]="part(k.value, m.most)" height="100%" rx="4" [attr.fill]="k.color" /></svg>
+                <svg class="ch-b" aria-hidden="true"><rect [attr.width]="part(k.value, most())" height="100%" rx="4" [attr.fill]="k.color" /></svg>
                 <b class="ch-v">{{ k.none ? '–' : say(k.value) }}</b>
                 @if (m.seconds) {<span class="ch-s">{{ k.second }}</span>}
               </button>
@@ -121,7 +121,7 @@ let pen: CanvasRenderingContext2D | undefined;
             <li class="ch-row">
               <span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span>
               <svg class="ch-b" role="group" [attr.aria-label]="k.label">
-                @for (p of spread(k, rested() ? openMost() : m.most); track $index) {
+                @for (p of spread(k, rested() ? openMost() : most()); track $index) {
                   <rect class="ch-p" tabindex="0" role="button" [attr.aria-label]="k.label + ', ' + p.part.label + ': ' + say(p.part.value)" [attr.x]="p.x + '%'" [attr.width]="p.w + '%'" height="100%" [attr.fill]="p.part.color"
                     (click)="pick(p.part.at, k.label + ' · ' + p.part.label, p.part.cell)" (keydown.enter)="pick(p.part.at, k.label + ' · ' + p.part.label, p.part.cell)"
                     (pointermove)="hover($event, k.label, [{ color: p.part.color, label: p.part.label, value: say(p.part.value, true) }, { label: nouns(), value: count(p.part.cell.count) }])" />
@@ -304,10 +304,8 @@ export class Chart {
       else if (inner?.length) parts = (r.children ?? []).map(c => { const j = inner.findIndex(k => k.value === c.value); return { label: series[j].label, value: this.num(c), color: series[j].color, cell: c, at: [{ value: r.value }, { value: c.value }] }; });
       return { label, value: this.num(r), color: own[i] ?? mute, cell: r, at, parts, second: second?.kind === 'percent' && r.values[1] != null ? this.reports.figure(r.values[1], 'percent') : undefined, none: this.missing(r), partial: unfinished(r, level), tone: r.tone };
     });
-    const stacked = this.drawn() === 'stacked' || this.drawn() === 'columns';
-    const most = Math.max(0, ...marks.map(k => (stacked ? k.parts.reduce((s, p) => s + Math.max(0, p.value), 0) : k.value)));
     const legend = all.map(k => series[keys.indexOf(k)]);
-    return { name, marks, series, legend, most, total: this.num(a.totals), seconds: marks.some(k => k.second) && a.rows.some(r => Number(r.values[1]) > 0) };
+    return { name, marks, series, legend, total: this.num(a.totals), seconds: marks.some(k => k.second) && a.rows.some(r => Number(r.values[1]) > 0) };
   });
 
   private readonly plots = computed(() => plotted.some(p => p === this.kind()) && !!this.answer().rows.length);
@@ -325,6 +323,8 @@ export class Chart {
   protected readonly openMost = computed(() => Math.max(1, ...this.model().marks.filter(k => !this.done(k)).map(k => k.parts.reduce((s, p) => s + Math.max(0, p.value), 0))));
   protected readonly shown = computed(() => (this.all() ? this.model().marks : this.model().marks.slice(0, this.compact() ? 6 : 12)));
 
+  // The longest of those that show fills its row, however long one folded away is.
+  protected readonly most = computed(() => { const stacked = this.drawn() === 'stacked'; return Math.max(0, ...this.shown().map(k => (stacked ? k.parts.reduce((s, p) => s + Math.max(0, p.value), 0) : k.value))); });
   protected spread(k: Mark, most: number) {
     const parts = k.parts.filter(p => p.value > 0), sum = parts.reduce((s, p) => s + p.value, 0);
     if (!most || !sum) return [];
