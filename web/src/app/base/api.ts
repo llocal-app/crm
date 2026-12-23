@@ -194,7 +194,7 @@ export class Api {
     const p: Record<string, string> = { ...more };
     if (more['totals'] !== undefined) p['totals'] = more['totals'].split(',').filter(f => f && seen(f)).join(',');
     if (q.scope) p['scope'] = q.scope;
-    const filters = q.filters?.filter(f => seen(f.field));
+    const filters = q.filters?.filter(f => !f.field || seen(f.field));
     if (filters?.length) p['filter'] = JSON.stringify(filters);
     const sort = q.sort?.filter(seen), fields = q.fields?.filter(seen);
     if (sort?.length) p['sort'] = sort.join(',');

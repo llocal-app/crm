@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Filter, Obj } from '../api';
 import { either, list } from '../format';
@@ -73,7 +74,7 @@ export class Choose {
   // No answer, or an empty one, is not the last word while the list is open.
   private ask(object: string, q: string, wanted: () => boolean, after: number) {
     setTimeout(async () => {
-      const found = wanted() ? await this.find(object, q).catch(() => undefined) : undefined;
+      const found = wanted() ? await this.find(object, q).catch(e => { if (!(e instanceof HttpErrorResponse)) throw e; return undefined; }) : undefined;
       if (!wanted()) return;
       this.failed.set(!found);
       if (found) this.found.set(found);

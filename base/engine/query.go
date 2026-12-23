@@ -753,7 +753,7 @@ func (s *Select) unhidden(among *Object, words string) {
 	}
 	hidden := func(f *Field) bool { return f != nil && f.unsearched && s.e.Access.Field(s.v, f) == "hidden" }
 	for _, o := range s.c.family(among) {
-		if !hidden(o.name) && !slices.ContainsFunc(o.Fields, func(f *Field) bool { return f.Searchable && hidden(f) }) {
+		if !slices.ContainsFunc(o.Fields, hidden) {
 			continue
 		}
 		written := fmt.Sprintf("r.object_id <> %d OR NOT EXISTS (SELECT 1 FROM job WHERE kind = '%s' AND about = '%[1]d' AND coalesce(progress ->> '$.after', 0) < r.id)", o.ID, hiding)

@@ -113,6 +113,19 @@ func TestAFieldNewlyHiddenIsOutOfSearchAtOnce(t *testing.T) {
 	}
 }
 
+// Taken out of search and then hidden, a field is still in what search holds, and he doesn't find it by that.
+func TestAFieldOutOfSearchIsHiddenAtOnce(t *testing.T) {
+	e := start(t)
+	cast(t, e)
+	must(e.MakeField(ctx, ana, base.FieldSpec{Object: "account", Label: "Notes", Type: "text", Searchable: true}))(t)
+	must(e.Create(ctx, ana, "account", map[string]any{"name": "Acme", "notes__c": "quagmire"}))(t)
+	ok(t, e.ChangeField(ctx, ana, "account", "notes__c", map[string]any{"is_searchable": false}))
+	ok(t, e.SetFieldAccess(ctx, ana, "account", "notes__c", map[string]string{"viewer": "hidden"}))
+	if hits := must(e.Find(ctx, viewerVic, "quagmire", "", false, 20))(t); len(hits) != 0 {
+		t.Errorf("a field hidden from Vic is still searched for him: %v", hits)
+	}
+}
+
 // A record's history does not name, to someone who may not see names, the record merged into it.
 func TestAMergesHistoryKeepsAHiddenName(t *testing.T) {
 	e := start(t)
