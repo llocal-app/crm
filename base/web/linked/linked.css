@@ -11,7 +11,8 @@
 .bnd-s{white-space:nowrap}
 .bnd-n{flex:1 0 100%;padding-inline-start:30px}
 .bnd-r.over .bnd-t{color:var(--ink-mute)}
-.bnd-x{position:relative;margin:-4px -10px -4px -4px}
+.bnd-x{position:relative;z-index:1;margin:-4px -10px -4px -4px}
+.bnd-f{justify-content:flex-start;inline-size:100%;min-block-size:40px;padding-inline:var(--pad,16px);border-radius:0}
 @media (hover:hover){.bnd-r:has(.bnd-t:hover){background:var(--wash)}.bnd-r:not(:hover,:focus-within) .bnd-x{opacity:0}}
 @container (max-width:30rem){
   .bnd-k{flex:1}

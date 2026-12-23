@@ -187,6 +187,7 @@ export class Bell {
     }
     if (n.teller) return parts('bell.teller', '{on, select, yes {{flow} tells you of {record}} other {{flow} tells you}}', { on: n.record_id ? 'yes' : 'no', flow: flowNamed(n.teller), record: slot('record') });
     if (kind) return kind.line(n, n.also);
+    if (n.kind === 'said') return parts('bell.said', '{who} wrote on {record}', { who: n.body?.split('\n')[0] ?? '', record: slot('record') });
     if (hook) return parts('bell.hook_paused', '{name} is paused: its calls failed for a day', { name: hook.hook });
     if (n.kind === 'flow' && !n.record_id) return parts('bell.flow', 'A flow tells you');
     return parts('bell.line', '{kind, select, mentioned {{times, plural, =0 {{actor} mentioned you on {record}} other {{actor} mentioned you # times on {record}}}} assigned {{by, select, yes {{actor} gave you {record}} other {{record} is yours now}}} followed {{times, plural, =0 {{actor} updated {record}} other {{actor} made # changes to {record}}}} approval {{actor} asks you to approve {record}} flow {A flow: {record}} import {The move: {record}} failed_job {Didn’t finish: {record}} report {{by, select, yes {{actor} sent you {record}} other {Your report {record} is ready}}} merged {A rule merged a duplicate into {record}} other {{actor} {record}}}',
@@ -202,6 +203,7 @@ export class Bell {
     const kind = partOf('notice', n.kind), said = n.flow?.said;
     if (n.flow) return { text: said ? t(said.key, n.flow.why, said.args) : n.flow.why };
     if (n.ask) return n.ask.place ? { text: n.ask.place } : undefined;
+    if (n.kind === 'said') return { text: n.body!.split('\n').slice(1).join(' ') };
     return kind && !n.teller ? kind.under?.(n, n.also) : n.body && !this.hook(n) ? { text: n.body } : undefined;
   }
   /** What one of several says by itself. */

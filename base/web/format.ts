@@ -108,6 +108,11 @@ export function span(minutes: number): string {
   return d < 3 && h ? both(unit('day', d), unit('hour', h)) : unit('day', d);
 }
 
+/** How long since a moment, by the clock: the hours of today and yesterday, then whole days. */
+export function waited(v: string) {
+  const minutes = Math.max(1, (Date.now() - Date.parse(v)) / 60_000);
+  return minutes < 1440 ? span(minutes) : unit('day', Math.floor(minutes / 1440));
+}
 export const age = (v: string, now = wall()) => (daysTo(v, now) < 0 ? unit('day', -daysTo(v, now)) : relative().format(0, 'day'));
 export const quietDays = (v: string, now = wall()) => Math.max(0, -daysTo(v, now));
 export const stalled = (v: string | null | undefined, days = 14) => !!v && quietDays(v) > days;
