@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/llocal-app/crm/base v0.0.0
-	llocal.app/kit v0.5.3
+	llocal.app/kit v0.6.0
 	modernc.org/libc v1.62.1
 	modernc.org/sqlite v1.37.0
 )
