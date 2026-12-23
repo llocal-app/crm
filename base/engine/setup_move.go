@@ -426,7 +426,7 @@ func (e *Engine) portable(ctx context.Context, c *Catalog, table string, v any) 
 		if st := c.StageByID[id]; st != nil {
 			for _, p := range c.Pipelines {
 				if slices.Contains(p.Stages, st) {
-					return map[string]any{"stage": p.Object + "/" + st.Name}, nil
+					return map[string]any{"stage": p.Object + "/" + st.Key}, nil
 				}
 			}
 		}

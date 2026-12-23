@@ -1398,7 +1398,7 @@ func (l *loader) askedAt(o *Object, values map[string]any, field string) bool {
 		}
 		for _, p := range l.c.Pipelines {
 			for _, st := range p.Stages {
-				if p.Object == o.Name && strings.EqualFold(st.Name, name) && slices.ContainsFunc(p.Needs(st), func(n Need) bool { return n.Field == field }) {
+				if p.Object == o.Name && strings.EqualFold(st.Key, name) && slices.ContainsFunc(p.Needs(st), func(n Need) bool { return n.Field == field }) {
 					return true
 				}
 			}

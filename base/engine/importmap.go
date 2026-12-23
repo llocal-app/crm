@@ -1006,22 +1006,30 @@ func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 			d = -d
 		}
 		if d < gap-1e-9 {
-			best, gap = st.Name, d
+			best, gap = st.Key, d
 		}
 	}
 	return best
 }
 
+// stageNamed is the one stage a name stands for. One that is called as others are goes by its key alone.
 func (c *Catalog) stageNamed(object, name string) *Stage {
+	var called []*Stage
+	name = strings.TrimSpace(name)
 	for _, p := range c.Pipelines {
 		if p.Object != object {
 			continue
 		}
 		for _, st := range p.Stages {
-			if strings.EqualFold(st.Name, strings.TrimSpace(name)) {
+			if strings.EqualFold(st.Key, name) {
 				return st
+			} else if strings.EqualFold(st.Name, name) {
+				called = append(called, st)
 			}
 		}
+	}
+	if len(called) == 1 {
+		return called[0]
 	}
 	return nil
 }
@@ -1392,7 +1400,7 @@ func (e *Engine) addStage(ctx context.Context, v *Viewer, object string, was bun
 	spec := PipelineSpec{ID: pl.ID, Object: object, Name: pl.Name, Default: pl.Default, Active: &pl.Active, Fields: pl.Fields}
 	for _, st := range pl.Stages {
 		active := st.Active
-		ss := StageSpec{ID: st.ID, Name: st.Name, Category: st.Category, Probability: st.Probability, Forecast: st.Forecast, Guidance: st.Guidance, Color: st.Color, Active: &active, Needs: st.Needs}
+		ss := StageSpec{ID: st.ID, Name: st.Key, Category: st.Category, Probability: st.Probability, Forecast: st.Forecast, Guidance: st.Guidance, Color: st.Color, Active: &active, Needs: st.Needs}
 		if st.StallDays != 0 {
 			ss.StallDays = &st.StallDays
 		}
