@@ -16,7 +16,7 @@ const dayCount = (n: number, long = false) => inLang('days' + long, l => new Int
 
 export interface Point { of: number | Definition; def: Definition; answer: Answer; at: At[]; count: number; period?: string; whose?: string }
 // `boarded` is what making a dashboard and putting something on it are called, `query` the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.
-export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; boarded?: { create: Said; add: Said }; period?: string; query?: Type<unknown>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
+export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; boarded?: { create: Said; add: Said }; period?: string; query?: Type<unknown>; pictures?: Record<string, string>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
 export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }

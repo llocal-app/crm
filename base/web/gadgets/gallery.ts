@@ -1,6 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { t } from '../i18n';
-import { Gadget, Kind, Saved } from '../reports/api';
+import { Gadget, Kind, Saved, own } from '../reports/api';
 import { Mini } from '../plots/mini';
 import { gadgetKind } from './kind';
 
@@ -30,7 +30,7 @@ export class Gallery {
     const q = this.typed().trim().toLowerCase(), found = <T extends { title: string }>(of: T[]) => of.filter(x => x.title.toLowerCase().includes(q));
     return [
       { name: t('gadget.gadgets', 'Gadgets'), of: found(this.gadgets().filter(g => g.name !== 'report' && gadgetKind(g.name)).map(g => ({ title: g.title, about: g.about, object: '', picture: gadgetKind(g.name)?.picture ?? g.name, pick: () => this.gadget.emit(g) }))) },
-      { name: t('gadget.charts', 'Charts'), of: found(this.kinds().map(k => ({ title: k.title, about: k.about, object: k.object, picture: k.chart as string, pick: () => this.kind.emit(k) }))) },
+      { name: t('gadget.charts', 'Charts'), of: found(this.kinds().map(k => ({ title: k.title, about: k.about, object: k.object, picture: own(k.object)?.pictures?.[k.name] ?? k.chart, pick: () => this.kind.emit(k) }))) },
       { name: t('gadget.saved', 'Saved reports'), of: found(this.reports().map(r => ({ title: r.name, about: r.folder, object: r.object, picture: this.pictured()(r), pick: () => this.report.emit(r) }))) },
     ].filter(g => g.of.length);
   });
