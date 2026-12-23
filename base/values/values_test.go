@@ -132,7 +132,7 @@ func TestATextHasAnEnd(t *testing.T) {
 		"what is written":                {"{{#many}}{{long}}{{/}}", times(11, long) + " !too_long"},
 		"what stands between":            {"{{#many}}" + times(1_000, "x") + "{{/}}", times(TextMost, "x") + " !too_long"},
 		"much work and little to show":   {"{{#many}}{{long.reverse.length}}{{/}}", times(74, "90000") + " !too_long"},
-		"calls in one another":           {"{{a" + times(300_000, ".x(a") + "}}", " !malformed"},
+		"calls in one another":           {"{{a" + times(3_000_000, ".x(a") + "}}", " !malformed"},
 		"blocks in one another":          {times(100_000, "{{#a}}"), " !too_long"},
 
 		"a long one as it is":         {"{{body.length}} {{body.trim.length}} {{body.left(3)}}", "300000 300000 ccc"},

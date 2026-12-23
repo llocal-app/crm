@@ -37,6 +37,6 @@ func (w *Writer) takes(given, gave any) bool {
 	if _, list := gave.([]any); list {
 		most = TextMost
 	}
-	w.over = w.over || now > max(most, was) || w.worked > workMost
+	w.over = w.over || now > max(most, was)
 	return !w.over
 }
