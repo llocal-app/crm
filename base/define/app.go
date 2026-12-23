@@ -40,6 +40,8 @@ type Object struct {
 	Title, Spans, Near, Aside string
 	// Counts are the fields it is counted by and those a count always asks, first what splits it most: one index of them answers a count by itself.
 	Counts string
+	// Always are the fields no record is ever without: which are not of some stage are then those of the others, found by the field's index.
+	Always string
 }
 
 type View struct {

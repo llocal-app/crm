@@ -29,8 +29,10 @@ type Query struct {
 	Sort    []string
 	After   string
 	// Skip passes over so many before the page begins, for whoever counts from the start.
-	Skip   int
-	Limit  int
+	Skip  int
+	Limit int
+	// Long takes a Limit of up to Longest, for what the app reads whole: page after page asks all of it again each time.
+	Long   bool
 	Bin    bool
 	Change bool
 	Tag    string
@@ -55,6 +57,8 @@ func (q *Query) act() Act {
 	}
 	return cmp.Or(q.to, ToRead)
 }
+
+const Longest = 5000
 
 type Page struct {
 	Records []map[string]any `json:"records"`
@@ -833,7 +837,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		return nil, err
 	}
 	l := &listing{paged: true, limit: q.Limit}
-	if l.limit <= 0 || l.limit > 200 {
+	if most := map[bool]int{false: 200, true: Longest}[q.Long]; l.limit <= 0 || l.limit > most {
 		l.limit = 50
 	}
 	if s.search && len(q.Sort) == 0 {

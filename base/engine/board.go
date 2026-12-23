@@ -41,8 +41,14 @@ func (e *Engine) Columns(ctx context.Context, v *Viewer, q Query, sums []string,
 	for i, column := range columns {
 		of := q
 		of.Limit, of.Filters = each, append(slices.Clone(q.Filters), column.of(field))
-		held, err := e.Totals(ctx, v, of, sums, "")
-		if err != nil {
+		held := &Totals{}
+		if len(sums) == 0 {
+			for _, g := range rest {
+				if slices.ContainsFunc(column.Values, func(raw any) bool { value, _ := c.Value(by, raw, true); return Same(g.Value, value) }) {
+					held.Count += g.Count
+				}
+			}
+		} else if held, err = e.Totals(ctx, v, of, sums, ""); err != nil {
 			return nil, err
 		}
 		page, err := e.List(ctx, v, of)

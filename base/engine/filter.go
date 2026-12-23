@@ -104,6 +104,8 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		if f.Op == "or" {
 			return s.joined(in, " OR ", "0")
+		} else if f.Op == "not" && len(in) == 1 && in[0].Op == "=" && strings.HasSuffix(in[0].Field, ".category") {
+			return s.cond(Filter{in[0].Field, "!=", in[0].Value})
 		}
 		all, err := s.joined(in, " AND ", "1")
 		if f.Op == "not" {
@@ -180,7 +182,7 @@ func (s *Select) stages(f Filter) (cond string, asked bool, err error) {
 	if len(in) > 0 {
 		any = append(any, Filter{path, "in", in})
 	}
-	if f.Op == "!=" && (n != s.root || !field.Required) {
+	if f.Op == "!=" && (n != s.root || !slices.Contains(s.e.traits[n.o.Name].Always, field.Name)) {
 		any = append(any, Filter{Field: path, Op: "blank"})
 	}
 	cond, err = s.joined(any, " OR ", "0")
@@ -267,7 +269,10 @@ func (s *Select) compare(x string, field *Field, f Filter) (string, error) {
 		params := make([]string, len(list))
 		for i, raw := range list {
 			var err error
-			if params[i], err = bind(raw); err != nil {
+			// A number is written out: the driver looks for each of a thousand names among them all.
+			if n, whole := raw.(int64); whole && field.Target != nil {
+				params[i] = strconv.FormatInt(n, 10)
+			} else if params[i], err = bind(raw); err != nil {
 				return "", err
 			}
 		}
