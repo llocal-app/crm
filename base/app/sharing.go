@@ -10,7 +10,7 @@ import (
 
 func (a *App) sharingRoutes(on shared) {
 	on.Get("/api/shared", a.As(a.offers))
-	on.Get("/api/starred", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.StarredRecords(r.Context(), v) }))
+	on.Get("/api/starred", a.As(a.starred))
 	on.Get("/api/shared/{kind}/{id}", a.As(a.sharing))
 	on.Put("/api/shared/{kind}/{id}", a.As(a.share))
 	on.Post("/api/shared/{kind}/{id}/star", a.As(a.star))

@@ -868,6 +868,7 @@
   "launcher.hs.workflows": "Workflowy: sekwencja wysyła Twoje własne przypomnienia; Przepływy, które tworzy administrator w Ustawieniach, robią resztę",
   "launcher.joined": "Z czym połączony jest CRM: poczta, Slack, Teams i Zoom oraz co każde z nich publikuje",
   "launcher.keys": "Skróty klawiszowe: ? wymienia je w kolejce i w sprawie",
+  "launcher.new_also": "utwórz dodaj",
   "launcher.routing.accept": "Akceptuj: Weź, na sprawie, której nikt jeszcze nie ma, od razu czyni ją Twoją",
   "launcher.routing.attributes": "Atrybuty routingu: umiejętności, każda rodzaj i jego wartości; reguły routingu nadają je sprawom",
   "launcher.routing.capacity": "Pojemność: liczba otwartych spraw naraz dla każdej osoby, na jej stronie w Osobach w Ustawieniach",

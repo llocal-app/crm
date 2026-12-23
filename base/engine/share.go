@@ -29,6 +29,7 @@ type Thing struct {
 
 type CalledThing struct {
 	Thing
+	ID       int64
 	Name, At string
 }
 
@@ -65,7 +66,7 @@ func (e *Engine) saved() {
 		Fixed:  i18n.T("report.ready", "A ready-made report stays as it is: save a copy of it."),
 		None:   i18n.T("report.none", "There's no such report, or it is someone's own."),
 		Theirs: i18n.T("report.theirs", "This report is {person}’s to change: save a copy of it.")})
-	e.Saves(Thing{Kind: "dashboard", Table: "dashboard", Page: "/dashboards/{id}", Ready: "t.template IS NOT NULL",
+	e.Saves(Thing{Kind: "dashboard", Table: "dashboard", Page: "/dashboards/{id}", Ready: "t.template IS NOT NULL", Called: i18n.T("dashboard.word", "Dashboard"), Glyph: "dashboard",
 		None:   i18n.T("dashboard.none", "There's no such dashboard, or it is someone's own."),
 		Theirs: i18n.T("dashboard.theirs", "This dashboard is {person}’s to change: make a copy of it.")})
 	e.Saves(Thing{Kind: "view", Table: "_list_view", Page: "/", Ready: "t.is_standard = 1",
@@ -215,8 +216,8 @@ func (e *Engine) Things(ctx context.Context, v *Viewer, kind string) (map[int64]
 	return out, err
 }
 
-// ThingsCalled are the things found by their names that this reader may open.
-func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, is func(name string) bool) ([]CalledThing, error) {
+// ThingsCalled are the things found by their names that this reader may open, and of those the ones that are kept.
+func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, keep func(name string, starred bool) bool) ([]CalledThing, error) {
 	var out []CalledThing
 	for _, kind := range slices.Sorted(maps.Keys(e.things)) {
 		t := e.things[kind]
@@ -231,8 +232,8 @@ func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, is func(name strin
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
-			if open[id] != nil && is(name) {
-				out = append(out, CalledThing{t, name, strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
+			if open[id] != nil && keep(name, open[id].Starred) {
+				out = append(out, CalledThing{t, id, name, strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
 			}
 			return err
 		}); err != nil {
