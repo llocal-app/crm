@@ -91,7 +91,7 @@ func (a *api) salesTools() {
 		Description: "Makes a web form that makes a lead (or a case) from a stranger on the company's site, for an Admin. Answers it with its link and embed code. Ask the person first.",
 		Input:       app.Args(formArgs...)})
 	a.Tool("PATCH /api/setup/forms/{id}", kit.Tool{Name: "change_form", Title: "Change a web form",
-		Description: "Changes a web form, for an Admin: send the whole form as list_forms gives it, changed. Ask the person first.",
+		Description: "Changes a web form, for an Admin: send the whole form as list_forms gives it, changed. Its address stays. Ask the person first.",
 		Input:       app.Args(append([]string{"id integer: the form's id"}, formArgs...)...)})
 	a.Tool("DELETE /api/setup/forms/{id}", kit.Tool{Name: "switch_off_form", Title: "Switch off a web form",
 		Description: "Switches a web form off: its page is gone, and what was sent through it is kept. For an Admin. Ask the person first.",

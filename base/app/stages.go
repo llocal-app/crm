@@ -34,7 +34,7 @@ func (a *App) stageRoutes(on shared) {
 		Input: Args(Object, "name string: the pipeline's name", "id? integer: an existing pipeline to change",
 			"is_default? boolean: the one new records start on", "is_active? boolean: false to stop new records taking it",
 			`stages objects: in order, each {"name": "Review", "category": "open", "guidance": "Ask for a second pair of eyes", `+
-				`"needs": [{"field": "owner_id", "is_blocking": true}]}, with "id" to keep an existing stage`,
+				`"needs": [{"field": "owner_id", "is_blocking": true}]}, with "id" to keep an existing stage; send one whole, as describe_{name} has it: its probability, forecast_category, color, stall_days and is_active go if left out`,
 			"fields? strings: the fields a record on it shows, by name")})
 }
 

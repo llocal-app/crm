@@ -127,7 +127,8 @@ func (a *App) draft(ctx context.Context, v *engine.Viewer, m *engine.Mapping, au
 		if g := field(d.Group); g != "" {
 			def.Rows = []engine.By{{Field: g}}
 		}
-		kept, err := a.keepReport(ctx, v, 0, au.Name, "Drafts from the move", def, nil)
+		folder := "Drafts from the move"
+		kept, err := a.keepReport(ctx, v, 0, au.Name, &folder, def, nil)
 		if err != nil {
 			return 0, "", err
 		}

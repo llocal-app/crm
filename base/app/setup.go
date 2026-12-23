@@ -84,7 +84,7 @@ func (a *App) setupTools(on shared) {
 	on.Tool("POST /api/setup/fields/{id}/restore", kit.Tool{Name: "restore_field", Title: "Restore a removed field",
 		Description: "Puts back a custom field removed in the last 30 days, with its values.", Input: Args("id integer: the field's id")})
 	on.Tool("POST /api/setup/rules/{object}", kit.Tool{Name: "save_rule", Title: "Save a validation rule",
-		Description: "Makes a validation rule on an object, for an Admin, or with id changes one: when its criteria are true of a save, the save is refused with its " +
+		Description: "Makes a validation rule on an object, for an Admin, or with id changes one (send the whole of it: with no is_active it is switched on): when its criteria are true of a save, the save is refused with its " +
 			"message, shown beside its field. Criteria are a formula in {app}'s formula language that gives true or false, and may use ISNEW(), ISCHANGED(field) " +
 			"and PRIORVALUE(field): AND(ISCHANGED(Amount), Amount < PRIORVALUE(Amount)). describe_{name} lists an object's rules' ids. Answers the rule's id. Ask the person first.",
 		Input: Args(Object, "name string: what the rule is called, like Amount only goes up", "criteria string: when this is true, the save is refused",

@@ -366,7 +366,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 		if s.FiscalMonth < 1 || s.FiscalMonth > 12 {
 			return "", nil, RefusingOn("fiscal_year_month", i18n.T("company.fiscal_month", "A year starts in a month, 1 to 12."))
 		}
-		if s.Own, err = ownOf(s.Own, e.company.Of); err != nil {
+		if s.Own, err = ownOf(e.company.Of, was.Own, s.Own); err != nil {
 			return "", nil, err
 		}
 		if e.company.Save != nil {
