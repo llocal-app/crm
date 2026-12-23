@@ -1200,7 +1200,6 @@
   "flow.page.delete_q": "Usunąć „{name}”?",
   "flow.page.drop_field": "Usuń {field}",
   "flow.page.else_stop": "inaczej stop",
-  "flow.page.export": "Eksportuj",
   "flow.page.failed": "Przepływ się nie wczytał",
   "flow.page.failed_day": "{n, plural, one {# nieudany przebieg} few {# nieudane przebiegi} many {# nieudanych przebiegów} other {# nieudanego przebiegu}} w ostatnim dniu",
   "flow.page.field": "Pole",

@@ -60,7 +60,7 @@ import { vowel } from './words';
             <button type="button" class="btn quiet icon" #mb aria-haspopup="menu" [attr.aria-label]="t('common.more', 'More')" (click)="menu.toggle(mb)"><app-i m="more" [s]="18" /></button>
             <app-pop #menu role="menu" align="right" [label]="t('common.more', 'More')">
               <button type="button" role="menuitem" (click)="copy()"><app-i m="copy" [s]="16" />{{ t('flow.page.copy', 'Make a copy') }}</button>
-              <a role="menuitem" [href]="'/api/setup/flows/' + f.id + '/file'" download><app-i m="out" [s]="16" />{{ t('flow.page.export', 'Export it') }}</a>
+              <a role="menuitem" [href]="'/api/setup/flows/' + f.id + '/file'" download><app-i m="export" [s]="16" />{{ t('setup.page.export', 'Export') }}</a>
               @if (!f.template || kept) {<button type="button" role="menuitem" (click)="removing.set(true)"><app-i m="delete" [s]="16" />{{ t('flow.page.delete', 'Delete') }}</button>}
             </app-pop>
           }

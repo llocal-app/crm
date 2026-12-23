@@ -77,7 +77,7 @@ export interface Run {
   id: number; flow_id: number; flow: string; version: number; record_id: number | null; object?: string; name?: string; state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped';
   outcome?: '' | 'done' | 'unmet' | 'nothing' | 'errors' | 'failed' | 'loop' | 'held' | 'stopped'; worked_ms: number;
   next_step: number; step_count: number; wake_at: string | null; approval_id: number | null; error?: string; fix?: string; can_retry: boolean; retry_blocked?: string; started_at: string; ended_at: string | null; steps: Done[]; inner_steps?: number[];
-  trigger: string; cause: { hand?: boolean; item?: number; kind?: string; words?: string[]; count?: number; event?: string; [own: string]: any }; changed: string[]; 'started_by.name': string | null;
+  trigger: string; cause: { hand?: boolean; setup?: { what: string; did: string; name: string }; item?: number; kind?: string; words?: string[]; count?: number; event?: string; [own: string]: any }; changed: string[]; 'started_by.name': string | null;
 }
 export interface RunLine extends Done { id: number; about_id: number; about_object?: string; about_name?: string }
 export interface FlowChange { flow_id?: number; flow: string; did: string; by: string | null; is_active?: boolean; version?: number; address?: string }

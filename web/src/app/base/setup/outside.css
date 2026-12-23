@@ -33,6 +33,7 @@
 
 .ox-log{border-top:1px solid var(--rule);background:var(--ground);padding:8px 10px 10px var(--pad)}
 .ox-l>li:last-child .ox-log{border-end-start-radius:var(--radius-l);border-end-end-radius:var(--radius-l)}
+.ox-log>app-call-headers{margin-bottom:12px}
 .ox-log>ul{display:grid}
 .ox-log li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid var(--rule)}
 .ox-log li:first-child{border-top:0}

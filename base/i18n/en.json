@@ -1200,7 +1200,6 @@
   "flow.page.delete_q": "Delete “{name}”?",
   "flow.page.drop_field": "Drop {field}",
   "flow.page.else_stop": "else stop",
-  "flow.page.export": "Export it",
   "flow.page.failed": "The flow didn’t load",
   "flow.page.failed_day": "{n, plural, one {# run} other {# runs}} failed in the last day",
   "flow.page.field": "Field",
