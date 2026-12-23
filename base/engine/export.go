@@ -270,7 +270,7 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 				}
 				bf.Under[v.Value] = v.Parent
 			}
-			if look := (bundle.Look{Label: v.Label, Color: v.Color, Default: v.Default}); f.Custom && look != (bundle.Look{Label: strings.TrimPrefix(v.Value, v.Parent+"/")}) {
+			if look := (bundle.Look{Label: v.Label, Color: v.Color, Meaning: v.Meaning, Default: v.Default}); look != (bundle.Look{Label: strings.TrimPrefix(v.Value, v.Parent+"/")}) {
 				if bf.Looks == nil {
 					bf.Looks = map[string]bundle.Look{}
 				}
