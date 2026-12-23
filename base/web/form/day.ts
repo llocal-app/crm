@@ -26,6 +26,8 @@ export class Day {
   readonly for = input('');
   readonly label = input('');
   readonly invalid = input(false);
+  /** A month or a quarter typed is meant to its last day. */
+  readonly ends = input(false);
   readonly changed = output<string | null>();
   readonly done = output();
   protected readonly wrong = signal(false);
@@ -42,7 +44,7 @@ export class Day {
   }
 
   protected commit(typed: string, enter: boolean) {
-    const day = typed === this.shown() ? this.value() : dayOf(typed);
+    const day = typed === this.shown() ? this.value() : dayOf(typed, this.ends());
     if (day === undefined) return this.wrong.set(true);
     if (day !== this.value()) this.changed.emit(day);
     this.text().nativeElement.value = day ? dayIn(day) : '';

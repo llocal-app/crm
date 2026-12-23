@@ -58,7 +58,8 @@ export class Dialog {
         if (innerWidth >= 640) d.style.margin = `${Math.max(8, (innerHeight - d.offsetHeight) / 2)}px auto auto`;
         this.holding = new ResizeObserver(() => {
           const h = d.offsetHeight, top = parseFloat(d.style.marginTop);
-          d.style.minHeight = this.held() ? `${Math.max(parseFloat(d.style.minHeight) || 0, h)}px` : '';
+          // The room a list hangs in goes when the list does. A pixel is left off, since a height rounded up would call this again.
+          if (!d.querySelector('.cpop.under:popover-open')) d.style.minHeight = this.held() ? `${Math.max(parseFloat(d.style.minHeight) || 0, h - 1)}px` : '';
           if (top + h > innerHeight - 8) d.style.marginTop = `${Math.max(8, innerHeight - 8 - h)}px`;
         });
         this.holding.observe(d);

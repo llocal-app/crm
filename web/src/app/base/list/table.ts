@@ -1,5 +1,5 @@
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, input, model, output, signal, ViewEncapsulation } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OutputEmitterRef, afterNextRender, computed, effect, inject, input, model, output, signal, untracked, ViewEncapsulation } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, Field, Obj, Rec, Totals, refusal } from '../api';
 import { Toasts } from '../../ui';
@@ -9,6 +9,7 @@ import { app } from '../manifest';
 import { InputOf } from '../form/input';
 import { Rating, scale } from '../form/scale';
 import { Column } from './kind';
+import { whenGone } from './hand';
 import { Bunch, Line } from './lines';
 import { Make } from './make';
 import { Count, Glyph, StageMark, Status, TaskMark } from '../marks/marks';
@@ -59,11 +60,12 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 .sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset -1px 0 0 var(--rule-strong),10px 0 10px -8px color-mix(in oklch,var(--ink) 30%,transparent)}
 [dir=rtl] .sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset 1px 0 0 var(--rule-strong),-10px 0 10px -8px color-mix(in oklch,var(--ink) 30%,transparent)}
 .sheet.wide .dt thead th:not(:first-child,.c-check+*){scroll-snap-align:start}
-.sheet.wide.rest{-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
-[dir=rtl] .sheet.wide.rest{-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
+.sheet.wide .dt th.c-add{position:sticky;inset-inline-end:0;z-index:1;background:var(--surface);box-shadow:inset 1px 0 0 var(--rule)}
+.sheet.wide.rest:not(:has(.arr)){-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}
+[dir=rtl] .sheet.wide.rest:not(:has(.arr)){-webkit-mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(270deg,#000 calc(100% - 48px),#0000)}`,
   imports: [Count, Glyph, InputOf, Make, NgComponentOutlet, NgTemplateOutlet, Pop, Rating, RouterLink, StageMark, Status, TaskMark, ValueOf],
   template: `
-    <ng-template #head let-b><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="fold.emit(b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></ng-template>
+    <ng-template #head let-b><button type="button" class="grp-b" [attr.aria-expanded]="b.open" (click)="asks(fold, b)"><app-i [m]="b.open ? 'opens' : 'go'" [s]="14" [b]="true" />@if (b.value != null) {<app-value [object]="o.name" [field]="by()!" [rec]="valued(b)" [plain]="true" [long]="true" />} @else {<span class="meta">{{ t('list.no_value', 'No {field, lower}', { field: by()!.label }) }}</span>}</button><app-count [n]="b.count" /></ng-template>
     @let o = object();
     <div class="sheet hide-phone" [class.wide]="wide()" [class.rest]="rest()" [class.along]="along()" (scroll)="fits($any($event.target))">
       <table class="dt" [class.arr]="arranging()" [attr.aria-label]="o.plural_label">
@@ -73,7 +75,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
             @for (f of columns(); track f.name) {
               @if ($index === 1 && own(); as c) {<th class="r c-open">{{ c.word }}</th>}
               <th [class.r]="isRight(f)" [class.sorted]="sorted(f)" [class.lift]="dragging() === f.name" (pointerdown)="lift($event, f)" [attr.data-f]="f.name" [attr.aria-sort]="sorted(f) === 'up' ? 'ascending' : sorted(f) === 'down' ? 'descending' : null">
-                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="!arranging() && sortBy.emit(f.name)" (keydown)="arranging() && nudge($event, f)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
+                @if (f === sum().amount && stalls()) {<span class="amb-key"><i class="amb stale" aria-hidden="true"></i>{{ t('table.stalled_over', 'stalled {span}+', { span: stallSpan() }) }}</span>}<button type="button" class="th-b" (click)="!arranging() && asks(sortBy, f.name)" (keydown)="arranging() && nudge($event, f)">{{ f.label }}@if (sorted(f); as way) {<app-i [m]="way === 'up' ? 'sorted-up' : 'sorted-down'" [s]="12" [b]="true" />}</button>
                 @if (arranging() && !f.is_name) {<button type="button" class="th-x" [attr.aria-label]="t('table.hide', 'Hide {field, lower}', { field: f.label })" [title]="t('table.hide', 'Hide {field, lower}', { field: f.label })" (click)="column.emit(f)"><app-i m="remove" [s]="12" [b]="true" /></button>}
               </th>
             }
@@ -88,16 +90,16 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tr>
         </thead>
         <tbody (keydown)="walk($event)">
-          @for (x of lines(); track x.key) {
+          @for (x of standing(); track x.key) {
             @if (x.bunch; as b) {
               <tr class="grp"><td [attr.colspan]="wideAs()"><span class="grp-l">
                 <ng-container *ngTemplateOutlet="head; context: { $implicit: b }" />@if (sum().amount; as f) {@if (b.sums?.[f.name] != null) {<span class="meta">{{ api.money(b.sums![f.name]!) }}</span>}}
-                @if (makes()) {<app-make [object]="o.name" [preset]="preset(b)" [small]="true" (made)="made.emit($event)" />}
+                @if (makes()) {<app-make [object]="o.name" [preset]="preset(b)" [small]="true" (made)="asks(made, $event)" />}
               </span></td></tr>
             } @else if (x.more; as b) {
-              <tr class="grp-m"><td [attr.colspan]="wideAs()"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></td></tr>
+              <tr class="grp-m"><td [attr.colspan]="wideAs()"><button type="button" class="ch-more" (click)="asks(further, b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></td></tr>
             } @else if (x.under; as over) {
-              @if (makes()) {<tr class="grp-m"><td [attr.colspan]="wideAs()" [style.--deep]="x.depth"><app-make class="mk-under" [object]="o.name" [preset]="beneath(over)" (made)="made.emit($event)" /></td></tr>}
+              @if (makes()) {<tr class="grp-m"><td [attr.colspan]="wideAs()" [style.--deep]="x.depth"><app-make class="mk-under" [object]="o.name" [preset]="beneath(over)" (made)="asks(made, $event)" /></td></tr>}
             } @else {
             @let r = x.row!;
             <tr [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [class.at]="at() === r['id']" [attr.data-row]="r['id']">
@@ -110,7 +112,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
                       <app-input [object]="o.name" [field]="f" [rec]="draft()" (changed)="typed($event)" (done)="save()" />
                     </span>
                   } @else {
-                    @if (f.is_name && nested()) {<span class="deep" [style.--deep]="x.depth ?? 0">@if (x.kids) {<button type="button" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" [title]="t('list.children', '{n, number} under it', { n: x.kids })" (click)="unfold.emit(r['id'])"><app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}</span>}
+                    @if (f.is_name && nested()) {<span class="deep" [style.--deep]="x.depth ?? 0">@if (x.kids) {<button type="button" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" [title]="t('list.children', '{n, number} under it', { n: x.kids })" (click)="asks(unfold, r['id'])"><app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}</span>}
                     @if (f === sum().amount && r[f.name] > 0) {<i class="amb" [class.stale]="isStale(r)" [class.rest]="api.closed(o.name, r)" [style.inline-size.px]="4 + (r[f.name] / widest()) * 56" aria-hidden="true"></i>}
                     @if (scale(f) === 'rating' && canEdit(f, r)) {<app-rating [may]="true" [value]="r[f.name]" [label]="f.label" (changed)="put(r, f, $event)" />} @else {<app-value [object]="o.name" [field]="f" [rec]="r" />}@if (f.is_name && r['waiting_since']) {<span class="wt" [title]="t('table.wrote_why', 'They wrote last on a mail thread here, and wait on an answer')"><app-i m="mail" [s]="14" />{{ t('table.waits', 'Waits {span}', { span: waited(r['waiting_since']) }) }}</span>}
                     @if ((f === sum().date || !sum().date && f.is_name) && sum().quiet && isStale(r)) {<span class="qt"><app-value [object]="o.name" [field]="sum().quiet!" [rec]="r" [long]="true" /></span>}
@@ -140,12 +142,12 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
           </tfoot>
         }
       </table>
-      @if (makes() && !by() && !going()) {<app-make [object]="o.name" (made)="made.emit($event)" />}
+      @if (makes() && !by() && !going()) {<app-make [object]="o.name" (made)="asks(made, $event)" />}
     </div>
     <ul class="plist only-phone" [attr.aria-label]="o.plural_label">
-      @for (x of lines(); track x.key) {
+      @for (x of standing(); track x.key) {
         @if (x.bunch; as b) {<li class="grp"><ng-container *ngTemplateOutlet="head; context: { $implicit: b }" /></li>}
-        @else if (x.more; as b) {<li class="grp-m"><button type="button" class="ch-more" (click)="further.emit(b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></li>}
+        @else if (x.more; as b) {<li class="grp-m"><button type="button" class="ch-more" (click)="asks(further, b)">{{ t('chart.more', '{n, number} more', { n: b.count - b.ids.length }) }}<app-i m="opens" [s]="14" [b]="true" /></button></li>}
         @else if (x.row; as r) {
         <li [style.--deep]="x.depth || null" [class.sel]="selected().has(r['id'])" [class.live]="live().has(r['id'])" [attr.data-row]="r['id']">
           @if (picks()) {<input type="checkbox" [checked]="selected().has(r['id'])" [attr.aria-label]="t('table.select', 'Select {name}', { name: r[nameOf()] })" (click)="tick(r['id'], $event.shiftKey)" />}
@@ -170,7 +172,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
               }
             </span>
           </a>
-          @if (x.kids) {<button type="button" class="deep-b" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" (click)="unfold.emit(r['id'])">{{ x.kids }}<app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}
+          @if (x.kids) {<button type="button" class="deep-b" [attr.aria-expanded]="opened().has(r['id'])" [attr.aria-label]="t('list.children_of', '{n, plural, one {# under {name}} other {# under {name}}}', { n: x.kids, name: r[nameOf()] })" (click)="asks(unfold, r['id'])">{{ x.kids }}<app-i [m]="opened().has(r['id']) ? 'opens' : 'go'" [s]="14" [b]="true" /></button>}
         </li>
         }
       }
@@ -210,6 +212,26 @@ export class Table {
   readonly order = output<string[]>();
   readonly sortBy = output<string>();
   readonly patched = output<Rec>();
+  /** Somebody is changing its rows: until they are elsewhere the lines stay as they stood, whatever comes or goes. */
+  readonly held = signal(false);
+  private stood: Line[] = [];
+  private readonly gave = signal(new Map<number, Rec>());
+  protected readonly standing = computed(() => {
+    if (!this.held()) return this.lines();
+    const now = new Map(this.rows().map(r => [r['id'], r])), gave = this.gave();
+    return this.stood.map(l => (l.row ? { ...l, row: now.get(l.row['id']) ?? { ...l.row, ...gave.get(l.row['id']) } } : l));
+  });
+  private away = false;
+  private hold() {
+    this.away = false;
+    if (this.held()) return;
+    this.stood = this.lines();
+    this.gave.set(new Map());
+    this.held.set(true);
+  }
+  private letGo() { if (this.away && !this.editing()) this.held.set(false); }
+  private readonly anew = effect(() => { this.object(); this.sort(); this.by(); untracked(() => this.held.set(false)); });
+  protected asks<T>(out: OutputEmitterRef<T>, what: T) { this.held.set(false); out.emit(what); }
   protected wideAs() { return this.columns().length + (this.picks() ? 1 : 0) + (this.own() ? 1 : 0) + (this.arranging() ? 1 : 0); }
   protected valued(b: Bunch): Rec { const f = this.by()!.name; return { [f]: b.value, [f + '.name']: b.label }; }
   protected preset(b: Bunch): Rec { return b.value == null ? {} : this.valued(b); }
@@ -284,6 +306,7 @@ export class Table {
     this.gone.onDestroy(() => seen.disconnect());
     const host = this.host.nativeElement, row = (e: Event) => Number((e.target as HTMLElement).closest<HTMLElement>('[data-row]')?.dataset['row']);
     let pressed = 0;
+    whenGone(host, () => { this.away = true; this.letGo(); }, this.gone);
     host.addEventListener('pointerdown', e => (pressed = row(e)), true);
     host.addEventListener('click', e => {
       const at = row(e), was = pressed;
@@ -341,6 +364,7 @@ export class Table {
   }
 
   protected edit(r: Rec, f: Field) {
+    this.hold();
     this.row = r;
     this.draft.set({ ...r });
     this.editing.set({ id: r['id'], field: f.name });
@@ -368,6 +392,7 @@ export class Table {
   protected cancel() {
     const at = this.editing();
     this.editing.set(undefined);
+    this.letGo();
     if (at) setTimeout(() => this.cell(at.id, at.field)?.focus());
   }
 
@@ -379,19 +404,21 @@ export class Table {
   protected async save() {
     const at = this.editing(), was = this.row;
     if (!at || !was) return;
-    const now = this.draft();
+    const now = this.draft(), here = !!document.activeElement?.closest('.cell-edit'), took = (r: Rec) => { this.gave.update(all => new Map(all).set(at.id, r)); this.patched.emit(r); };
     this.editing.set(undefined);
     this.row = undefined;
+    if (here) setTimeout(() => this.cell(at.id, at.field)?.focus());
+    this.letGo();
     if (JSON.stringify(now[at.field] ?? null) === JSON.stringify(was[at.field] ?? null)) return;
-    this.patched.emit(now);
+    took(now);
     try {
-      this.patched.emit({ ...now, ...(await this.api.change(this.object().name, at.id, { [at.field]: now[at.field] ?? null }, { [at.field]: was[at.field] ?? null })) });
+      took({ ...now, ...(await this.api.change(this.object().name, at.id, { [at.field]: now[at.field] ?? null }, { [at.field]: was[at.field] ?? null })) });
     } catch (e) {
       const said = refusal(e);
       this.toasts.show(said.lines.map(l => l.text).join(' '));
-      if (said.status !== 409) return this.patched.emit(was);
+      if (said.status !== 409) return took(was);
       const fresh = { ...was, ...(await this.api.get(this.object().name, at.id)) };
-      this.patched.emit(fresh);
+      took(fresh);
       this.row = fresh;
       this.draft.set({ ...fresh, [at.field]: now[at.field] });
       this.editing.set(at);
@@ -412,8 +439,10 @@ export class Table {
     }
     const tr = td.parentElement as HTMLTableRowElement, at = [...tr.cells].indexOf(td as HTMLTableCellElement);
     const to = e.key === 'ArrowRight' ? tr.cells[at + 1] : e.key === 'ArrowLeft' ? tr.cells[at - 1] : e.key === 'ArrowDown' ? next(tr, 'nextElementSibling')?.cells[at] : e.key === 'ArrowUp' ? next(tr, 'previousElementSibling')?.cells[at] : undefined;
+    if (/^Arrow/.test(e.key) && target.closest('.app-rating')) e.preventDefault();
     if (!to) return;
     e.preventDefault();
-    (to.matches('.c-check') ? to.querySelector('input')! : to).focus();
+    const inside = [...to.querySelectorAll<HTMLInputElement>('.app-rating input'), ...(to.matches('.c-check') ? [to.querySelector('input')!] : [])];
+    (inside.find(i => i.checked) ?? inside[0] ?? to).focus();
   }
 }

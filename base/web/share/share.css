@@ -7,6 +7,8 @@ app-shares{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .sh-pen[aria-pressed=true]{opacity:1;background:var(--accent-tint);color:var(--accent-ink)}
 @media (hover:hover){.sh-x:hover,.sh-pen:hover{background:var(--wash-strong);color:var(--ink);opacity:1}}
 .sh-pen:focus-visible,.sh-x:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.sh-one.shut{color:var(--ink-mute);box-shadow:inset 0 0 0 1px var(--warn)}
+.sh-out{display:flex;align-items:center;gap:8px;flex:1 0 100%;color:var(--warn);font-size:var(--m);font-weight:var(--weight-medium)}
 .sh-add{width:280px}
 .sh-none{padding:8px}
 .cpop.sh-pop{display:none;width:340px;gap:var(--space-3);padding:var(--space-4)}
