@@ -3,8 +3,6 @@ package engine
 import (
 	"context"
 	"database/sql"
-	"fmt"
-	"net/url"
 	"slices"
 	"strings"
 
@@ -113,7 +111,12 @@ func (e *Engine) AllowLetters(ctx context.Context, v *Viewer, address string) er
 		return RefusingOn("address", i18n.T("mail.allow_what", "Give an address, or everyone at one: till@shop.example, or shop.example."))
 	}
 	return e.Write(ctx, v, func(w *Work) error {
-		return CmpErr(w.Exec(`INSERT INTO outside_address (address, created_at, created_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, address, w.Now, w.Me()), w.Audit("mail", "made", address, nil))
+		if err := CmpErr(w.Exec(`INSERT INTO outside_address (address, created_at, created_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, address, w.Now, w.Me()), w.Audit("mail", "made", address, nil)); err != nil {
+			return err
+		}
+		return w.allowed(func(a *Wish) bool {
+			return a.Address != "" && (a.Address == address || strings.HasSuffix(a.Address, "@"+address))
+		})
 	})
 }
 
@@ -127,50 +130,5 @@ func (e *Engine) StopLetters(ctx context.Context, v *Viewer, id int64) error {
 			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("mail.not_listed", "That address isn’t on the list.")))
 		}
 		return w.Audit("mail", "removed", address, nil)
-	})
-}
-
-const asksMost = 10
-
-// AskAdmins rings the Admins' bell for what they alone allow, as a refusal's Ask says it: letters to addresses outside, or a
-// call in a flow. It opens where they would.
-func (e *Engine) AskAdmins(ctx context.Context, v *Viewer, what string, flow int64) error {
-	if v.Self() == 0 {
-		return Refusing(403, i18n.T("ask.signed_in", "Only someone signed in asks an Admin."))
-	}
-	asks := map[string]string{}
-	if what == "flow" {
-		page := "/setup/flows"
-		if flow != 0 {
-			if _, err := e.flowOf(ctx, e.db, v, flow, true); err != nil {
-				return err
-			}
-			page = fmt.Sprint(page, "/", flow)
-		}
-		asks[page] = i18n.T("ask.flow", "to have a flow call an outside address").String()
-	} else {
-		for _, address := range strings.Split(what, ",") {
-			if !EmailForm.MatchString(address) || len(address) > 254 {
-				return RefusingOn("ask", i18n.T("flow.mail_address", "“{address}” is no address to write to.", "address", address))
-			}
-			asks["/setup/mail?allow="+url.QueryEscape(address)] = i18n.T("ask.address", "to allow letters to {address}", "address", address).String()
-		}
-	}
-	return e.Write(ctx, v, func(w *Work) error {
-		var today int
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT count(DISTINCT once) FROM notification WHERE kind = 'ask' AND actor_id = ? AND once LIKE '%#' || ?`, v.ID, e.today()).Scan(&today); err != nil {
-			return err
-		} else if today+len(asks) > asksMost {
-			return Refusing(429, i18n.T("ask.enough", "You have asked {n} times today. Talk to an Admin.", "n", today))
-		}
-		admins, err := w.admins()
-		for page, says := range asks {
-			for _, admin := range admins {
-				if err == nil {
-					err = w.Tell(admin, "ask", nil, says, "ask:"+page+"#"+e.today())
-				}
-			}
-		}
-		return err
 	})
 }

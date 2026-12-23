@@ -2789,7 +2789,7 @@ CREATE TABLE flow_run (
   kept             TEXT NOT NULL DEFAULT '{}',   -- JSON: what later steps read (found, made, answer, what was kept) and a For each's place
   turn             INTEGER NOT NULL DEFAULT 0,   -- how many steps it has done, those of a For each counted for every record
   worked_ms        INTEGER NOT NULL DEFAULT 0,   -- how long it worked
-  outcome          TEXT NOT NULL DEFAULT '') STRICT;   -- done, nothing, errors, loop, held, failed, stopped
+  outcome          TEXT NOT NULL DEFAULT '') STRICT;   -- done, unmet (its If turned the record away), nothing, errors, loop, held, failed, stopped
 CREATE INDEX flow_run_version ON flow_run (flow_version_id);
 CREATE INDEX flow_run_record  ON flow_run (record_id) WHERE record_id IS NOT NULL;
 CREATE UNIQUE INDEX flow_run_once ON flow_run (once) WHERE once IS NOT NULL;

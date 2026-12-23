@@ -171,7 +171,7 @@ log. An app adds to it by name, in the part that owns the thing:
   instead, until `TakeReady` makes it one of the place's.
 
 **A place of its own.** `e.FlowsKeptTo(FlowPlaces{Object, Of, Keeps, Keepers, Acts})` lets whoever `Keeps` a record of `Object`
-make flows `Within` it, that start on what is `Of` it alone. `Keepers` are told what becomes of them. `People` are who works
+make flows `Within` it, that start on what is `Of` it alone. `Keepers` are told what becomes of them, and `Page` is where theirs are read. `People` are who works
 there, whom `assign` with `here` hands work round. The screens take a `FlowPlace` (`web/flows/place.ts`), which says where
 they stand. Whoever wrote such a flow gets nothing by it that they could not have themselves:
 
@@ -185,10 +185,19 @@ they stand. Whoever wrote such a flow gets nothing by it that they could not hav
 - it makes and sends 500 things a day at most, counted in `Work.Create`, `Work.Note` and where a letter or a notice is written;
 - one kept to several places ends with whoever last saved it, once they no longer keep them all.
 
-A refusal's `Ask` is what an Admin alone allows. `<app-refused>` shows it with the button to allow it or to ask them.
+A refusal's `Ask` is what an Admin alone allows. `<app-refused>` shows it with the button to allow it or to ask them; the flow is
+saved meanwhile with that step `off`, and `w.allowed` tells whoever asked once it is.
+
+**What becomes of a flow** is told as the flow's and never as the record's (`engine/flownews.go`): that it failed at a step, can't
+run any more, was held back or switched off, once a day at most and not again while unread. Every change of Setup has
+`checkFlows` look for one that lost what it reads, and `e.FlowsWithout` names those a field holds up before it is deleted.
+A record that an If turned away leaves its last time in the log, as the outcome `unmet`.
+
+**A condition** is filters wherever they can say it, which find records too and move with a company by name. The builder writes
+them as lines (`web/flows/lines.ts`), each value picked from what its field may hold; a formula is for the rest.
 
 In the screens `add('flows', '*', {steps, triggers, conditions, values, words})` says the same names, each with its words
-and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `days/`.
+and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's owner. `{{…}}` is read by `values/`, dates by `days/`.
 
 ## Mail
 
@@ -205,7 +214,9 @@ and its form (`web/flows/kinds.ts`). `{{…}}` is read by `values/`, dates by `d
   kinds in the bell's second tab, `e.NoticeSays` fills in what each says, and `e.Watching` says who may have someone
   else follow a record.
 - `ByHost` is the road through the host's own mail, `e.Host`, once an app sets one. It writes to this app's people only.
-  `MailState` says how letters leave and what came of them; with no road nothing is written and nothing fails.
+  `MailState` says how letters leave and what came of them; with no road nothing is written and nothing fails, and a screen
+  that asks for mail says so by `e.Mails`. A letter nobody wrote by hand that waits a day for a road is let go. `e.FlowsList` draws
+  what a flow's mail lists.
 - `e.Answers(func(w, reply) (item, error))` takes a person's answer to a notice: the one it was sent to,
   vouched for by the system it arrived at, in their own thread, once, and never an automatic reply. The part
   writes it as that person and gives back the item; its files are kept on it. An app that takes answers has
@@ -324,10 +335,14 @@ What a page of an app's own is made of:
 - `<app-present object="visit" [id]="id" />` (`record/present.ts`) is who else has the record open;
 - `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days.
 
+A page that would lose something unsaved says so with `Leaving.hold` (`web/leaving.ts`) and has `canDeactivate: [leaves]` on its
+route; the frame asks.
+
 `configure(manifest, routes)` (`web/config.ts`) is an app's whole `appConfig`; a route of its own comes
 before the shared one at the same path. The manifest (`web/manifest.ts`) says the app's name, glyphs,
 words, docks, menus and Setup pages, and what the catalog can't about each of its objects (`bare`: a
-notice names it without its tile, and a list draws it with its tick). `wordless` leaves the app's mark alone at the top left; an app of
+notice names it without its tile, and a list draws it with its tick; `keyed`: a notice has its key before its title).
+`hears` is where someone chooses what they are told of. `wordless` leaves the app's mark alone at the top left; an app of
 `apps` with `tabs` has those pages for its row; `makes` is the one thing New makes, and `beside` a
 component drawn on every page; `tones` says how a stage's category is coloured. A glyph of
 an app's own is a row of the manifest's `glyphs`, drawn in the app's sheet and named in `OwnMeanings`.
@@ -372,7 +387,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   beside it. An app's own route, or its own tool on a route, stands in for the shared one; `a.Adds(tool, …)`
   adds words and arguments to a shared tool, and `a.Alias` gives one an old name;
 - `a.Without(route, …)`, the shared routes an app has no use for, or all that start with a path, and their tools;
-- `a.Places` and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
+- `a.Places`, `a.PlacesOf` for those that hang on who looks, and `a.Elsewhere` for "Search or go to" (its All results go where the manifest's `results` says), `a.Seen` for where a person sees what a tool did;
 - `a.Machines(routes…)`, which of its routes a machine's key may call under `/api/v1`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;

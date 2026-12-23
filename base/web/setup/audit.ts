@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
-import { isoDay, timeOf, toDate, today, when } from '../format';
+import { doer, isoDay, timeOf, toDate, today, when } from '../format';
 import { Agent, Face, Glyph, Steps, Tile, Was } from '../marks/marks';
 import { t } from '../i18n';
 import { AuditLine, AuditParts, SetupApi, stepsSaid } from './api';
@@ -47,13 +47,13 @@ function fold(lines: AuditLine[]): AuditLine[] {
         <ul class="sheet audit">
           @for (x of d.lines; track x.l.id) {
             <li [class.open]="open() === x.l.id">
-              @if (x.l.through) {<app-agent [title]="t('audit.through', 'Through {agent}', { agent: x.l.through })" />} @else {<app-face [name]="x.l['user_id.name']" size="sm" />}
+              @if (x.l.through) {<app-agent [title]="t('audit.through', 'Through {agent}', { agent: doer(x.l.through) })" />} @else {<app-face [name]="x.l['user_id.name']" size="sm" />}
               <div class="au-t">
-                <p><b>{{ by(x.l) }}</b> {{ x.t.verb }}
+                <p><b>{{ x.l['user_id.name'] ? by(x.l) : doer(x.l.through) || by(x.l) }}</b> {{ x.t.verb }}
                   @if (x.t.link) {<a class="rchip" [routerLink]="x.t.link" [queryParams]="x.t.query">@if (x.t.object) {<app-tile [object]="x.t.object" size="xs" />} @else if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<span>{{ x.t.thing }}</span></a>} @else {@if (x.t.glyph) {<app-i [m]="x.t.glyph" [s]="14" />}<b>{{ x.t.thing }}</b>}
                   @if (x.t.where) {<span class="meta">{{ x.t.where }}</span>}
                   @if (x.back) {<span class="meta">{{ t('audit.and_back', 'and back') }}</span>}
-                  @if (x.l.through) {<span class="meta">{{ t('audit.through_low', 'through {agent}', { agent: x.l.through }) }}</span>}
+                  @if (x.l.through && x.l['user_id.name']) {<span class="meta">{{ t('audit.through_low', 'through {agent}', { agent: doer(x.l.through) }) }}</span>}
                 </p>
                 @if (open() === x.l.id) {
                   <ul class="au-d">@for (c of x.t.changes; track c.what) {<li><span class="meta">{{ c.what }}</span>@if (c.steps) {<app-steps [can]="c.steps[0]" /><app-was [old]="stepsSaid(c.steps[0])"><app-steps [can]="c.steps[1]" />{{ stepsSaid(c.steps[1]) }}</app-was>} @else if (c.was === undefined) {<b>{{ c.now }}</b>} @else {<app-was [old]="c.was">{{ c.now }}</app-was>}</li>}</ul>
@@ -73,6 +73,7 @@ function fold(lines: AuditLine[]): AuditLine[] {
 })
 export class SetupAudit {
   protected readonly t = t;
+  protected readonly doer = doer;
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
   protected readonly area = area;

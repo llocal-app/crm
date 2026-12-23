@@ -2,6 +2,7 @@ import { Component, DestroyRef, ElementRef, computed, effect, inject, input, sig
 import { Router, RouterLink } from '@angular/router';
 import { Dialog, Toasts } from '../../ui';
 import { Api, Hit, refusal } from '../api';
+import { Leaving } from '../leaving';
 import { brief, list, since } from '../format';
 import { Lookup } from '../form/input';
 import { bold, parts, t } from '../i18n';
@@ -67,9 +68,12 @@ import { vowel } from './words';
       @if (f && !stops() && waits(); as v) {
         <section class="fw-ver" [class.stop]="!!v.problems?.length || !!draft.unfinished().length" [attr.aria-label]="t('flow.page.saved', 'The saved version')">
           <p><app-phrase [of]="parts('flow.page.not_running', '{version} is saved and not running.{live, plural, =0 {} other { Version # still is.}}', { version: bold(t('flow.page.version', 'Version {n}', { n: v.number })), live: f.is_active ? f.live_version ?? 0 : 0 })" /></p>
-          @if (v.problems?.length || draft.unfinished().length) {<ul>@for (p of v.problems ?? []; track p) {<li><app-i m="blocks" [s]="16" />{{ p }}</li>}@for (u of draft.unfinished(); track u.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="draft.open.set(u.at)">{{ u.text }}</button></li>}</ul>}
+          @if (v.problems?.length || draft.unfinished().length) {<ul>@for (p of v.problems ?? []; track p.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="draft.show(p.at)">{{ p.text }}</button></li>}@for (u of draft.unfinished(); track u.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="draft.open.set(u.at)">{{ u.text }}</button></li>}</ul>}
           @else {<button type="button" class="btn" [class.primary]="!dirty()" [disabled]="dirty() || busy()" [title]="dirty() ? t('flow.page.save_first', 'Save first') : ''" (click)="turn(true)">{{ t('flow.page.run_version', '{on, select, yes {Run version {n}} other {Switch it on}}', { on: f.is_active ? 'yes' : 'no', n: v.number }) }}</button>}
         </section>
+      }
+      @else if (f?.broken; as all) {
+        <section class="fw-ver stop" role="alert"><p>{{ t('flow.page.broken', 'It can’t run any more. Put this right and save it.') }}</p><ul>@for (p of all; track p.at) {<li><app-i m="blocks" [s]="16" /><button type="button" class="fw-fix" (click)="draft.show(p.at)">{{ p.text }}</button></li>}</ul></section>
       }
       @if (switchSaid()) {<p class="form-error" role="alert"><app-i m="late" [s]="18" />{{ switchSaid() }}</p>}
 
@@ -135,12 +139,14 @@ export class SetupFlow {
 
   protected readonly latest = computed<FlowVersion | undefined>(() => this.flow()?.versions?.[0]);
   private readonly savedSpec = computed(() => (this.latest() ? canon(clean(this.latest()!)) : ''));
+  private opened = '';
+  private gone = false;
   protected readonly dirty = computed(() => !!this.draft.spec() && canon(clean(this.draft.spec()!)) !== this.savedSpec());
   protected readonly waits = computed(() => {
     const f = this.flow(), v = this.latest();
     return f && v && (!f.is_active || f.live_version !== v.number) ? v : undefined;
   });
-  protected readonly blocked = computed(() => this.latest()?.problems?.[0] ?? '');
+  protected readonly blocked = computed(() => this.latest()?.problems?.[0]?.text ?? '');
   protected readonly wrong = computed(() => Object.values(this.draft.said())[0]?.text ?? this.draft.unfinished()[0]?.text ?? '');
   private readonly log = viewChild(FlowLog);
   protected readonly act = computed(() => (this.dirty() ? 'save' : this.waits() && !this.waits()!.problems?.length ? 'switch' : this.log()?.first() ? 'fix' : ''));
@@ -156,6 +162,8 @@ export class SetupFlow {
   protected quiet() { for (const x of this.toasts.shown()) if (!x.undo) this.toasts.end(x, false); }
 
   constructor() {
+    this.draft.hold = place => this.without(place);
+    inject(Leaving).hold(() => !this.gone && this.dirty() && canon(clean(this.draft.spec()!)) !== this.opened, inject(DestroyRef));
     const ready = computed(() => !!this.api.cat());
     effect(() => {
       this.id();
@@ -209,10 +217,9 @@ export class SetupFlow {
       this.flow.set(undefined);
       this.draft.open.set(null);
       const from = this.ready() || this.of() ? await this.startsAs().catch(() => undefined) : undefined;
-      if (from) return this.draft.spec.set(from);
+      if (from) return this.begins(from);
       const objects = (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record');
-      this.draft.spec.set({ name: '', object: startOn('flow', objects)?.name, trigger: 'made', trigger_detail: {}, criteria: '', steps: [], alone: true, within: this.within() });
-      return;
+      return this.begins({ name: '', object: startOn('flow', objects)?.name, trigger: 'made', trigger_detail: {}, criteria: '', steps: [], alone: true, within: this.within() });
     }
     try {
       this.took(await this.setup.flow(+this.id()));
@@ -221,10 +228,14 @@ export class SetupFlow {
       this.failed.set(refusal(e).lines[0].text);
     }
   }
+  private begins(spec: FlowSpec) {
+    this.draft.spec.set(spec);
+    this.opened = canon(clean(spec));
+  }
   private within() { return this.place.here() ? [this.place.within()] : undefined; }
   /** A new flow that begins as a ready-made one, or as a copy of another. */
   private async startsAs(): Promise<FlowSpec | undefined> {
-    if (this.ready()) return (await this.setup.flows(this.place.within())).find(f => !f.id && f.template === this.ready())?.versions?.[0];
+    if (this.ready()) return { ...(await this.setup.flows(this.place.within())).find(f => !f.id && f.template === this.ready())!.versions![0], ready: this.ready() };
     const spec = clean((await this.setup.flow(+this.of())).versions![0]);
     return { ...spec, id: undefined, name: t('flow.page.copy_of', '{name}, a copy', { name: spec.name }), within: this.within() ?? spec.within };
   }
@@ -233,6 +244,7 @@ export class SetupFlow {
     this.busy.set(true);
     try {
       await this.setup.removeFlow(this.flow()!.id);
+      this.gone = true;
       this.router.navigate(this.place.root());
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
@@ -244,6 +256,7 @@ export class SetupFlow {
   private took(f: Flow) {
     this.flow.set(f);
     this.draft.spec.set(structuredClone(clean(f.versions![0])));
+    if (f.broken && f.live_version === f.versions![0].number) this.draft.said.set(Object.fromEntries(f.broken.map(p => [p.at, { text: p.text }])));
   }
   private async refresh() {
     const f = await this.setup.flow(this.flow()!.id).catch(() => undefined);
@@ -255,14 +268,24 @@ export class SetupFlow {
     this.tab.set('steps');
   }
 
+  /** Saves it with the step that asks for more passed over, for an Admin to switch on. */
+  private async without(place: string): Promise<number> {
+    const row = this.draft.tree().all[+(/^steps\.(\d+)/.exec(place)?.[1] ?? 0)], open = this.draft.open();
+    this.draft.setStep(row, { ...row.step, off: true });
+    await this.save();
+    if (this.dirty()) return 0;
+    this.draft.open.set(open);
+    return this.flow()!.id;
+  }
+
   protected async save() {
     this.busy.set(true);
     this.switchSaid.set('');
     try {
       const f = await this.setup.saveFlow(clean({ ...this.draft.spec()!, id: this.flow()?.id }));
       const made = !this.flow();
-      this.took(f);
       this.draft.said.set({});
+      this.took(f);
       this.draft.open.set(null);
       this.quiet();
       this.log()?.load();

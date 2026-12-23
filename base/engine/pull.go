@@ -252,7 +252,7 @@ func (p *Pulling) unmet(err error) error {
 		return RefusingOn("address", i18n.T("pull.troubled", "{host} has trouble of its own now. Try again in a few minutes.", "host", p.Host))
 	case errors.As(err, new(*keyRefused)) && p.Credentials.Email != "":
 		said := i18n.T("pull.not_together", "{system} doesn’t take this email with this token. The email is the one its owner signs in to {system} with.", "system", p.Label)
-		return &Error{Status: 400, Text: said.String(), Msg: &said, Fields: []FieldError{{"email", said.String(), &said}, {"token", "", nil}}}
+		return &Error{Status: 400, Text: said.String(), Msg: &said, Fields: []FieldError{Wrong("email", said), {Field: "token"}}}
 	}
 	return err
 }

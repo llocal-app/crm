@@ -305,12 +305,12 @@ func TestNobodyButAnAdminDrivesFlows(t *testing.T) {
 	acme := c.get(rep, "POST", "/api/records/account", map[string]any{"values": map[string]any{"name": "Acme"}})
 	c.get(rep, "PATCH", fmt.Sprintf("/api/records/account/%.0f", acme["id"]), map[string]any{"values": map[string]any{"ping__c": "a"}})
 	var runs, deepest int
-	c.DB.QueryRow(`SELECT count(*), max(depth) FROM flow_run WHERE record_id = ?`, acme["id"]).Scan(&runs, &deepest)
+	c.DB.QueryRow(`SELECT count(*), max(depth) FROM flow_run WHERE record_id = ? AND outcome <> 'unmet'`, acme["id"]).Scan(&runs, &deepest)
 	if runs != 1 {
 		t.Errorf("the save itself started %d runs", runs)
 	}
 	c.drain()
-	c.DB.QueryRow(`SELECT count(*), max(depth) FROM flow_run WHERE record_id = ?`, acme["id"]).Scan(&runs, &deepest)
+	c.DB.QueryRow(`SELECT count(*), max(depth) FROM flow_run WHERE record_id = ? AND outcome <> 'unmet'`, acme["id"]).Scan(&runs, &deepest)
 	if runs != 6 || deepest != 5 {
 		t.Errorf("the loop made %d runs, %d deep", runs, deepest)
 	}

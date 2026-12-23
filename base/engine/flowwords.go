@@ -275,7 +275,7 @@ func (s *facts) own(name string) (any, bool) {
 		}
 	case "found":
 		if s.found != nil {
-			return s.things(s.found, s.run.found()), true
+			return values.Part{List: s.things(s.found, s.run.found()), Of: s.run.foundAll()}, true
 		}
 	case "made":
 		if s.made != nil {

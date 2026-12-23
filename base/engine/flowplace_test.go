@@ -17,6 +17,7 @@ func newKept(t *testing.T) (y *quay, far int64, keeps map[int64]bool) {
 	if _, err := y.db.Exec(`INSERT INTO _user (id, llocal_id, name, email, is_owner) VALUES (4, 'd', 'Dee', 'dee@harbor.example', 0)`); err != nil {
 		t.Fatal(err)
 	}
+	y.practice()
 	y.FlowsKeptTo(FlowPlaces{
 		Object: "berth",
 		Of: func(o *Object, row map[string]any) int64 {
@@ -29,6 +30,9 @@ func newKept(t *testing.T) (y *quay, far int64, keeps map[int64]bool) {
 			return v.ID == y.cal.ID && keeps[place], nil
 		},
 		Keepers: func(context.Context, Queryer, int64) ([]int64, error) { return []int64{4}, nil },
+		Page: func(_ context.Context, _ Queryer, place int64) (string, error) {
+			return fmt.Sprint("/berths/", place), nil
+		},
 		Acts: func(_ context.Context, _ Queryer, f FlowSpec) (*Viewer, error) {
 			return &Viewer{Name: f.Name, Roles: []string{"captain"}, Teams: f.Within}, nil
 		},
@@ -169,7 +173,7 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		"prints a field hidden from it": {mine(kept(log("{{length}}|{{boat.length}}|{{change.to}}|{{changed.length.from}}|{{rig}}"))), "done:\n||||Sloop"},
 		"sends one out in a call":       {mine(kept(Step{Do: "peek"})), "done:\nfalse true"},
 		"weighs one":                    {mine(kept(log("it is long", Filter{"{{length}}", ">", "1"}))), "nothing:\nSkipped: its condition wasn’t met."},
-		"weighs what it was":            {mine(with(kept(log("it was long")), func(f *FlowSpec) { f.Criteria = "PRIORVALUE(length) > 1" })), ""},
+		"weighs what it was":            {mine(with(kept(log("it was long")), func(f *FlowSpec) { f.Criteria = "PRIORVALUE(length) > 1" })), "unmet:"},
 		"stops as one says":             {mine(with(kept(Step{Do: "wait", Days: 1}), func(f *FlowSpec) { f.Stop = "length > 1" })), ":\nWaiting"},
 		"deletes with their rights":     {mine(with(kept(Step{Do: "delete"}), func(f *FlowSpec) { f.AsPerson = true })), "failed:\nYou can't delete boats."},
 		"has the company's do it": {mine(with(kept(Step{Do: "set", Values: map[string]any{"rig": "Ketch"}}), func(f *FlowSpec) {
@@ -210,6 +214,16 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 	refused("the Admin's call twice", "flow", try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{call, call} })))
 	_, err = y.TryFlow(ctx, y.cal, kept(call), y.tern)
 	refused("trying a call, which names the address", "flow", err)
+	off := call
+	off.Off = true
+	waits := mine(kept(off, log("rest")))
+	ok(y.AskAdmins(ctx, y.cal, AskCall, waits))
+	change(y.ada, map[string]any{"length": 9.5})
+	if got := y.said(waits); got != "done:\nSkipped: it is switched off.\nrest" {
+		t.Errorf("a call that waits for an Admin did %s", got)
+	}
+	ok(try(y.ada, with(kept(call, log("rest")), func(f *FlowSpec) { f.ID = waits })))
+	ok(y.SwitchFlow(ctx, y.cal, waits, false, 0))
 	ok(try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{call, log("last")} })))
 	ok(try(y.ada, with(calls, func(f *FlowSpec) { f.Steps = []Step{log("no call")} })))
 	refused("the version before the Admin took the call out", "flow", y.SwitchFlow(ctx, y.cal, calls.ID, true, 1))
@@ -267,8 +281,8 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 	if got := y.one(`SELECT count(*) || ' of ' || (SELECT count(*) FROM record WHERE name = 'C1') FROM record WHERE name = 'C2'`); got != "1 of 2" {
 		t.Errorf("a flow that has made all it may today made C2 and C1 %s", got)
 	}
-	if got := y.one(`SELECT sum(body LIKE '%Switched off%') || sum(body LIKE '%Held back%') || sum(body LIKE '%Boat is needed.') FROM notification WHERE kind = 'flow' AND user_id = 4`); got != "112" {
-		t.Errorf("whoever keeps the berth now hears once of a flow switched off, once of one held back, and of each failure: %s", got)
+	if got := y.one(`SELECT sum(body LIKE '%Switched off%') || sum(body LIKE '%Held back%') || sum(body LIKE '%Boat is needed.%') FROM notification WHERE kind = 'flow' AND user_id = 4`); got != "111" {
+		t.Errorf("whoever keeps the berth now hears once each of a flow switched off, one held back and one that fails: %s", got)
 	}
 
 	often := kept(log("tick"))
@@ -280,6 +294,10 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		if err := y.AskAdmins(ctx, y.cal, fmt.Sprintf("a%d@shop.example", i), 0); (err != nil) != (i == asksMost) {
 			t.Errorf("asking the Admins for the %dth time: %v", i+1, err)
 		}
+	}
+	ok(y.AllowLetters(ctx, y.ada, "shop.example"))
+	if got := y.one(`SELECT sum(kind = 'ask') || ' ' || group_concat(json_extract(body, '$.ask.address', '$.ask.flow', '$.ask.page'), ' ') FROM (SELECT * FROM notification WHERE kind = 'ask' OR kind = 'allowed' AND user_id = 3 ORDER BY id LIMIT 2)`); got != fmt.Sprintf(`0 [null,"Kept 11","/berths/%d/%d"] ["a0@shop.example",null,""]`, y.berth, waits) {
+		t.Errorf("Cal hears that what they asked for is allowed: %s", got)
 	}
 }
 

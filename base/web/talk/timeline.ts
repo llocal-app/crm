@@ -9,7 +9,7 @@ import { Api, Field, Rec, refusal } from '../api';
 import { Doc, blank, fromText, isDoc } from '../editor/doc';
 import { Editor } from '../editor/editor';
 import { Read } from '../editor/read';
-import { called, list, moment, span, when } from '../format';
+import { called, doer, list, moment, span, when } from '../format';
 import { t } from '../i18n';
 import { Agent, Face, FileMark, Glyph, Late, StageMark, TaskMark, Tile, Was, glyphFor } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -291,7 +291,7 @@ export class TimelineOf {
       glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : 'undo',
       stages: path && r['old_value'] != null && r['new_value'] != null ? [+r['old_value'], +r['new_value']] : undefined,
       label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
-      by: through ? t('timeline.through', '{name}, through {agent}', { name: by || t('timeline.someone', 'Someone'), agent: through }) : this.api.cat()?.alone ? undefined : by || undefined,
+      by: through?.startsWith('flow: ') && !by ? doer(through) : through ? t('timeline.through', '{name}, through {agent}', { name: by || t('timeline.someone', 'Someone'), agent: doer(through) }) : this.api.cat()?.alone ? undefined : by || undefined,
     };
   }
 
