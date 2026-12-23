@@ -60,6 +60,7 @@ type Work struct {
 	Heard   []int64
 	unmets  int
 	soon    bool
+	rereads bool
 }
 
 type stale struct {
@@ -95,6 +96,12 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if held, ok := ctx.Value(heldKey{}).(*[]string); ok {
 		*held = append(*held, w.held...)
 	}
+	if w.rereads {
+		if err := e.Load(ctx); err != nil {
+			return err
+		}
+		w.Events = append(w.Events, Event{Object: "catalog"})
+	}
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
@@ -103,6 +110,9 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	}
 	return nil
 }
+
+// Rereads has the catalog read again once this is in, where what an app keeps beside it comes of what is written here.
+func (w *Work) Rereads() { w.rereads = true }
 
 func (w *Work) Exec(query string, args ...any) error {
 	if _, err := w.Tx.ExecContext(w.Ctx, query, args...); err != nil {

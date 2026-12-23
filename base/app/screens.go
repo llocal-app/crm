@@ -38,6 +38,9 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 			return nil, err
 		}
 		for _, f := range whole.Fields {
+			if f.Place != nil && !a.E.Access.Place(v, f.Place.ID) {
+				continue
+			}
 			switch a.E.Access.Field(v, f) {
 			case "read_only":
 				one.ReadOnly = append(one.ReadOnly, f.Name)

@@ -126,6 +126,10 @@ type Field struct {
 	Unit        string  `json:"unit,omitempty"`
 	Broken      string  `json:"broken,omitempty"`
 	Problem     string  `json:"problem,omitempty"`
+	// Place is the one record a field belongs to, as an app has it: it is there for whoever sees that. Its label tells it from the
+	// fields of other places, and Short is what it is called there.
+	Place *Named `json:"place,omitempty"`
+	Short string `json:"short,omitempty"`
 
 	Column           string  `json:"-"`
 	Object           *Object `json:"-"`
@@ -199,8 +203,11 @@ type Pipeline struct {
 }
 
 type Stage struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Key is what tells it from every other stage, where another is called the same.
+	Key         string    `json:"-"`
+	Place       *Named    `json:"place,omitempty"`
 	Category    string    `json:"category"`
 	Probability *int64    `json:"probability,omitempty"`
 	Forecast    string    `json:"forecast_category,omitempty"`
@@ -344,9 +351,9 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 	}
 	percent := int64(0)
 	c.stage = &Object{Name: "stage", Table: "stage", Kind: "kit", Label: "Stage", Plural: "Stages", byName: map[string]*Field{}}
-	for _, f := range []*Field{{Name: "name", Type: "text", IsName: true}, {Name: "category", Type: "text"}, {Name: "probability", Type: "percent", Scale: &percent},
+	for _, f := range []*Field{{Name: "name", Column: "said", Type: "text", IsName: true}, {Name: "category", Type: "text"}, {Name: "probability", Type: "percent", Scale: &percent},
 		{Name: "position", Type: "number", Scale: &percent}} {
-		f.Column, f.Object, f.Label = f.Name, c.stage, f.Name
+		f.Column, f.Object, f.Label = cmp.Or(f.Column, f.Name), c.stage, f.Name
 		c.stage.Fields, c.stage.byName[f.Name] = append(c.stage.Fields, f), f
 	}
 	c.stage.name, c.ByName["stage"] = c.stage.Fields[0], c.stage
@@ -504,7 +511,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 		o.Views = append(o.Views, v)
 	}
 
-	if rows, err = Table(ctx, db, `SELECT p.id, p.object_id, p.name, p.is_default, p.is_active, s.id AS stage_id, s.name AS stage, s.category, s.probability,
+	if rows, err = Table(ctx, db, `SELECT p.id, p.object_id, p.name, p.is_default, p.is_active, s.id AS stage_id, s.name AS key, s.said AS stage, s.category, s.probability,
 		s.forecast_category, s.guidance, s.color, s.is_active AS stage_active, s.stall_days
 		FROM pipeline p LEFT JOIN stage s ON s.pipeline_id = p.id ORDER BY p.object_id, p.position, p.id, s.position, s.id`); err != nil {
 		return err
@@ -518,7 +525,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 			continue
 		}
 		p := c.Pipelines[len(c.Pipelines)-1]
-		s := &Stage{ID: Num(r["stage_id"]), Name: Str(r["stage"]), Category: Str(r["category"]), Forecast: Str(r["forecast_category"]),
+		s := &Stage{ID: Num(r["stage_id"]), Name: Str(r["stage"]), Key: Str(r["key"]), Category: Str(r["category"]), Forecast: Str(r["forecast_category"]),
 			Guidance: Str(r["guidance"]), Color: Str(r["color"]), Active: Num(r["stage_active"]) == 1, StallDays: Num(r["stall_days"]), Pipeline: p}
 		s.kind = e.stageKinds[s.Category]
 		s.Over = s.kind.Over
@@ -683,7 +690,12 @@ func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 
 func (e *Engine) For(v *Viewer) *Catalog {
 	c := e.Catalog()
-	out := &Catalog{Pipelines: c.Pipelines, Company: c.Company}
+	out := &Catalog{Company: c.Company}
+	for _, p := range c.Pipelines {
+		mine := *p
+		mine.Stages = slices.DeleteFunc(slices.Clone(p.Stages), func(s *Stage) bool { return s.Place != nil && !e.Access.Place(v, s.Place.ID) })
+		out.Pipelines = append(out.Pipelines, &mine)
+	}
 	seen := map[string]bool{}
 	for _, o := range c.Objects {
 		if o.RemovedAt != "" || o.Kind == "base" || o.Kind == "talk" || !e.readable(c, v, o) {

@@ -40,6 +40,8 @@ type FieldSpec struct {
 	Indexed     bool    `json:"is_indexed"`
 	Tracked     bool    `json:"is_tracked"`
 	Searchable  bool    `json:"is_searchable"`
+	// With is what is written with the new field, or it isn't made.
+	With func(tx *sql.Tx, field int64) error `json:"-"`
 }
 
 func (v *Value) UnmarshalJSON(raw []byte) error {
@@ -279,7 +281,12 @@ func (e *Engine) MakeField(ctx context.Context, v *Viewer, spec FieldSpec) (*Fie
 		return nil, err
 	}
 	var id int64
-	err = e.change(ctx, v, "field", "made", func(tx *sql.Tx, c *Catalog) (string, error) {
+	err = e.change(ctx, v, "field", "made", func(tx *sql.Tx, c *Catalog) (target string, err error) {
+		defer func() {
+			if err == nil && spec.With != nil {
+				err = spec.With(tx, id)
+			}
+		}()
 		o, err := c.Object(spec.Object)
 		if err != nil {
 			return "", err
