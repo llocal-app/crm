@@ -104,6 +104,8 @@ func (s *Select) cond(f Filter) (string, error) {
 		}
 		if f.Op == "or" {
 			return s.joined(in, " OR ", "0")
+		} else if f.Op == "not" && len(in) == 1 && in[0].Op == "=" && strings.HasSuffix(in[0].Field, ".category") {
+			return s.cond(Filter{in[0].Field, "!=", in[0].Value})
 		}
 		all, err := s.joined(in, " AND ", "1")
 		if f.Op == "not" {
@@ -116,6 +118,9 @@ func (s *Select) cond(f Filter) (string, error) {
 		return s.matches(f)
 	case "touched":
 		return s.touched(f)
+	}
+	if in, ok, err := s.stages(f); ok || err != nil {
+		return in, err
 	}
 	n, field, x, err := s.find(f.Field)
 	if err != nil {
@@ -152,6 +157,38 @@ func (s *Select) cond(f Filter) (string, error) {
 	return s.held(n, x, field, f)
 }
 
+// stages asks for a stage's category as the stages that have it, which the catalog knows and the column's index answers.
+func (s *Select) stages(f Filter) (cond string, asked bool, err error) {
+	path, of := strings.CutSuffix(f.Field, ".category")
+	if !of || f.Value == nil || f.Value == "" || f.Op != "=" && f.Op != "!=" && f.Op != "in" {
+		return "", false, nil
+	}
+	n, field, _, err := s.find(path)
+	if err != nil || field.Type != "stage" {
+		return "", false, err
+	}
+	want, several := f.Value.([]any)
+	if !several {
+		want = []any{f.Value}
+	}
+	in := []any{}
+	for id, st := range s.c.StageByID {
+		if slices.Contains(want, any(st.Category)) == (f.Op != "!=") {
+			in = append(in, id)
+		}
+	}
+	slices.SortFunc(in, func(a, b any) int { return cmp.Compare(a.(int64), b.(int64)) })
+	any := []Filter{}
+	for some := range slices.Chunk(in, 1000) {
+		any = append(any, Filter{path, "in", some})
+	}
+	if f.Op == "!=" && (n != s.root || !slices.Contains(s.e.traits[n.o.Name].Always, field.Name)) {
+		any = append(any, Filter{Field: path, Op: "blank"})
+	}
+	cond, err = s.joined(any, " OR ", "0")
+	return cond, true, err
+}
+
 func (s *Select) held(n *node, x string, field *Field, f Filter) (string, error) {
 	if !s.guarded(field) {
 		return s.compare(x, field, f)
@@ -177,6 +214,10 @@ func (s *Select) compare(x string, field *Field, f Filter) (string, error) {
 			return "", err
 		}
 		blank = v == nil
+		// The number of a record is written out: SQLite then knows how many it finds, and the driver looks for each name among them all.
+		if n, whole := v.(int64); whole && field.Target != nil {
+			return strconv.FormatInt(n, 10), nil
+		}
 		return s.Arg(v), nil
 	}
 	if token, ok := f.Value.(string); ok && (as == "date" || as == "datetime") {

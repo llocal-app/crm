@@ -213,7 +213,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.PullHosts, e.Free = e.VendorHost, e.free
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding, (*Engine).learning}, parts...) {
 		part(e)
 	}
 	e.ask()

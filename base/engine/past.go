@@ -346,12 +346,11 @@ type Turn struct {
 }
 
 func (e *Engine) heldSQL(c *Catalog, v *Viewer, q Query, fields []string, columns string) (string, []any, error) {
-	q.total = true
-	s, err := e.Prepare(c, v, &q)
+	records, args, err := e.idsSQL(c, v, q)
 	if err != nil {
 		return "", nil, err
 	}
-	ids := make([]int64, len(fields))
+	s, ids := e.Select(c, v, c.ByName[q.Object], q.Free), make([]int64, len(fields))
 	for i, name := range fields {
 		_, f, err := s.path(name)
 		if err != nil {
@@ -359,8 +358,7 @@ func (e *Engine) heldSQL(c *Catalog, v *Viewer, q Query, fields []string, column
 		}
 		ids[i] = f.ID
 	}
-	records, args := s.SQL("r.id", "")
-	return fmt.Sprintf(`SELECT record_id, field_id, %s WHERE record_id IN (%s) AND field_id IN (%s)%s ORDER BY record_id, 5, id`, columns, records, Ints(ids), e.present(c, s.root.o, "record_id", "field_id")), args, nil
+	return fmt.Sprintf(`SELECT record_id, field_id, %s WHERE record_id IN (%s) AND field_id IN (%s)%s ORDER BY record_id, 5, id`, columns, records, Ints(ids), e.present(c, s.root.o, "record_id", "field_id", ids...)), args, nil
 }
 
 const (
