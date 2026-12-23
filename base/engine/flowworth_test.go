@@ -89,6 +89,8 @@ func TestNobodyWaitsForAText(t *testing.T) {
 // A flow with much to work out has other work go first between its texts, and works none of them out twice.
 func TestOtherWorkGoesBetweenTexts(t *testing.T) {
 	y, order := newQuay(t), []string{}
+	defer func(was time.Duration) { apiece = was }(apiece)
+	apiece = 0
 	for _, name := range []string{"one", "two", "three"} {
 		y.Fact(name, Fact{Sample: "x", Read: func(d *Doing) (any, error) { order = append(order, name); return name, nil }})
 	}

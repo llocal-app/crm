@@ -30,6 +30,9 @@ type Job struct {
 
 const Slice = 150 * time.Millisecond
 
+// apiece is how long a run's texts go on before other work has its turn.
+var apiece = Slice
+
 func (e *Engine) JobKinds() map[string]string {
 	kinds := map[string]string{}
 	for kind := range e.jobs {
