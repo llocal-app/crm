@@ -60,7 +60,7 @@ export class Bin {
   protected async load() {
     this.failed.set('');
     try {
-      const [records, talk] = await Promise.all([this.api.bin(), this.records.activityBin()]);
+      const [records, talk] = await Promise.all([this.records.bin(), this.records.activityBin()]);
       this.rows.set([...records, ...talk].sort((a, b) => String(b['deleted_at']).localeCompare(String(a['deleted_at']))));
     } catch (e) {
       this.failed.set(refusal(e).lines[0].text);

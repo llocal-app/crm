@@ -86,10 +86,6 @@ func (a *App) recordTools(on shared) {
 		Description: "What happened to a record, newest first: each change to a tracked field with its old and new value, who made it and when, and through which AI " +
 			"connection if one; and when it was deleted, restored or merged.",
 		Input: Args(Object, Record)})
-	on.Tool("GET /api/search", kit.Tool{Name: "search", Title: "Search {app}",
-		Description: "Records of any object whose name or searchable fields have all the words given, best first: each one's id, object and name. A numbered record's number, as 529 or #529, finds it. Use it when you know " +
-			"what something is called and not what kind of record it is. With object, only that object's records; with names, only names that start with the words.",
-		Input: Args("q string: the words; each may be the start of a word", "object? string: only records of this object", "names? boolean: match names only, as a lookup's type-ahead does")})
 	on.Tool("GET /api/bin", kit.Tool{Name: "list_bin", Title: "List the Recycle Bin",
 		Description: "What was deleted in the last 30 days and can be restored, newest first: each record's id, object, name, when it was deleted and by whom.",
 		Input:       Args("limit? integer: how many, 200 at most; 50 is plenty and keeps the answer small")})

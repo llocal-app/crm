@@ -320,7 +320,7 @@ func (a *App) Machines(routes ...string) { a.machines = append(a.machines, route
 
 // Machine is one that is no tool, with what it would say as one. What an argument of the type binary holds is the whole body.
 func (a *App) Machine(route string, t kit.Tool) {
-	a.machines, a.tools[route] = append(a.machines, route), a.worded(t)
+	a.machines, a.toolOf[route] = append(a.machines, route), a.worded(t)
 }
 
 const uploading = "a file over 8 MB, or on a poor line, goes a piece at a time: start_upload, then send_piece from where it is until the answer has file"
@@ -349,6 +349,14 @@ func (a *App) machineRoutes() {
 	a.Machine("GET /api/records/{object}/{id}/followers", kit.Tool{Name: "list_followers", Title: "List who follows a record", Description: "The colleagues who hear of a record's changes, as far as the key may read them.", Input: Args(Object, Record)})
 	a.Machine("POST /api/records/{object}/{id}/followers/{person}", kit.Tool{Name: "add_follower", Title: "Have someone follow a record", Description: "From then on they hear of its changes. They must be able to read it.", Input: Args(Object, Record, person)})
 	a.Machine("DELETE /api/records/{object}/{id}/followers/{person}", kit.Tool{Name: "remove_follower", Title: "Have someone stop following a record", Description: "They hear of it no more.", Input: Args(Object, Record, person)})
+}
+
+// Across is how a linked app's flows are told of a tool, where that is less than an agent is: its title, and what it takes.
+func (a *App) Across(route, title string, takes json.RawMessage) {
+	if a.across == nil {
+		a.across = map[string]kit.Tool{}
+	}
+	a.across[route] = kit.Tool{Title: title, Input: takes}
 }
 
 func (a *App) forMachines(method, path string) bool {

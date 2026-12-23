@@ -13,7 +13,7 @@ import type { RecordView } from '../record/kind';
 export interface Item {
   face?: string; key: string; id: number; kind: string; glyph: Meaning; title: string; time: string; agent?: boolean; tail?: string; quiet?: string; overdue?: boolean; subject?: string;
   body?: { text: string; at?: boolean; href?: string; path?: string }[]; by?: string; who?: string; meta?: string[]; via?: { id: number; object: string; name: string }; again?: boolean;
-  link?: (string | number)[]; label?: string; old?: string; now?: string; stages?: [number, number]; undo?: boolean; fresh?: boolean; own?: boolean; words?: string; sort?: string; whole?: boolean; internal?: boolean; doc?: Doc; audience?: Audience; edited?: boolean; reactions?: Reaction[];
+  link?: (string | number)[]; label?: string; old?: string; now?: string; stages?: [number, number]; undo?: boolean; bond?: { did: string; app: string }; fresh?: boolean; own?: boolean; words?: string; sort?: string; whole?: boolean; internal?: boolean; doc?: Doc; audience?: Audience; edited?: boolean; reactions?: Reaction[];
   files?: { name: string; url?: string }[]; tick?: () => Promise<unknown>; done?: boolean; part?: Type<unknown>; more?: Type<unknown>; beside?: Type<unknown>; of?: unknown; replies?: Item[]; gone?: boolean;
 }
 export interface Reading { view(r: Rec, next?: boolean): Item; fresh(r: Rec): boolean }
@@ -31,6 +31,9 @@ export class TalkKind {
   readonly past = signal<Rec[] | undefined>(undefined);
   readonly body = signal<Doc | undefined>(undefined);
   readonly audience = signal<Audience | undefined>(undefined);
+  /** What an app calls saying it in a linked app too, on what is linked to the record there: empty where nothing is. */
+  readonly beyond = signal('');
+  readonly passes = signal(false);
   readonly oldest = signal(this.stored() ?? this.oldestFirst);
   readonly fold: number = 220;
   readonly faces: boolean = false;
@@ -61,10 +64,10 @@ export class TalkKind {
   turn() { this.oldest.set(!this.oldest()); localStorage.setItem(`${app.id}.oldest`, String(this.oldest())); }
 
   typed(doc: Doc) { this.body.set(doc); this.keep(); }
-  keepTo(audience?: Audience) { this.audience.set(audience); this.keep(); }
+  keepTo(audience?: Audience, passes = false) { this.audience.set(audience); this.passes.set(passes); this.keep(); }
   private keep() { const doc = this.body(); if (blank(doc)) undraft(this.key()); else draft(this.key(), { doc: doc!, audience: this.audience() }); }
-  said(): Rec { return { body: blank(this.body()) ? '' : this.body(), ...(this.audience() ? { audience: this.audience()!.key } : {}) }; }
-  clear() { this.body.set(undefined); undraft(this.key()); this.audience.set(undefined); }
+  said(): Rec { return { body: blank(this.body()) ? '' : this.body(), ...(this.audience() ? { audience: this.audience()!.key } : {}), ...(this.passes() ? { passes: true } : {}) }; }
+  clear() { this.body.set(undefined); undraft(this.key()); this.audience.set(undefined); this.passes.set(false); }
   async attach(files: FileList | null) {
     if (this.putting) return this.putting(Array.from(files ?? []));
     const object = this.page.object(), id = this.page.rec()!['id'], filed = () => this.page.tick.update(n => n + 1);

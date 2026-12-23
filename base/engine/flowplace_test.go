@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -47,6 +48,19 @@ func newKept(t *testing.T) (y *quay, far int64, keeps map[int64]bool) {
 	})
 	return y, far, keeps
 }
+
+// oneTool is an app linked to the quay that lets its flows add something.
+type oneTool struct{}
+
+func (oneTool) Linked(context.Context) ([]Sibling, error) {
+	return []Sibling{{Slug: "yard", Name: "Yard", Address: "https://yard.example"}}, nil
+}
+
+func (oneTool) AsThem(_ context.Context, _ *Viewer, _, tool string, _ any) (string, error) {
+	return map[string]string{"read_bound": `{}`, "list_link_tools": `[{"name": "add", "title": "Add", "args": [{"name": "name", "type": "string", "is_needed": true}]}]`}[tool], nil
+}
+
+func (oneTool) AsUs(context.Context, string, string, any) (string, error) { return "", nil }
 
 func TestAFlowKeptToAPlace(t *testing.T) {
 	y, far, _ := newKept(t)
@@ -237,6 +251,30 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 	ok(try(y.cal, with(calls, func(f *FlowSpec) { f.Steps = []Step{call, log("last")} })))
 	ok(try(y.ada, with(calls, func(f *FlowSpec) { f.Steps = []Step{log("no call")} })))
 	refused("the version before the Admin took the call out", "flow", y.SwitchFlow(ctx, y.cal, calls.ID, true, 1))
+
+	y.Siblings = oneTool{}
+	ok(y.AskLinked(ctx))
+	adds := func(name string) Step {
+		return Step{Do: "elsewhere", Own: &Beyond{App: "yard", Tool: "add", Title: "Add", Args: []Given{{Name: "name", Type: "string", Value: name}}}}
+	}
+	if err := try(y.ada, kept(adds(""))); err == nil || !strings.Contains(fmt.Sprint(err.(*Error).Fields), "steps.0.args.name") {
+		t.Errorf("a step across without what its tool needs: %v", err)
+	}
+	there := kept(adds("{{Name}}"))
+	there.ID, err = y.SaveFlow(ctx, y.ada, there)
+	ok(err)
+	// As a screen has it: read, and sent back.
+	sent := func(steps ...Step) (f FlowSpec) {
+		f = there
+		f.Steps = steps
+		raw, _ := json.Marshal(f)
+		f.Steps = nil
+		ok(json.Unmarshal(raw, &f))
+		f.ID, f.Within = there.ID, there.Within
+		return f
+	}
+	refused("the Admin's step across, which adds another thing", "", try(y.cal, sent(adds("All"))))
+	ok(try(y.cal, sent(log("first"), adds("{{Name}}"))))
 
 	mail := func(to string) FlowSpec {
 		return kept(Step{Do: "mail", Address: to, Subject: "{{Name}}", Message: "Hello"})

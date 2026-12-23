@@ -155,7 +155,7 @@ export class FlowStart {
   protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record'));
   protected readonly dates = computed(() => (this.draft.object()?.fields ?? []).filter(f => ['date', 'datetime'].includes(this.api.kind(f))));
   protected readonly who = computed(() => (this.draft.object()?.fields ?? []).filter(f => f.lookup === 'user' && !['created_by', 'updated_by'].includes(f.name)));
-  protected readonly triggerList = computed(() => triggers(this.draft.spec()?.object).filter(x => x[0] !== 'set_up' || !this.draft.spec()?.within?.length));
+  protected readonly triggerList = computed(() => triggers(this.draft.spec()?.object, !!this.draft.spec()?.within?.length));
   protected readonly ownStart = computed(() => ownTrigger(this.draft.spec()?.trigger ?? ''));
   protected readonly runRoles = computed(() => (this.picks().access?.roles ?? []).filter(r => r.name !== 'admin'));
   protected readonly times = computed(() => simple(this.draft.spec()!.trigger_detail));

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"llocal.app/kit"
+
 	"github.com/llocal-app/crm/base/formula"
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -361,6 +363,7 @@ func (w *Work) cause(why map[string]any) string {
 	if in, _ := w.Ctx.Value(running{}).(*inRun); in != nil {
 		by = in.came
 	}
+	by.Cause = cmp.Or(by.Cause, kit.Cause(w.Ctx))
 	said, _ := json.Marshal(by.in(why))
 	return string(said)
 }
@@ -640,6 +643,7 @@ func PlainWords(typed string) string {
 
 func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	began := time.Now()
+	ctx = kit.WithCause(ctx, r.came.Cause)
 	x, err := e.acting(ctx, r)
 	if err != nil {
 		return outcome{}, err
@@ -654,7 +658,7 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 	}
 	in := &inRun{flow: r.f.id, run: r.id, depth: r.depth, starter: r.starter, came: r.came, alone: r.f.spec.Alone}
 	if r.f.kept() { // what it sets off has nobody to act as
-		in.kept, in.starter, in.came = true, 0, came{}
+		in.kept, in.starter, in.came = true, 0, came{Cause: r.came.Cause}
 	}
 	was := *r
 	if was.kept.Each != nil {

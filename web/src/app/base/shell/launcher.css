@@ -9,7 +9,7 @@
   .shell:has(.launcher) .page>:not(.launcher),.shell:has(.launcher) .dock{display:none}
   .shell:has(.launcher)::after{display:none}
   .shell:has(.launcher){background:var(--surface)}
-  .launcher{position:static;translate:none;width:auto;margin:calc(-1 * var(--space-2)) calc(-1 * var(--gutter) + 8px);padding:0;box-shadow:none}
+  .launcher{position:static;translate:none;width:auto;margin:0;padding:0;box-shadow:none}
   .alias{flex-basis:100%;max-width:none;padding-left:38px;text-align:left}
   .launcher .opt{flex-wrap:wrap}
   .launcher app-key{display:none}
@@ -50,3 +50,5 @@
   .launcher{position:absolute;inset:auto;top:100%;left:0;right:0;margin:0;height:calc(100dvh - 100%);min-height:calc(100dvh - 56px)}
 }
 @media (max-width:639.98px){.launcher.launcher{padding-left:6px;padding-right:6px}}
+.l-app{display:flex;align-items:center;gap:8px;margin-top:4px;border-top:1px solid var(--rule);padding-top:10px}
+.l-ask{width:100%;color:var(--accent-ink)}

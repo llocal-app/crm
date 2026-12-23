@@ -5,6 +5,7 @@ import { Api, Catalog, Field, Filter, Section, Value, refusal } from '../api';
 import { RunDot } from '../marks/marks-setup';
 import { list } from '../format';
 import { Args, t } from '../i18n';
+import { app } from '../manifest';
 
 export interface Rights { create: boolean; read: boolean; edit: boolean; delete: boolean; view_all: boolean; modify_all: boolean }
 export interface FieldRef { object: string; field: string; label: string; of: string; type: string; seen_by?: string[] }
@@ -277,6 +278,15 @@ export class SetupApi {
   matches(id: number) { return firstValueFrom(this.http.get<Match[]>(`/api/setup/imports/${id}/matches`)); }
   decideMatch(id: number, m: Match, is_same: boolean) { return firstValueFrom(this.http.put<Match[]>(`/api/setup/imports/${id}/matches`, { source_object: m.source_object, source_id: m.source_id, record_id: m.record_id, is_same })); }
   draftRebuild(id: number) { return this.changed(firstValueFrom(this.http.post<ImportPlan>(`/api/setup/imports/${id}/drafts`, {}))); }
+  loadSample() { return this.changed(firstValueFrom(this.http.post('/api/setup/sample', {}))); }
+  async removeSample() {
+    const run = await firstValueFrom(this.http.delete<{ is_undoing?: boolean }>('/api/setup/sample'));
+    this.api.recent.set([]);
+    localStorage.removeItem(`${app.id}.recent`);
+    this.api.catalog.reload();
+    return !run.is_undoing;
+  }
+  linkSample() { return firstValueFrom(this.http.post<{ linked: number }>('/api/setup/sample/link', {})); }
   mails(purpose: string) { return firstValueFrom(this.http.get<{ people: boolean; outside: boolean }>(`/api/mails/${purpose}`)); }
   workOnce() { return firstValueFrom(this.http.post<{ more: boolean }>('/api/work', {})); }
 }

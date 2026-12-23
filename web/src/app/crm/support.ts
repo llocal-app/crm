@@ -2,7 +2,8 @@ import type { Doc } from '../base/editor/doc';
 import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { Api, Page, Rec, refusal } from '../base/api';
+import type { There } from '../base/linked/api';
+import { Api, Page, Rec, Value, refusal } from '../base/api';
 import { FileInfo } from '../base/record/api';
 import { hourSpan, list, since, span, when } from '../base/format';
 import { t } from '../base/i18n';
@@ -57,7 +58,14 @@ export interface Step { do: 'text' | 'set' | 'tag' | 'assign'; text?: string; va
 export interface Macro { id: number; name: string; whose: 'mine' | 'team' | 'everyone'; team_id: number | null; actions: Step[] }
 /** What a saved reply would do to a case: its words with the case's own filled in, and what it sets when sent. */
 export interface Applied { text: string; values: Rec; tags: string[]; owner_id: number | null; owner_team_id: number | null }
-export interface Submission { kind?: 'reply' | 'note' | ''; body?: string | Doc; cc?: string[]; file_ids?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
+export interface Escalation { project: string; type: string; priority: string; summary: string; description: Doc; fields?: Rec }
+/** What a project asks of every issue of a type, beside what an escalation always says. */
+export interface Need { name: string; label: string; type: string; help?: string; values?: Value[] }
+/** The projects of the linked app the person may make issues in, and what the one chosen asks for. */
+export interface Where { project: string; type: string; projects: { key: string; name: string; types: string[] }[]; priorities: string[]; needs: Need[] }
+/** An escalation filled in from its case, whose files stay with it. */
+export interface Escalating extends Where { summary: string; description: Doc; priority: string; files?: number }
+export interface Submission { kind?: 'reply' | 'note' | ''; passes?: boolean; body?: string | Doc; cc?: string[]; file_ids?: number[]; status?: string; values?: Rec; was?: Rec; macro_id?: number }
 /** Where a case's customer reads it, and the address a reply is mailed from: absent while replies are only kept on the case and their page. */
 export interface Links { request: string; rating?: string; mail?: string; mail_system?: string }
 export interface Answer { is_good: boolean; remark: string; answered_at: string }
@@ -152,7 +160,7 @@ export class Support {
   setSkills(id: number, skills: number[]) { return firstValueFrom(this.http.put<Routed>(`/api/cases/${id}/skills`, { skills })); }
 
   views() { return firstValueFrom(this.http.get<CaseView[]>('/api/cases/views', { params: this.byTeam() })); }
-  queue(view: string, after = '', limit = 50) { return firstValueFrom(this.http.get<Page>('/api/cases', { params: { view, fields: caseFields.join(','), limit, ...this.byTeam(), ...(after ? { after } : {}) } })); }
+  queue(view: string, after = '', limit = 50) { return firstValueFrom(this.http.get<Page>('/api/cases', { params: { view, fields: [...caseFields, ...(this.api.field('case', 'fix') ? ['fix'] : [])].join(','), limit, ...this.byTeam(), ...(after ? { after } : {}) } })); }
   place(view: string, after: number, seen: number[] = []) { return firstValueFrom(this.http.get<Place>('/api/cases/next', { params: { view, after, ...this.byTeam(), ...(seen.length ? { seen: seen.join(',') } : {}) } })); }
   conversation(id: number, before = 0) { return firstValueFrom(this.http.get<Conversation>(`/api/cases/${id}/conversation`, { params: before ? { before } : {} })); }
   clocks(id: number) { return firstValueFrom(this.http.get<Clock[]>(`/api/cases/${id}/clocks`)); }
@@ -165,6 +173,11 @@ export class Support {
   resend(id: number, item: number) { return firstValueFrom(this.http.post(`/api/cases/${id}/replies/${item}/resend`, {})); }
   merge(id: number, into: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/merge`, { into })); }
   split(id: number, item_ids: number[], values: Rec) { return firstValueFrom(this.http.post<CaseRef>(`/api/cases/${id}/split`, { item_ids, values })); }
+  whereTo(project: string, type: string) { return firstValueFrom(this.http.get<Where>('/api/escalation', { params: { project, type } })); }
+  issuesLike(id: number) { return firstValueFrom(this.http.get<There[]>(`/api/cases/${id}/issues`)); }
+  linkIssue(id: number, key: string, words: Doc) { return firstValueFrom(this.http.post<There>(`/api/cases/${id}/issues`, { key, words })); }
+  escalating(id: number) { return firstValueFrom(this.http.get<Escalating>(`/api/cases/${id}/escalate`)); }
+  escalate(id: number, e: Escalation) { return firstValueFrom(this.http.post<There>(`/api/cases/${id}/escalate`, e)); }
   unsplit(id: number) { return firstValueFrom(this.http.post<Rec>(`/api/cases/${id}/split/undo`, {})); }
 
   macros() { return firstValueFrom(this.http.get<Macro[]>('/api/macros')); }

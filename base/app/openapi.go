@@ -163,7 +163,7 @@ func (a *App) openAPI(v *engine.Viewer, r *http.Request) (any, error) {
 		if paths[at] == nil {
 			paths[at] = obj{}
 		}
-		op := called(a.tools[route], method, at)
+		op := called(a.toolOf[route], method, at)
 		op["responses"] = answers(obj{})
 		paths[at].(obj)[strings.ToLower(method)] = op
 	}

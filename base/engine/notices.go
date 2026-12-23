@@ -29,6 +29,7 @@ var noticeWords = map[string]i18n.Msg{
 	"approval":   i18n.T("notice.approval", "An approval waits for you"),
 	"ask":        i18n.T("notice.ask", "Someone asks an Admin"),
 	"allowed":    i18n.T("notice.allowed", "An Admin allowed what you asked for"),
+	"said":       i18n.T("notice.said", "Someone wrote in a linked app"),
 	"flow":       i18n.T("notice.flow", "A flow tells you"),
 	"import":     i18n.T("notice.import", "An import finished"),
 	"failed_job": i18n.T("notice.failed_job", "Work in {app} failed"),

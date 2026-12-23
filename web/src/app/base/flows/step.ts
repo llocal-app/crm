@@ -9,6 +9,7 @@ import { FormulaBox } from '../setup/formula';
 import { CallHeaders } from '../setup/headers';
 import { insertable } from '../setup/rules';
 import { FlowAct } from './acts';
+import { FlowBeyond } from './beyond';
 import { FlowDraft } from './draft';
 import { FlowIf } from './if';
 import { oncePer, own, ownStep } from './kinds';
@@ -22,7 +23,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [CallHeaders, FlowAct, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
+  imports: [CallHeaders, FlowAct, FlowBeyond, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -116,6 +117,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
         @if (s.method !== 'GET') {<div class="field"><label [for]="id + 'm'">{{ t('flow.step.body', 'What is sent') }}<app-info [text]="t('flow.step.body_about', 'JSON. Left empty, it is the record and what changed, signed with the address’s secret.')" /></label><span class="fs-inp"><textarea #cb [id]="id + 'm'" rows="2" [value]="s.message ?? ''" [class.invalid]="!!bad('message')" (input)="patch({ message: cb.value })"></textarea><app-flow-values [into]="cb" [row]="row()" /></span>@if (sends(); as said) {<p class="meta">{{ said }}</p>}@if (bad('message'); as e) {<app-late>{{ e.text }}</app-late>}</div>}
         <label class="fs-chk"><input type="checkbox" [checked]="!!s.answer" (change)="patch({ answer: $any($event.target).checked || undefined })" />{{ t('flow.step.answer', 'Wait for its answer') }}<app-info [text]="t('flow.step.answer_about', 'Later steps read it as {answer}. If the call fails, the run stops there; otherwise it goes on and the call is tried again by itself.', { answer })" /></label>
       }
+      @case ('elsewhere') {<app-flow-beyond [at]="this" />}
       @default {@if (own(); as o) {<ng-container *ngComponentOutlet="o.part ?? null; inputs: { at: this }" />} @else {<app-flow-act [at]="this" />}}
     }
     @if ((s.if !== undefined || s.match) && s.do !== 'branch' && api.object(spec().object ?? ''); as o) {

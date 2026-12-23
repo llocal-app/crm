@@ -56,11 +56,12 @@ type registry struct {
 	aliases   map[string]string
 	handlers  map[string]http.HandlerFunc
 	tooled    map[string]bool
-	tools     map[string]kit.Tool
+	toolOf    map[string]kit.Tool
 	without   []string
 	adds      map[string]more
 	makes     map[string]Draft
 	machines  []string
+	across    map[string]kit.Tool
 }
 
 func Run(s Spec) {
@@ -94,12 +95,13 @@ func Start(s Spec, k *kit.App) (*App, error) {
 		return nil, err
 	}
 	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(),
-		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, tools: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
+		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
 	e.Title, e.Hosts = s.Title, s.hosts()
+	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles
 	e.SetKey(key)
 	for _, part := range s.Parts {
 		part(a)
@@ -108,8 +110,11 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.seen = append(a.seen, seen...)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes, a.gadgetRoutes, a.sharingRoutes,
-		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes} {
+		a.accessRoutes, a.myRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.foundRoutes} {
 		routes(on)
+	}
+	if err := e.AskLinked(ctx); err != nil {
+		log.Printf("asking which apps are linked: %v", err)
 	}
 	return a, a.readyMade(ctx)
 }

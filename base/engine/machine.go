@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -23,6 +24,11 @@ func asMachine(kind string, id int64, name, role string, maker int64) *Viewer {
 // machine is a key or an address by what a run keeps of it, holding what it holds now.
 func (e *Engine) machine(ctx context.Context, q Queryer, named string) (*Viewer, error) {
 	kind, number, _ := strings.Cut(named, ":")
+	if kind == linkedApp && e.sibling(number) != nil {
+		return e.LinkedApp(number), nil
+	} else if kind == linkedApp {
+		return nil, notLinked()
+	}
 	id, _ := strconv.ParseInt(number, 10, 64)
 	var name, role string
 	var maker int64
@@ -33,6 +39,16 @@ func (e *Engine) machine(ctx context.Context, q Queryer, named string) (*Viewer,
 	return asMachine(kind, id, name, role, maker), err
 }
 
+const linkedApp = "app"
+
+func (e *Engine) LinkedApp(slug string) *Viewer {
+	s := e.sibling(slug)
+	if s == nil {
+		s = &Sibling{Name: slug}
+	}
+	return &Viewer{Name: s.Name, Roles: e.LinkRoles, Admin: slices.Contains(e.LinkRoles, "admin"), Through: s.Name, Machine: linkedApp + ":" + slug, Linked: s.number}
+}
+
 func (e *Engine) whoever(ctx context.Context, q Queryer, person int64, machine string) (*Viewer, error) {
 	if machine != "" {
 		return e.machine(ctx, q, machine)
@@ -40,17 +56,18 @@ func (e *Engine) whoever(ctx context.Context, q Queryer, person int64, machine s
 	return e.People(ctx, person)
 }
 
-// came is the machine that set a run off, where no person did.
+// came is the machine that set a run off, where no person did, and the cause a linked app's call carried.
 type came struct {
-	By   string `json:"by,omitempty"`
-	Name string `json:"by_name,omitempty"`
+	By    string `json:"by,omitempty"`
+	Name  string `json:"by_name,omitempty"`
+	Cause string `json:"cause,omitempty"`
 }
 
 func (v *Viewer) came() came {
 	if v == nil || v.Machine == "" {
 		return came{}
 	}
-	return came{v.Machine, v.Name}
+	return came{By: v.Machine, Name: v.Name}
 }
 
 func (c came) in(cause map[string]any) map[string]any {
@@ -58,6 +75,9 @@ func (c came) in(cause map[string]any) map[string]any {
 	maps.Copy(out, cause)
 	if c.By != "" {
 		out["by"], out["by_name"] = c.By, c.Name
+	}
+	if c.Cause != "" {
+		out["cause"] = c.Cause
 	}
 	return out
 }

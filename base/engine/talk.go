@@ -99,6 +99,7 @@ type Note struct {
 	OccurredAt string  `json:"occurred_at"`
 	Mentions   []int64 `json:"mentions"`
 	Audience   string  `json:"audience"`
+	Passes     bool    `json:"passes"` // said on what is bound to it in the linked apps, too
 	Answers    int64   `json:"answers"`
 }
 
@@ -111,6 +112,11 @@ type Manner struct {
 }
 
 func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
+	if n.Passes {
+		if err := e.MayPass(ctx, v, n.Records...); err != nil {
+			return 0, err
+		}
+	}
 	err = e.Write(ctx, v, func(w *Work) error {
 		item, err = w.Note(n, Manner{Kind: "note"})
 		return err
@@ -127,7 +133,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		return 0, err
 	}
 	switch {
-	case w.V == nil || w.V.ID == 0 && !w.V.Admin && w.Ctx.Value(running{}) == nil:
+	case w.V == nil || w.V.ID == 0 && !w.V.Admin && w.V.Machine == "" && w.Ctx.Value(running{}) == nil:
 		return 0, Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	case len(n.Records) == 0 || len(n.Records) > 20:
 		return 0, Refusing(400, i18n.T("talk.records", "Put it on 1 to 20 records."))
@@ -139,6 +145,8 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
 	case len(n.Mentions) > 20:
 		return 0, Refusing(400, i18n.T("talk.people", "Name 20 people at most."))
+	case n.Passes && n.Audience != "":
+		return 0, Refusing(400, i18n.T("bond.kept", "What is kept to some here isn’t said in a linked app too. Choose one."))
 	}
 	at := w.Now
 	if n.OccurredAt != "" {
@@ -246,6 +254,11 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	}
 	for _, id := range n.Records {
 		if err := w.workedOn(placed[id], id, nil); err != nil {
+			return 0, err
+		}
+	}
+	if n.Passes {
+		if err := w.PassOn(item, n.Body, n.Records...); err != nil {
 			return 0, err
 		}
 	}
