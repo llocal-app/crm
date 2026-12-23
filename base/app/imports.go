@@ -213,9 +213,9 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: the records a person in the other system had in an import, by name, the first hundred: what handing their records to someone here hands.",
 		Input:       Args(run, "person string: their id there, a user's source in the mapping")})
 	on.Tool("PUT /api/setup/imports/{id}/owners", kit.Tool{Name: "hand_waiting_records", Title: "Hand a person's records to someone here",
-		Description: "For an Admin: a person in the other system who isn't here (the mapping's users with to 0, or the check's people not matched) has their records handed " +
-			"to a person here: the mapping keeps it for the next pull, and once moved, what waited under their name is that person's now. Ask the person first.",
-		Input: Args(run, "person string: their id there, a user's source in the mapping", "to integer: the person here")})
+		Description: "For an Admin: says who somebody in the other system is here, where no email does: the mapping's users with to 0, those with like (somebody here has that name) and those " +
+			"matched_by name, who may be somebody else. Before the move it is how their records will come, to 0 for nobody here; once moved, what waited under their name is that person's now. Ask the person first.",
+		Input: Args(run, "person string: their id there, a user's source in the mapping", "to integer: the person here, or before the move 0 for nobody")})
 	on.Tool("GET /api/setup/imports/{id}/rows", kit.Tool{Name: "import_rows", Title: "List what came across",
 		Description: "For an Admin: an object's rows of an import in the file's order, a hundred at a time: each with its id there, its name, how it landed (made, updated, " +
 			"unchanged, merged, skipped, refused) and the record it is here.",
