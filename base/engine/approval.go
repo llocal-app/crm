@@ -200,7 +200,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			w.Events = append(w.Events, Event{o.Name, record})
 		}
 		if kind.Valid {
-			if err := w.Exec(`DELETE FROM notification WHERE kind = 'approval' AND once = ?`, fmt.Sprint("approval:", id)); err != nil {
+			if err := w.hush("?", fmt.Sprint("approval:", id)); err != nil {
 				return err
 			}
 			return w.e.approved[kind.String](w, Decision{Record: record, Round: round.Int64, Approves: approve, Comment: strings.TrimSpace(comment)})
@@ -269,8 +269,17 @@ func (w *Work) Unask(kind string, record int64, whom ...int64) error {
 	if len(whom) > 0 {
 		which += ` AND approver_id IN (` + Ints(whom) + `)`
 	}
-	if err := w.Exec(`DELETE FROM notification WHERE kind = 'approval' AND once IN (SELECT 'approval:' || id FROM approval WHERE `+which+`)`, kind, record); err != nil {
+	if err := w.hush(`SELECT 'approval:' || id FROM approval WHERE `+which, kind, record); err != nil {
 		return err
 	}
 	return w.Exec(`UPDATE approval SET state = 'withdrawn' WHERE `+which, kind, record)
+}
+
+// hush takes the notices of questions that wait no more out of the bells that count them.
+func (w *Work) hush(questions string, args ...any) error {
+	rung, err := w.IDs(`DELETE FROM notification WHERE kind = 'approval' AND once IN (`+questions+`) RETURNING user_id`, args...)
+	for _, user := range rung {
+		w.Events = append(w.Events, Event{"notification", user})
+	}
+	return err
 }

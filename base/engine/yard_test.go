@@ -228,6 +228,9 @@ func TestWhatIsSetAside(t *testing.T) {
 	y.finds(t, `[{"op": "and", "value": [{"field": "boat", "op": "=", "value": #Gull}]}]`, "", "Mast Rig")
 	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull]}]`, "", "Mast Rig")
 	y.finds(t, `[{"field": "boat", "op": "in", "value": [#Gull, #Tern]}]`, "", "Hull Refit")
+	if acts, _, err := y.idsOf(y.ctx, y.db, y.Catalog(), ada, Query{Object: "chore", Filters: y.filters(t, `[{"field": "boat", "op": "=", "value": #Gull}]`)}, 10); err != nil || len(acts) != 0 {
+		t.Errorf("a flow acts on what was set aside: %v, %v", acts, err)
+	}
 	if _, err := y.Get(y.ctx, ada, "chore", y.ids["Sand"], []string{"name"}); err != nil {
 		t.Errorf("what was set aside still opens: %v", err)
 	}
