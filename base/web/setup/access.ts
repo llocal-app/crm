@@ -44,7 +44,7 @@ export function level(r: Rights | undefined): Level {
     } @else if (!a()) {
       <div class="sheet acc-bone" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (r of [0, 1, 2, 3, 4, 5]; track r) {<div><span class="skel sq24"></span><span class="skel" style="width:96px"></span>@for (c of [0, 1, 2, 3, 4]; track c) {<span class="skel steps-bone" [class.hide-phone]="c > 0"></span>}</div>}</div>
     } @else if (a()!.alone) {
-      <div class="state"><span class="lg"><app-i m="access" [s]="24" /></span><h2>{{ t('access.alone', 'One person uses this {app}') }}</h2><p>{{ t('access.alone_why', 'Roles and teams appear here once others join at llocal.') }}</p><a class="btn" [href]="people" target="_blank">{{ t('access.people_at', 'People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a></div>
+      <div class="state"><span class="lg"><app-i m="access" [s]="24" /></span><h2>{{ t('access.alone', 'One person uses this app') }}</h2><p>{{ t('access.alone_why', 'Roles and teams appear here once others join at llocal.') }}</p><a class="btn" [href]="people" target="_blank">{{ t('access.people_at', 'People at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a></div>
     } @else {
       <section class="sheet acc hide-phone" [class.seeing]="!!asRole()" [attr.aria-label]="t('access.grid', 'What each role may do')">
         <table class="acc-t">

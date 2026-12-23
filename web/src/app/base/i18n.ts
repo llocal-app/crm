@@ -58,6 +58,7 @@ function render(l: string, p: string, args: Args, hash: number | undefined): str
     if (!kind) out += typeof v === 'number' ? numberIn(l).format(v) : String(v ?? '');
     else if (kind === 'number') out += numberIn(l, rest === 'percent').format(v as number);
     else if (kind === 'lower') out += String(v).charAt(0).toLocaleLowerCase(l) + String(v).slice(1);
+    else if (kind === 'upper') out += String(v).charAt(0).toLocaleUpperCase(l) + String(v).slice(1);
     else if (kind === 'select') { const o = options(rest); out += render(l, o[String(v)] ?? o['other'], args, hash); }
     else if (kind === 'plural') {
       const n = v as number, o = options(rest);

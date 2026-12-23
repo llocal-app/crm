@@ -1,5 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
-import { refusal } from '../api';
+import { Component, computed, inject, signal } from '@angular/core';
+import { Api, refusal } from '../api';
 import { t } from '../i18n';
 import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
@@ -16,18 +16,20 @@ import { SetupApi } from '../setup/api';
   `,
 })
 export class SampleNote {
+  private readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
-  protected readonly removing = signal(false);
+  protected readonly asked = signal(false);
+  protected readonly removing = computed(() => this.asked() || this.api.cat()?.sample_state === 'undoing');
 
   protected async remove() {
-    this.removing.set(true);
+    this.asked.set(true);
     try {
       if (await this.setup.removeSample()) this.toasts.show(t('sample.removed', 'Removed the sample data'));
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
-    this.removing.set(false);
+    this.asked.set(false);
   }
 }
