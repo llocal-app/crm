@@ -240,10 +240,13 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 			return nil, err
 		}
 	}
-	// Without statistics the planner guesses between the registry's partial indexes.
-	_, err = db.ExecContext(ctx, `PRAGMA optimize = 0x10002`)
+	_, err = db.ExecContext(ctx, Learn)
 	return e, err
 }
+
+// Learn has SQLite count what its indexes hold, where a table has grown much since it did. Without it the planner guesses between
+// the registry's partial indexes, and with a lower limit it takes a project of 50,000 records for one of a few hundred.
+const Learn = `PRAGMA analysis_limit = 10000; PRAGMA optimize = 0x10002`
 
 func (e *Engine) Start(do func(context.Context) error) { e.starts = append(e.starts, do) }
 

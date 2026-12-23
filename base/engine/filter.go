@@ -117,6 +117,9 @@ func (s *Select) cond(f Filter) (string, error) {
 	case "touched":
 		return s.touched(f)
 	}
+	if in, ok, err := s.stages(f); ok || err != nil {
+		return in, err
+	}
 	n, field, x, err := s.find(f.Field)
 	if err != nil {
 		return "", err
@@ -150,6 +153,38 @@ func (s *Select) cond(f Filter) (string, error) {
 		return "(" + had + " AND (" + s.absent(n, field) + ") IS NOT TRUE)", err
 	}
 	return s.held(n, x, field, f)
+}
+
+// stages asks for a stage's category as the stages that have it, which the catalog knows and the column's index answers.
+func (s *Select) stages(f Filter) (cond string, asked bool, err error) {
+	path, of := strings.CutSuffix(f.Field, ".category")
+	if !of || f.Op != "=" && f.Op != "!=" && f.Op != "in" {
+		return "", false, nil
+	}
+	n, field, _, err := s.find(path)
+	if err != nil || field.Type != "stage" {
+		return "", false, err
+	}
+	want, several := f.Value.([]any)
+	if !several {
+		want = []any{f.Value}
+	}
+	in := []any{}
+	for id, st := range s.c.StageByID {
+		if slices.Contains(want, any(st.Category)) == (f.Op != "!=") {
+			in = append(in, id)
+		}
+	}
+	slices.SortFunc(in, func(a, b any) int { return cmp.Compare(a.(int64), b.(int64)) })
+	any := []Filter{}
+	if len(in) > 0 {
+		any = append(any, Filter{path, "in", in})
+	}
+	if f.Op == "!=" && (n != s.root || !field.Required) {
+		any = append(any, Filter{Field: path, Op: "blank"})
+	}
+	cond, err = s.joined(any, " OR ", "0")
+	return cond, true, err
 }
 
 func (s *Select) held(n *node, x string, field *Field, f Filter) (string, error) {

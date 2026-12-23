@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,9 @@ type Select struct {
 	narrow bool
 	hint   string
 	busy   bool
+	alone  bool
+	// Kept is what a scope read to say who may see what, once for the statement, so every part of it goes by the same.
+	Kept any
 }
 
 type node struct {
@@ -132,11 +136,26 @@ func (s *Select) SQL(selects, tail string) (string, []any) {
 	case s.page != "":
 		from = "(" + s.page + ") page JOIN " + from + " ON r.id = page.id"
 	}
-	if s.root.joined && !s.root.o.unregistered() {
+	if s.alone {
+		from = Ident(s.root.o.Table) + " t"
+	} else if s.root.joined && !s.root.o.unregistered() {
 		from += " JOIN " + Ident(s.root.o.Table) + " t ON t.id = r.id"
 	}
 	return "SELECT " + selects + " FROM " + from + " " + strings.Join(s.joins, " ") + " WHERE " + strings.Join(s.Where, " AND ") + tail,
 		append(s.args, s.e.Params(s.c, s.v)...)
+}
+
+var ofRegistry = regexp.MustCompile(`\br\.`)
+
+// unregister has the object's own table answer a count by itself, by an index of its own where one holds all that is asked,
+// if nothing asks more of the registry than what is in the bin.
+func (s *Select) unregister(selects string) {
+	at, o := s.object, s.root.o
+	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" ||
+		ofRegistry.MatchString(strings.Join(slices.Concat([]string{selects}, s.joins, s.Where[:at], s.Where[at+2:]), " ")) {
+		return
+	}
+	s.alone, s.Where = true, slices.Concat(s.Where[:at], []string{"t.id NOT IN (SELECT id FROM record WHERE deleted_at IS NOT NULL)"}, s.Where[at+2:])
 }
 
 func (s *Select) column(n *node, f *Field) string {
@@ -515,20 +534,30 @@ func (s *Select) restrict(q *Query) {
 func (s *Select) leaveAside(o *Object, q *Query) {
 	named := map[string]bool{}
 	eachLeaf(q.Filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
-	for _, x := range s.c.family(o) {
-		var set []string
+	family := s.c.family(o)
+	for _, x := range family {
+		// Told by the row itself where it is read. The + keeps out an index of what is hardly ever set, which finds nearly every row.
+		row, set := s.root.tbl, []string{}
+		if len(family) > 1 {
+			row = "a"
+		}
 		for _, path := range s.e.traits[x.Name].Aside {
 			field, over, through := strings.Cut(path, ".")
 			switch f := x.byName[field]; {
 			case named[path] || through && !q.acts && aboutOne(q.Filters, field):
 			case through:
-				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
+				set = append(set, fmt.Sprintf("%s.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", row, Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
 			default:
-				set = append(set, "a."+Ident(f.Column)+" IS NOT NULL")
+				set = append(set, fmt.Sprintf("+%s.%s IS NOT NULL", row, Ident(f.Column)))
 			}
 		}
-		if len(set) > 0 {
-			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
+		switch out := strings.Join(set, " OR "); {
+		case out == "":
+		case row == "a":
+			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), out))
+		default:
+			s.root.joined = true
+			s.Where = append(s.Where, "("+out+") IS NOT TRUE")
 		}
 	}
 }
@@ -1041,7 +1070,7 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 	if err != nil {
 		return "", nil, nil, err
 	}
-	selects, tail := []string{"count(*)"}, ""
+	selects, tail := []string{"count(*) AS n"}, ""
 	for _, name := range sums {
 		x, f, err := s.path(name)
 		if err != nil {
@@ -1050,28 +1079,47 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		if !f.countable() {
 			return "", nil, nil, Refusing(400, i18n.T("query.no_sum", "{field} is not a number, so it has no sum.", "field", f.Label))
 		}
-		selects = append(selects, "sum("+x+")")
+		selects = append(selects, fmt.Sprintf("sum(%s) AS s%d", x, len(selects)))
 	}
 	var by *Field
+	whole := "%s"
 	if group != "" {
-		x, f, err := s.path(group)
+		_, f, x, err := s.find(group)
 		if err != nil {
 			return "", nil, nil, err
 		}
-		label := "NULL"
-		if f.Target != nil && f.Type != "stage" {
-			if label, _, err = s.path(group + ".name"); err != nil {
+		by, tail = f, " GROUP BY 1"
+		if o := f.Target; o != nil && o.Stored() {
+			// Who may see one, and what it is called, is asked once of each, and not of every record that names it.
+			value, label, add := "every.g", "g.name", "sum(n)"
+			if s.guarded(f) {
+				value = "g.id"
+			}
+			if o.name != nil && !q.Free && e.Access.Field(v, o.name) == "hidden" {
 				label = "NULL"
 			}
+			for i := range sums {
+				add += fmt.Sprintf(", sum(s%d)", i+1)
+			}
+			whole = fmt.Sprintf("SELECT %s, max(%s), %s FROM (%%s) every LEFT JOIN record g ON g.id = every.g AND g.deleted_at IS NULL%s GROUP BY 1", value, label, add, s.seen(o, "g"))
+			selects = append([]string{x + " AS g"}, selects...)
+		} else {
+			label := "NULL"
+			if o != nil && f.Type != "stage" {
+				if label, _, err = s.path(group + ".name"); err != nil {
+					label = "NULL"
+				}
+			}
+			selects = append([]string{x, "max(" + label + ")"}, selects...)
 		}
-		selects, tail, by = append([]string{x, "max(" + label + ")"}, selects...), " GROUP BY 1", f
 	}
 	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.Where) == 2 && s.root.o.Stored() {
 		// By an index, which SQLite takes for dearer than reading the whole table and is twice as quick.
 		s.hint = " INDEXED BY record_created"
 	}
+	s.unregister(strings.Join(selects, ", "))
 	query, args := s.SQL(strings.Join(selects, ", "), tail)
-	return query, args, by, nil
+	return strings.Replace(whole, "%s", query, 1), args, by, nil
 }
 
 func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, group string) (_ *Totals, err error) {

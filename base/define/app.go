@@ -38,6 +38,8 @@ type Object struct {
 
 	History, Words, AnyTeam   bool
 	Title, Spans, Near, Aside string
+	// Counts are the fields it is counted by and those a count always asks, first what splits it most: one index of them answers a count by itself.
+	Counts string
 }
 
 type View struct {

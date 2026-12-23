@@ -33,11 +33,29 @@ func (e *Engine) near(o *Object, column string) []index {
 	var out []index
 	for _, field := range e.traits[o.Name].Near {
 		if by := o.byName[field]; by != nil {
-			name := o.Table + "__" + by.Column + "__" + column
-			out = append(out, index{name, fmt.Sprintf(`CREATE INDEX %s ON %s (%s, %s)`, Ident(name), Ident(o.Table), Ident(by.Column), Ident(column))})
+			out = append(out, indexOn(o, o.Table+"__"+by.Column+"__"+column, by.Column, column))
 		}
 	}
 	return out
+}
+
+// counted is the index of all that a count of an object's records asks, which answers it by itself.
+func (e *Engine) counted(o *Object) []index {
+	var columns []string
+	for _, field := range e.traits[o.Name].Counts {
+		columns = append(columns, o.byName[field].Column)
+	}
+	if columns == nil {
+		return nil
+	}
+	return []index{indexOn(o, o.Table+"__counted", columns...)}
+}
+
+func indexOn(o *Object, name string, columns ...string) index {
+	for i, column := range columns {
+		columns[i] = Ident(column)
+	}
+	return index{name, fmt.Sprintf(`CREATE INDEX %s ON %s (%s)`, Ident(name), Ident(o.Table), strings.Join(columns, ", "))}
 }
 
 func ranking(table, column string) string {

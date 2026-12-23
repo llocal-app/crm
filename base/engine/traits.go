@@ -12,6 +12,7 @@ type Trait struct {
 	History      bool
 	Spans        []string
 	Near         []string
+	Counts       []string
 	Aside        []string
 	Words        bool
 	// Absent says in SQL when a record has no such field; at is the column a path from it leads to.

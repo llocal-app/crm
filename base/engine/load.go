@@ -438,7 +438,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 	until := time.Now().Add(importSlice)
 	// Statistics taken before a load make a join that was cheap on a small file a scan of a large one.
 	if j.Progress["slices"]++; j.Progress["slices"]%20 == 1 {
-		if _, err := e.db.ExecContext(ctx, `PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002`); err != nil {
+		if _, err := e.db.ExecContext(ctx, Learn); err != nil {
 			return err
 		}
 	}

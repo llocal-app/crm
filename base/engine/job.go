@@ -550,7 +550,7 @@ func (e *Engine) purgeBin(ctx context.Context, j *Job) error {
 		err := e.db.QueryRowContext(ctx, `SELECT id, object_id FROM record WHERE deleted_at IS NOT NULL AND deleted_at <= ? ORDER BY deleted_with_id IS NULL, id LIMIT 1`, cutoff).Scan(&id, &kind)
 		if err == sql.ErrNoRows {
 			j.Next = e.Quiet(c, e.Now())
-			_, err = e.db.ExecContext(ctx, `PRAGMA analysis_limit = 400; PRAGMA optimize; PRAGMA incremental_vacuum(2000);
+			_, err = e.db.ExecContext(ctx, ``+Learn+`; PRAGMA incremental_vacuum(2000);
 				INSERT INTO search (search, rank) VALUES ('merge', 500);
 				INSERT INTO text_stem (text_stem, rank) VALUES ('merge', 500); INSERT INTO text_start (text_start, rank) VALUES ('merge', 500)`)
 			return err
