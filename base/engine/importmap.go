@@ -245,7 +245,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		}
 		first := map[string]int{}
 		for _, sf := range so.Fields {
-			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name), Unsure: sf.Unsure}
+			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name), Unsure: sf.Unsure && r.Summary.DayFirst == nil}
 			var keptField *FieldMap
 			if k := keptObject(so.Name); k != nil {
 				for i := range k.Fields {

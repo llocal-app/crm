@@ -43,6 +43,9 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 		return nil, Refusing(400, i18n.T("import.needs_you", "{n, plural, one {# thing in the mapping needs} other {# things in the mapping need}} you first: {what}", "n", plan.Problems, "what", FirstProblem(&plan.Mapping)))
 	}
 	if !dry {
+		if err := daysSaid(&plan.Mapping); err != nil {
+			return nil, err
+		}
 		if err := e.movedNow(ctx, e.db, r.Source, `id <> ?2 AND state IN ('loading', 'checking') AND is_dry_run = 0`, id); err != nil {
 			return nil, err
 		}
@@ -71,6 +74,18 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 	}
 	e.goesOn(id)
 	return e.RunOf(ctx, id)
+}
+
+// daysSaid refuses a move whose days may be either way, or each would come with its day and its month changed about.
+func daysSaid(m *Mapping) error {
+	for _, om := range m.Objects {
+		for _, fm := range om.Fields {
+			if fm.Unsure && (fm.To != "" || fm.Make) && (om.To != "" || om.Make) {
+				return Refusing(409, i18n.T("import.days_unsaid", "{field} can be read two ways: 5/12/2026 is the 5th of December or the 12th of May. Say which it is, and it can be imported.", "field", cmp.Or(fm.Label, fm.Source)))
+			}
+		}
+	}
+	return nil
 }
 
 // TryImport tries a run with a mapping, which it keeps for the run and makes nothing for.

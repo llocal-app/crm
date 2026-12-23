@@ -364,6 +364,9 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 	default:
 		ch.Line = fmt.Sprintf("%s of %s records %s across.", thousands(ch.Came), thousands(ch.Total), verb)
 	}
+	if e.sheet != nil && (ch.Came < ch.Total || touched > 0) {
+		ch.Line = cmp.Or(ch.first(e.Catalog().ByName[e.sheet.Object], verb), ch.Line)
+	}
 	if ch.Look > 0 {
 		ch.Line += fmt.Sprintf(" %s need%s a look.", thousands(ch.Look), map[bool]string{true: "s"}[ch.Look == 1])
 	}
@@ -373,6 +376,30 @@ func (e *Engine) check(ctx context.Context, r *ImportRun, l *loader) (*Check, er
 		ch.Line += fmt.Sprintf(" %s values differ.", thousands(ch.Differ))
 	}
 	return ch, nil
+}
+
+// first says how much came of what a company moves for, and of all the rest apart.
+func (ch *Check) first(o *Object, verb string) string {
+	var total, came int64
+	for _, co := range ch.Objects {
+		if co.Object == o.Name {
+			total, came = total+max(co.Said, co.Rows), came+co.Came
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	of := func(came, total int64, what string) string {
+		if came == total {
+			return fmt.Sprintf("%s%s", map[bool]string{true: "all "}[total > 1], Count(int(total), what))
+		}
+		return fmt.Sprintf("%s of %s", thousands(came), Count(int(total), what))
+	}
+	line := of(came, total, strings.ToLower(o.Label)) + " " + verb + " across"
+	if rest := ch.Total - total; rest > 0 {
+		line += ", and " + of(ch.Came-came, rest, "other record")
+	}
+	return strings.ToUpper(line[:1]) + line[1:] + "."
 }
 
 func (l *loader) landed(ctx context.Context, ch *Check) (int64, error) {

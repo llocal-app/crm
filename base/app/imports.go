@@ -253,7 +253,7 @@ func (a *App) importTools(on shared) {
 		Description: "For an Admin: stops an import, or its trial, after the slice of work it is in. What came stays, and it carries on from there when its stuck_job is retried in Setup's Work, or undo_import takes it all away.",
 		Input:       Args(run)})
 	on.Tool("PUT /api/setup/imports/{id}/days", kit.Tool{Name: "read_days", Title: "Say how a sheet's days are written",
-		Description: "For an Admin: of a spreadsheet whose days could be read either way (a field of its mapping says is_unsure), reads 5/12/2026 as the 5th of December (day_first true) or as May the 12th. It is read again, then mapped and tried as before.",
+		Description: "For an Admin: of a spreadsheet whose days could be read either way (a field of its mapping says is_unsure, and start_import refuses until this is said: ask the person, never guess), reads 5/12/2026 as the 5th of December (day_first true) or as May the 12th. It is read again, then mapped and tried as before.",
 		Input:       Args(run, "day_first boolean: the day stands before the month")})
 	on.Tool("GET /api/setup/imports/{id}/report", kit.Tool{Name: "import_report", Title: "Read an import's check",
 		Description: "For an Admin: an import's check, the trial's until the move has loaded. Its line says it at a glance (\"12,418 of 12,431 records came across. 13 need a look.\"; activities, files and setup are counted apart); then " +

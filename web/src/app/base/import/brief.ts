@@ -1,5 +1,5 @@
 import { NgComponentOutlet } from '@angular/common';
-import { Component, Type, ViewEncapsulation, computed, effect, signal, untracked } from '@angular/core';
+import { Component, Type, ViewEncapsulation, computed, resource, effect, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Dialog } from '../../ui';
 import { refusal } from '../api';
@@ -11,6 +11,7 @@ import { own as setup } from '../setup/kind';
 import { MoveActs } from './acts';
 import { MoveMap } from './map';
 import { SetupMove } from './move';
+import { MoveDays } from './days';
 import { MovePeople, joins } from './people';
 import { MoveTrack, Step, Tone, pullPath } from './track';
 import { own, vendor } from './vendors';
@@ -22,7 +23,7 @@ interface Kind { object: string; came: number; short: number; name: string }
   selector: 'app-move-brief',
   styleUrls: ['./import.css', './brief.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Glyph, Info, MoveActs, MoveMap, MovePeople, MoveTrack, NgComponentOutlet, RouterLink, Tile],
+  imports: [Dialog, Glyph, Info, MoveActs, MoveDays, MoveMap, MovePeople, MoveTrack, NgComponentOutlet, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
@@ -90,14 +91,11 @@ interface Kind { object: string; came: number; short: number; name: string }
             </ul>
             @if (later() && !comes()) {<p>{{ t('brief.nothing_new', 'Nothing is new there') }}</p>}
             @for (said of ch.remarks; track said) {<p class="meta">{{ said }}</p>}
-            @if (unsure()) {
-              <div class="mb-days" role="group" [attr.aria-label]="t('brief.days', '5/12/2026 is')"><span>{{ t('brief.days', '5/12/2026 is') }}</span>
-                <span class="mv-seg"><button type="button" [attr.aria-pressed]="!!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(true)">{{ dayIn('2026-12-05') }}</button><button type="button" [attr.aria-pressed]="!r.is_day_first" [disabled]="saving() || r.state === 'done'" (click)="days(false)">{{ dayIn('2026-05-12') }}</button></span></div>
-            }
+            @if (asksDays()) {<app-move-days [dayFirst]="r.is_day_first" [busy]="saving() || r.state === 'done'" (said)="days($event)" />}
             @if (r.state === 'ready') {
               <div class="mv-act">
                 @if (stale()) {<button type="button" class="btn primary" [disabled]="!!problems() || saving()" (click)="start(true)">{{ t('brief.again', 'Check again') }}</button>}
-                @else if (!later() || comes()) {<button type="button" class="btn primary" [disabled]="saving() || !comes()" (click)="start(false)">{{ later() ? t('brief.import.changed', 'Import what changed') : t('brief.import', 'Import {what}', { what: open(comes()) }) }}</button>}
+                @else if (!later() || comes()) {<button type="button" class="btn primary" [disabled]="saving() || !comes() || unsure()" (click)="start(false)">{{ later() ? t('brief.import.changed', 'Import what changed') : t('brief.import', 'Import {what}', { what: open(comes()) }) }}</button>}
                 <span class="mb-room" [class.over]="p.need_bytes > p.free_bytes"><i><i [style.width.%]="pct(p.need_bytes, p.free_bytes)"></i></i><span class="meta">{{ t('brief.room', '{need} of {free} free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span></span>
               </div>
               @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
@@ -229,20 +227,28 @@ export class MoveBrief extends SetupMove {
     for (const all of nameless.values()) out.push(all.length === 1 ? { name: this.idOf(all[0]), kind: this.kindOf(all[0]), note: all[0].note } : { name: `${num(all.length)} ${this.kindOf(all[0], all.length)}`, kind: '', note: all[0].note });
     return out;
   });
-  protected readonly unsure = computed(() => (this.map()?.objects ?? []).some(om => om.fields.some(f => f.is_unsure && f.to)));
   protected readonly away = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => !u.is_team && !u.is_matched && !u.to));
   protected readonly alike = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => u.matched_by === 'name' || (u.is_chosen && u.to)));
   protected readonly seen = computed(() => { const ch = this.check(); return ch && own().seen?.(ch); });
+  // Labels and the like, whose number says nothing, by their names: they are new here all the same.
+  private readonly beside = resource({
+    params: () => { const ch = this.check(); return ch && { id: this.run()!.id, of: ch.objects.filter(o => o.object && o.made && !this.counted(o.object)) }; },
+    loader: async ({ params }) => (await Promise.all(params.of.map(async o => {
+      const names = (await this.setup.rows(params.id, o.source)).filter(r => r.state === 'made').map(r => r.name), kind = this.said(o.object, 1);
+      return [...names.slice(0, 20), ...(o.made > 20 ? [t('brief.fresh.more', 'and {n} more', { n: o.made - Math.min(20, names.length) })] : [])].map((name): [string, string] => [kind, name]);
+    }))).flat(),
+  });
+  private readonly madeBeside = computed(() => (this.beside.hasValue() ? this.beside.value() : []));
   protected readonly fresh = computed<[string, string][]>(() => {
     const field = t('brief.fresh.field', 'field'), stage = t('brief.fresh.status', 'status');
-    if (this.run()?.state === 'done') return (this.plan()?.made ?? []).map(m => [m.value ? this.api.field(m.object, m.field!)?.label ?? field : m.field?.startsWith('stage:') ? stage : field, m.label]);
+    if (this.run()?.state === 'done') return [...(this.plan()?.made ?? []).map((m): [string, string] => [m.value ? this.api.field(m.object, m.field!)?.label ?? field : m.field?.startsWith('stage:') ? stage : field, m.label]), ...this.madeBeside()];
     const out: [string, string][] = [];
     for (const om of this.map()?.objects ?? []) for (const fm of om.fields) {
       if (fm.make && fm.to) out.push([field, fm.label || fm.source]);
       for (const [name, to] of Object.entries(fm.values ?? {})) if (to === '+') out.push([stage, name]);
       for (const name of fm.adds ?? []) out.push([fm.label || fm.source, name]);
     }
-    return out;
+    return [...out, ...this.madeBeside()];
   });
   protected readonly busy = computed(() => {
     const r = this.run();
@@ -276,6 +282,7 @@ export class MoveBrief extends SetupMove {
     return [{ id: 'in', name: r.is_pull ? t('move.step.pull', 'Pull') : t('brief.path.file', 'File'), ...read }, { id: 'trial', name: t('move.step.check', 'Check'), ...checked }, { id: 'move', name: t('setup.page.import', 'Import'), ...moved }];
   });
   private tried = 0;
+  protected override days(first: boolean) { this.tried = 0; return super.days(first); }
   private readonly parts = signal<{ waits?: Type<unknown>; counts?: Type<unknown> }>({});
   protected readonly waits = computed(() => this.parts().waits);
   protected readonly counts = computed(() => (this.check()?.own ? this.parts().counts : undefined));
@@ -341,20 +348,6 @@ export class MoveBrief extends SetupMove {
     this.saving.set(true);
     try {
       const run = await this.setup.stopImport(this.run()!.id);
-      this.plan.update(p => ({ ...p!, run }));
-    } catch (e) {
-      this.toasts.show(refusal(e).lines[0].text);
-    } finally {
-      this.saving.set(false);
-    }
-  }
-  protected async days(first: boolean) {
-    this.saving.set(true);
-    try {
-      this.tried = 0;
-      const run = await this.setup.readDays(this.run()!.id, first);
-      this.map.set(undefined);
-      this.check.set(undefined);
       this.plan.update(p => ({ ...p!, run }));
     } catch (e) {
       this.toasts.show(refusal(e).lines[0].text);
