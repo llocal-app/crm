@@ -70,6 +70,7 @@ type registry struct {
 	watching     func(w *Work, object string, record int64) error
 	spoken       []func(*Work, Spoken) error
 	filed        []func(w *Work, f *FileInfo, added bool) error
+	guard        func(w *Work, record int64) error
 	approved     map[string]func(*Work, Decision) error
 	largest      func() int64
 }

@@ -906,7 +906,9 @@ func (c *Catalog) values(object string, f *Field, fm *FieldMap, seen []string) (
 				}
 				continue
 			}
-			if _, ok := f.PickValue(to, false); !ok && len(f.Values) > 0 && !slices.Contains(added, one) {
+			// One that is offered no more is here all the same.
+			here := slices.ContainsFunc(f.Values, func(v Value) bool { return strings.EqualFold(v.Value, to) || strings.EqualFold(v.Label, to) })
+			if !here && len(f.Values) > 0 && !slices.Contains(added, one) {
 				added = append(added, one)
 			}
 		}
