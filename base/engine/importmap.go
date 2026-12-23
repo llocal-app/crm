@@ -1433,12 +1433,15 @@ func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Map
 		keep.Users[i].Records, keep.Users[i].Matched, keep.Users[i].Team, keep.Users[i].By = 0, false, false, ""
 	}
 	raw, _ := json.Marshal(keep)
-	var was string
-	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT mapping FROM import_mapping WHERE source = ?`, r.Source).Scan(&was), sql.ErrNoRows); err != nil {
+	was, err := e.keptMapping(ctx, r.Source)
+	if err != nil {
 		return nil, err
 	}
+	if was != nil {
+		was.Sent = keep.Sent
+	}
 	state := r.State
-	if state == "ready" && was != string(raw) && !moving {
+	if state == "ready" && was.version() != keep.version() && !moving {
 		state, r.Summary.Trial = "mapping", nil
 	}
 	summary, _ := json.Marshal(r.Summary)
