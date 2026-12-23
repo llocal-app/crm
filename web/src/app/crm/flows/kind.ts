@@ -45,22 +45,22 @@ add('flows', '*', {
   },
   triggers: {
     form: {
-      label: () => t('flow.on.form', 'comes in by a form'), before: 'activity', part: FormStart, one: () => t('flow.need.form', 'a form'), load: async () => (await inject(CrmSetup).forms()).map(f => ({ ...f, id: f.id! })),
+      label: () => t('flow.on.form', 'comes in by a form'), glyph: 'note', group: 'outside', before: 'activity', part: FormStart, one: () => t('flow.need.form', 'a form'), load: async () => (await inject(CrmSetup).forms()).map(f => ({ ...f, id: f.id! })),
       says: (d, { name }) => told({ form: d['form'] ? chip(name(d['form'])) : lacks(t('flow.need.form', 'a form')) }, at => parts('flow.says.form', 'comes in by {form}', at)),
       why: () => t('flow.why_form', 'It came in by a form.'),
     },
     response_time: {
-      label: () => t('flow.on_promise', 'has a promise warn or break'), on: ['case'], before: 'by_hand', part: PromiseStart, one: () => t('flow.any_promise_lower', 'a promise'),
+      label: () => t('flow.on_promise', 'has a promise warn or break'), glyph: 'promise', group: 'time', on: ['case'], before: 'by_hand', part: PromiseStart, one: () => t('flow.any_promise_lower', 'a promise'),
       says: d => [txt(t('flow.has', 'has')), chip(d['metric'] ? promises().find(p => p[0] === d['metric'])![1] : t('flow.any_promise_lower', 'a promise')), txt(d['warning'] ? t('flow.warn', 'about to break') : t('flow.breaks', 'broken'))],
       why: r => t('flow.why_promise', '{metric, select, first_reply {The first reply’s promise} next_reply {The next reply’s promise} other {The resolution’s promise}} {warning, select, yes {warned it was about to break} other {broke}}.', { metric: r.cause?.['metric'] ?? '', warning: r.cause?.['warning'] ? 'yes' : 'no' }),
     },
     issue_moved: {
-      label: () => t('flow.on.issue_moved', 'has a linked issue move on'), on: ['case'], app: 'projects', before: 'by_hand', part: IssueStart, one: () => t('flow.an_issue', 'an issue'),
+      label: () => t('flow.on.issue_moved', 'has a linked issue move on'), glyph: 'link', group: 'outside', on: ['case'], app: 'projects', before: 'by_hand', part: IssueStart, one: () => t('flow.an_issue', 'an issue'),
       says: d => (d['to'] ? told({ to: chip(issueTo().find(x => x[0] === d['to'])![1]) }, at => parts('flow.says.issue_moved', 'has a linked issue become {to}', at)) : [txt(t('flow.on.issue_moved', 'has a linked issue move on'))]),
       why: () => t('flow.why_issue_moved', 'An issue linked to it moved on.'),
     },
     issue_released: {
-      label: () => t('flow.on.issue_released', 'has its fix released'), on: ['case'], app: 'projects', before: 'by_hand', one: () => t('flow.a_fix', 'a fix'),
+      label: () => t('flow.on.issue_released', 'has its fix released'), glyph: 'done', group: 'outside', on: ['case'], app: 'projects', before: 'by_hand', one: () => t('flow.a_fix', 'a fix'),
       says: () => [txt(t('flow.on.issue_released', 'has its fix released'))], why: () => t('flow.why_issue_released', 'A release brought out an issue linked to it.'),
     },
   },

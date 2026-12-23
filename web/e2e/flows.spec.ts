@@ -14,7 +14,8 @@ test('a flow with an If and a For each is built from its picture, run by hand wi
   await page.getByRole('textbox', { name: 'Flow name' }).fill(name);
   await page.getByRole('button', { name: /^When/ }).click();
   await page.getByRole('combobox', { name: 'About' }).selectOption({ label: 'Accounts' });
-  await page.getByRole('radio', { name: 'is run by hand' }).click();
+  await page.getByRole('button', { name: /^Starts when it/ }).click();
+  await page.getByRole('menuitem', { name: 'is run by hand' }).click();
   await page.getByRole('button', { name: 'Ask for something' }).click();
   await page.getByRole('textbox', { name: 'What is asked' }).fill('Reason');
   await page.getByRole('checkbox', { name: 'Needed' }).check();

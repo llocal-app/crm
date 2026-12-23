@@ -6,17 +6,19 @@ import { hourOf } from '../format';
 import { Typed } from '../form/typed';
 import { parts, slot, t } from '../i18n';
 import { Face, Glyph, Info, Late } from '../marks/marks';
+import { Pop } from '../marks/pop';
 import { FlowInput, FlowSpec, SetupApi } from '../setup/api';
 import { ShownOnce } from '../setup/outside';
 import { Choose } from './choose';
 import { FlowDraft } from './draft';
-import { activities, own, ownTrigger, runsFor, settles, triggers } from './kinds';
+import { activities, own, ownTrigger, runsFor, settles, startGroups, triggers } from './kinds';
 import { kindOf, picks, valuesOf } from './lines';
+import { FlowMenu } from './menu';
 import { Every, Times, dayName, detailed, simple } from './times';
 
 @Component({
   selector: 'app-flow-start',
-  imports: [Choose, Face, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, ShownOnce, Typed],
+  imports: [Choose, Face, FlowMenu, Glyph, Info, Late, NgComponentOutlet, NgTemplateOutlet, Pop, ShownOnce, Typed],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -25,13 +27,8 @@ import { Every, Times, dayName, detailed, simple } from './times';
           <div class="field"><label for="fw-o">{{ t('flow.page.about', 'About') }}</label><select id="fw-o" [disabled]="!!s.id" [title]="s.id ? t('flow.page.object_kept', 'A flow’s object can’t change: make a new flow') : ''" (change)="draft.edit({ object: $any($event.target).value || undefined, trigger: $any($event.target).value ? (s.trigger === 'time_of_day' ? 'made' : s.trigger) : 'time_of_day', trigger_detail: {}, steps: [] })"><option value="">{{ t('flow.page.no_record', 'No record') }}</option>@for (o of objects(); track o.name) {<option [value]="o.name" [selected]="s.object === o.name">{{ o.plural_label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'object' }" /></div>
         </div>
           <div class="field"><span class="field-label" id="fw-t">{{ s.object ? t('flow.page.starts', 'Starts when it') : t('flow.page.starts_alone', 'Starts') }}</span>
-            @if (choosing()) {
-              <div class="fs-starts" role="radiogroup" aria-labelledby="fw-t" [class.invalid]="draft.badAt('trigger')">
-                @for (x of triggerList(); track x[0]) {<button type="button" role="radio" class="chip" [class.on]="s.trigger === x[0]" [attr.aria-checked]="s.trigger === x[0]" (click)="start(x[0])">{{ x[1] }}</button>}
-              </div>
-            } @else {
-              <div class="fs-starts"><span class="chip on">{{ startSaid() }}</span><button type="button" id="fw-other" class="btn quiet sm" (click)="choosing.set(true)">{{ t('flow.page.other_start', 'Change') }}</button></div>
-            }
+            <button type="button" id="fw-on" class="fs-on" #b aria-haspopup="menu" aria-labelledby="fw-t fw-on" [class.invalid]="draft.badAt('trigger')" (click)="starts.toggle(b)">@if (started(); as x) {<app-i [m]="x.glyph" [s]="18" />{{ x.label }}} @else {{{ s.trigger }}}<app-i m="opens" [s]="16" [b]="true" /></button>
+            <app-pop #starts role="menu" [label]="t('flow.page.starts_alone', 'Starts')" [under]="true">@if (starts.open()) {<app-flow-menu [of]="offered()" [on]="s.trigger" (chose)="start($event)" />}</app-pop>
             <ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger' }" />
           </div>
         @switch (s.trigger) {
@@ -156,15 +153,15 @@ export class FlowStart {
   protected readonly objects = computed(() => (this.api.cat()?.objects ?? []).filter(o => o.kind === 'record'));
   protected readonly dates = computed(() => (this.draft.object()?.fields ?? []).filter(f => ['date', 'datetime'].includes(this.api.kind(f))));
   protected readonly who = computed(() => (this.draft.object()?.fields ?? []).filter(f => f.lookup === 'user' && !['created_by', 'updated_by'].includes(f.name)));
-  protected readonly triggerList = computed(() => triggers(this.draft.spec()?.object, !!this.draft.spec()?.within?.length));
+  private readonly all = computed(() => triggers(this.draft.spec()?.object, !!this.draft.spec()?.within?.length));
+  protected readonly offered = computed(() => startGroups().map(g => [g[1], this.all().filter(x => x.group === g[0])] as const));
+  protected readonly started = computed(() => this.all().find(x => x.name === this.draft.spec()!.trigger));
   protected readonly ownStart = computed(() => ownTrigger(this.draft.spec()?.trigger ?? ''));
   protected readonly runRoles = computed(() => (this.picks().access?.roles ?? []).filter(r => r.name !== 'admin'));
   protected readonly times = computed(() => simple(this.draft.spec()!.trigger_detail));
   protected readonly kindOf = kindOf;
   protected readonly picked = picks;
   protected readonly yesNo: [string, string][] = [['true', t('common.yes', 'Yes')], ['false', t('common.no', 'No')]];
-  protected readonly choosing = signal(!this.draft.spec()!.id && this.draft.spec()!.trigger === 'made' && !this.draft.spec()!.steps.length);
-  protected readonly startSaid = computed(() => this.triggerList().find(x => x[0] === this.draft.spec()!.trigger)?.[1] ?? this.draft.spec()!.trigger);
   protected readonly changeable = computed(() => (this.draft.object()?.fields ?? []).filter(x => (!x.is_read_only || x.type === 'stage') && x.type !== 'rank' && kindOf(this.api, x) !== 'words'));
   protected readonly becoming = computed(() => this.draft.object()?.fields.find(x => x.name === this.draft.spec()!.trigger_detail.field));
   protected several(f: Field) { return kindOf(this.api, f) === 'many'; }
@@ -176,12 +173,10 @@ export class FlowStart {
   private readonly shown = ['object', 'trigger', ...['field', 'from', 'value', 'days', 'fields', 'cron'].map(x => 'trigger_detail.' + x)];
   protected readonly rest = computed(() => Object.entries(this.draft.said()).filter(([k]) => ['trigger_detail', 'runs', 'run_by', 'run_by_teams'].some(p => k === p || k.startsWith(p + '.')) && !this.shown.includes(k)).map(([, v]) => v.text));
   protected start(trigger: string) {
-    if (this.draft.spec()!.trigger !== trigger) this.draft.edit({ trigger, trigger_detail: this.starts(trigger) });
-    this.choosing.set(false);
-    setTimeout(() => document.getElementById('fw-other')?.focus());
+    if (this.draft.spec()!.trigger !== trigger) this.draft.edit({ trigger, trigger_detail: this.first(trigger) });
   }
 
-  protected starts(trigger: string): FlowSpec['trigger_detail'] { return trigger === 'date_near' ? { days: 1, hour: 9 } : trigger === 'time_of_day' ? { hour: 9, minute: 0 } : {}; }
+  private first(trigger: string): FlowSpec['trigger_detail'] { return trigger === 'date_near' ? { days: 1, hour: 9 } : trigger === 'time_of_day' ? { hour: 9, minute: 0 } : {}; }
   protected labelOf(field: string) { return this.draft.object()?.fields.find(f => f.name === field)?.label ?? field; }
   protected time(patch: Partial<Times>) { this.draft.detail(detailed({ ...this.times(), ...patch })); }
   protected cronOf(x: Times) { const d = detailed(x); return d.cron ?? `${d.minute ?? 0} ${d.hour ?? 0} * * *`; }

@@ -32,6 +32,8 @@ export interface Manifest {
   wordless?: boolean;
   glyphs: readonly (readonly [string, readonly string[]])[];
   words: Partial<Record<string, () => Promise<{ default: Record<string, string> }>>>;
+  /** The English said here in the app's own words, where its people know a thing by another name. */
+  calls?: (english: string) => string;
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
   makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;

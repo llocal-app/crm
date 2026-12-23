@@ -28,7 +28,16 @@ export async function useLanguage(l: string) {
 const instead: Record<string, (args: Args) => string> = {};
 export const says = (own: typeof instead) => { Object.assign(instead, own); };
 
-export const t = (key: string, english: string, args: Args = {}): string => instead[key]?.(args) ?? say(words()[key] ?? english, args);
+const called = new Map<string, string>();
+function own(english: string): string {
+  if (!app.calls) return english;
+  if (!called.has(english)) called.set(english, app.calls(english));
+  return called.get(english)!;
+}
+
+export const t = (key: string, english: string, args: Args = {}): string => told(key, own(english), args);
+/** What the server said: its English is in the app's words already, with a person's own among them. */
+export const told = (key: string, english: string, args: Args = {}): string => instead[key]?.(args) ?? say(words()[key] ?? english, args);
 
 export function say(pattern: string, args: Args): string {
   const l = lang(), out = render(l, pattern, args, undefined);

@@ -436,7 +436,9 @@ reads it, and the manifest's `parts` names the file that registers a place, load
 that needs it, so the first load carries none.
 
 Words the app's people know by another name are said its way: `says({ 'flow.on.made': () => t('visits.created', 'is created') })`
-(`web/i18n.ts`), by the key here, from the file of the part whose screens say them.
+(`web/i18n.ts`), by the key here, from the file of the part whose screens say them. A thing that goes by another name everywhere is
+said in one place for the screens, `calls` in the manifest, and in one for the server, `i18n.Calls`; the catalog's test then asks the
+app's other languages for each sentence it changes.
 
 | `parts` | Places | What they are |
 |---|---|---|

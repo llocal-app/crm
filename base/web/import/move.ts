@@ -244,7 +244,7 @@ import { Dialog, Toasts } from '../../ui';
         } @else if (!r.is_pull && r.state !== 'receiving' && r.state !== 'failed' && vendor(r.kind); as v) {
           <section class="card pl-rebuild" [attr.aria-label]="t('move.rebuild', 'To rebuild')">
             <h2>{{ t('move.rebuild', 'To rebuild') }}</h2>
-            <p>{{ t('move.rebuild.file', 'A file carries records only, no rules or flows: so none of them came, and none is listed from it. What to rebuild here is what its Setup held: {what}', { what: v.rebuild() }) }}</p>
+            <p>{{ t('move.rebuild.file', 'A file carries records only, no rules or automation: so none of them came, and none is listed from it. What to rebuild here is what its Setup held: {what}', { what: v.rebuild() }) }}</p>
             <a class="btn small" routerLink="/setup/flows">{{ t('move.rebuild.flows', 'Open Flows') }}<app-i m="go" [s]="14" /></a>
           </section>
         }
