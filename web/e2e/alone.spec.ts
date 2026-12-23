@@ -84,7 +84,7 @@ test('one Gmail that writes as an address of one’s own too: a lead rings and a
   await shot(page, 'composer');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await reply.scrollIntoViewIfNeeded();
+  await reply.evaluate(e => e.scrollIntoView({ block: 'center' }));
   await fits();
   await shot(page, 'composer-phone', false);
   await reply.getByRole('button', { name: /^Send(?! later)/ }).click();
@@ -94,4 +94,10 @@ test('one Gmail that writes as an address of one’s own too: a lead rings and a
   await expect(box.getByRole('group', { name: 'Writes as' })).toBeVisible();
   await fits();
   await shot(page, 'my-mailbox-phone', false);
+  // One person with a gmail.com address is offered the app that asks for them alone, and signs in at Google once.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/setup/connections?guide=google');
+  const guide = page.getByRole('region', { name: 'Set up Google' });
+  await expect(guide.getByRole('radio', { name: 'Me alone, on gmail.com' })).toBeChecked();
+  await expect(guide.getByRole('button', { name: 'Test', exact: true })).toHaveCount(0);
 });
