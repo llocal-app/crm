@@ -56,7 +56,7 @@ input[type="checkbox"]:checked{background-size:16px}
 .top-b{position:relative;display:flex;align-items:center;gap:2px;max-width:var(--page-width);margin:-2px auto 0;padding:2px calc(var(--gutter) - 12px) 8px}
 .otab{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:10px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
 .otab.on{background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink);font-weight:var(--weight-strong)}
-.otab.om .i{color:var(--ink-mute)}
+.otab.om .i,.otab.out .i{color:var(--ink-mute)}
 .cmenu{display:none;position:absolute;z-index:40;min-width:200px;padding:6px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-pop)}
 .cmenu.open{display:block}
 .cmenu a,.cmenu button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border-radius:9px;font-weight:var(--weight-medium)}

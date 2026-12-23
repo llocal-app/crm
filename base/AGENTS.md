@@ -433,6 +433,9 @@ every object with none of its own: `add('record', 'visit', Visit)`. Each place's
 reads it, and the manifest's `parts` names the file that registers a place, loaded with the first screen
 that needs it, so the first load carries none.
 
+Words the app's people know by another name are said its way: `says({ 'flow.on.made': () => t('visits.created', 'is created') })`
+(`web/i18n.ts`), by the key here, from the file of the part whose screens say them.
+
 | `parts` | Places | What they are |
 |---|---|---|
 | `list` | `list` | a `ListKind`: what is done with the rows picked, a column, a panel |
