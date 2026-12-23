@@ -1,6 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
-import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { PLATFORM_ID, Service, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format-shell';
 import { lang, say, t, useLanguage } from './i18n';
@@ -128,7 +128,13 @@ export class Api {
   adopt(objects: Obj[]) { this.beside.set(worded(objects)); }
   private readonly byName = computed(() => new Map([...this.beside(), ...(this.cat()?.objects ?? [])].map(o => [o.name, o])));
   private readonly stages = computed(() => new Map((this.cat()?.pipelines ?? []).flatMap(p => p.stages.map(s => [s.id, { stage: s, pipeline: p }] as const))));
-  readonly recent = signal<Recent[]>(this.stored());
+  // What was opened last is each person's own, as their drafts are. What is opened before it is known who they are goes with theirs.
+  private readonly recentAt = computed(() => (this.me() ? `${app.id}.recent.${this.me()!.id}` : ''));
+  readonly recent = linkedSignal<string, Recent[]>({ source: this.recentAt, computation: (at, was) => {
+    const now = was && !was.source ? was.value : [], kept: Recent[] = at ? JSON.parse(localStorage.getItem(at) ?? '[]') : [];
+    return [...now, ...kept.filter(r => !now.some(n => n.id === r.id))].slice(0, 12);
+  } });
+  private readonly remembered = effect(() => { if (this.recentAt()) localStorage.setItem(this.recentAt(), JSON.stringify(this.recent())); });
   readonly offline = signal(false);
   readonly unread = signal(0);
   private sentUnread = 0;
@@ -136,6 +142,8 @@ export class Api {
 
   constructor() {
     if (!this.browser) return;
+    // Once it was kept for whoever used this browser.
+    localStorage.removeItem(`${app.id}.recent`);
     this.listen();
     effect(() => { if (this.cat()) untracked(() => this.countUnread()); });
     this.onChange(object => (object === 'notification' || object === '*') && this.countUnread());
@@ -228,13 +236,8 @@ export class Api {
   seen(object: string, id: number, name: string) {
     this.http.post(`/api/records/${object}/${id}/view`, {}).subscribe();
     this.recent.update(all => [{ object, id, name, at: Date.now() }, ...all.filter(r => r.id !== id)].slice(0, 12));
-    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
   }
-  forget(id: number) {
-    this.recent.update(all => all.filter(r => r.id !== id));
-    localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
-  }
-  private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem(`${app.id}.recent`) ?? '[]') : []; }
+  forget(id: number) { this.recent.update(all => all.filter(r => r.id !== id)); }
 
   private readonly heard = new Set<(object: string, id?: number) => void>();
   onChange(hear: (object: string, id?: number) => void) {

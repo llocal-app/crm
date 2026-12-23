@@ -288,7 +288,6 @@ export class SetupApi {
   async removeSample() {
     const run = await firstValueFrom(this.http.delete<{ is_undoing?: boolean }>('/api/setup/sample'));
     this.api.recent.set([]);
-    localStorage.removeItem(`${app.id}.recent`);
     this.api.catalog.reload();
     return !run.is_undoing;
   }
