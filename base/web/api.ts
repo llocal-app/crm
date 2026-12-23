@@ -162,13 +162,6 @@ export class Api {
     const open = at.pipeline.stages.filter(s => (s.is_active || s === at.stage) && s.category !== 'won' && s.category !== 'lost');
     return [open.indexOf(at.stage) + 1, open.length];
   }
-  valueDashes(object: string, value: string): readonly [number, number] | 'won' | 'lost' {
-    const path = app.objects[object]!.path!, values = (this.field(object, path.field)?.values ?? []).filter(v => v.is_active);
-    if (values.find(v => v.value === value)?.meaning === 'converted') return 'won';
-    const lost = this.lostValue(object), open = values.filter(v => v.meaning !== 'converted' && v.value !== lost);
-    return [value === lost ? 0 : open.findIndex(v => v.value === value) + 1, open.length];
-  }
-  lostValue(object: string) { const path = app.objects[object]!.path!; return this.field(object, path.field)?.values?.find(v => v.value.toLowerCase() === path.lost.value)?.value; }
   tone(id: number): string { const category = this.stage(id)?.category ?? ''; return app.tones?.[category] ?? category; }
   closed(object: string, r: Rec): boolean {
     if (r['is_closed'] != null) return !!r['is_closed'];
