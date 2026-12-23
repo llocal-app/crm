@@ -27,7 +27,7 @@ const keptKey = () => `${app.id}.import`;
       <div class="mv-ways" [class.one]="!vendors.length" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null">
         @if (vendors.length) {<section class="card" [attr.aria-label]="t('move.ways.pull', 'From another system')">
           <h2>{{ t('move.ways.pull', 'From another system') }}</h2>
-          <p class="meta">{{ t('move.ways.pull.what', 'It is all pulled for you, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
+          <p class="meta">{{ t('move.ways.pull.what', '{app, upper} pulls everything itself, with a key you make there. Each page says what comes across before it asks for one.') }}</p>
           <ul class="pl-from" [attr.aria-label]="t('move.ways.where', 'Where from')">
             @for (v of vendors; track v[0]) {
               <li><a [routerLink]="['/setup/import/from', v[0]]" [attr.aria-label]="t('pull.title', 'From {name}', { name: v[1].name() })"><b>{{ v[1].name() }}</b><app-i m="go" [s]="16" /></a></li>

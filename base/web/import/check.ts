@@ -106,7 +106,7 @@ const setupParts: Record<string, [Meaning, () => string]> = {
 
     @if (sample(); as s) {
       <section class="card" [attr.aria-label]="t('move.sample', 'A record, side by side')">
-        <h2>{{ t('move.sample', 'A record, side by side') }}<app-info [text]="t('move.sample.info', 'A record read back from this {app} and held, field by field, to the line it came from.')" /></h2>
+        <h2>{{ t('move.sample', 'A record, side by side') }}<app-info [text]="t('move.sample.info', 'A record read back from this app and held, field by field, to the line it came from.')" /></h2>
         <p class="mv-who"><app-tile [object]="s.object" size="xs" /><b>{{ called(s.name) || label(s.object) }}</b><span class="meta">{{ one(s.object) }}</span>
           <span class="mv-acts"><a class="btn quiet small" [routerLink]="['/o', s.object, s.record_id]">{{ t('move.sample.open', 'Open it') }}<app-i m="go" [s]="14" /></a>
             @if (ch.samples!.length > 1) {<button type="button" class="btn quiet small" (click)="at.set(at() + 1)"><app-i m="refresh" [s]="16" />{{ t('move.sample.another', 'Another of {n} samples', { n: num(ch.samples!.length) }) }}</button>}</span></p>

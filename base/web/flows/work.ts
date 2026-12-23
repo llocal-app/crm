@@ -14,7 +14,7 @@ import { FlowsNav } from './nav';
   selector: 'app-setup-work',
   imports: [FlowsNav, Glyph, Info, Late, LinkMark, RouterLink, Tile],
   template: `
-    <header class="su-head"><h1>{{ t('setup.page.work', 'Work') }}</h1><app-info text="{{ t('work.about', 'Flows, waits, clocks and sends are work that falls due. Once this app is live at llocal, its schedule calls the {app} every 15 minutes and what is due is done. Until then, due work is done while someone has the {app} open, or by Run now.') }}" /><span class="grow"></span>
+    <header class="su-head"><h1>{{ t('setup.page.work', 'Work') }}</h1><app-info text="{{ t('work.about', 'Flows, waits, clocks and sends are work that falls due. Once this app is live at llocal, its schedule calls {app} every 15 minutes and what is due is done. Until then, due work is done while someone has {app} open, or by Run now.') }}" /><span class="grow"></span>
       @if (work(); as w) {<button type="button" class="btn" [class.primary]="w.due > 0" [disabled]="running()" (click)="runNow()"><app-i m="refresh" [s]="18" />{{ running() ? t('enrich.working', 'Working') : t('work.run_now', 'Run now') }}</button>}</header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {
@@ -23,13 +23,13 @@ import { FlowsNav } from './nav';
       <div class="card wo" role="status" [attr.aria-label]="t('common.loading', 'Loading')"><span class="skel" style="width:200px;height:28px"></span><div class="wo-n">@for (r of [0, 1, 2]; track r) {<span class="skel" style="width:72px;height:36px"></span>}</div></div>
     } @else {
       @let w = work()!;
-      <section class="card wo" aria-label="{{ t('work.whether', 'Whether the {app} runs by itself') }}">
+      <section class="card wo" aria-label="{{ t('work.whether', 'Whether {app} runs by itself') }}">
         <div class="wo-by">
           <span class="wo-e"><span class="wo-end"><app-i m="date" [s]="18" /></span><small>{{ t('work.schedule', 'llocal’s schedule') }}</small></span>
           <app-link [state]="w.runs_by_itself ? 'ok' : 'off'" [long]="true" />
-          <span class="wo-e"><span class="mark"><app-i [m]="mark" /></span><small>{{ t('work.this', 'This {app}') }}</small></span>
+          <span class="wo-e"><span class="mark"><app-i [m]="mark" /></span><small>{{ t('work.this', 'This app') }}</small></span>
           <span class="wo-t"><b>{{ t('work.itself', '{state, select, runs {Runs by itself} stopped {Stopped running by itself} other {Doesn’t run by itself yet}}', { state: w.runs_by_itself ? 'runs' : w.ticked_at ? 'stopped' : 'not' }) }}</b>
-            <span class="meta">@if (w.ticked_at) {{{ t('work.ran', 'Last ran {when}{more, select, yes {, next about {next}} other {}}', { when: when(w.ticked_at), more: w.runs_by_itself ? 'yes' : 'no', next: when(next(w.ticked_at)) }) }}} @else {{{ t('work.while_open', 'Due work is done while the {app} is open, or by Run now') }}}</span></span>
+            <span class="meta">@if (w.ticked_at) {{{ t('work.ran', 'Last ran {when}{more, select, yes {, next about {next}} other {}}', { when: when(w.ticked_at), more: w.runs_by_itself ? 'yes' : 'no', next: when(next(w.ticked_at)) }) }}} @else {{{ t('work.while_open', 'Due work is done while {app} is open, or by Run now') }}}</span></span>
         </div>
         <div class="wo-n">
           <a href="#waits" (click)="$event.preventDefault(); to('waits')"><b>{{ w.due }}</b>&ngsp;<span>{{ t('work.due_now', 'due now') }}</span></a>

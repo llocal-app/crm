@@ -82,7 +82,7 @@ export function held<T>(answer: T): T {
 export interface Refusal { status: number; lines: { field: string; text: string }[]; ask?: string; fields?: string[] }
 export function refusal(e: unknown): Refusal {
   if (!(e instanceof HttpErrorResponse) || typeof e.error !== 'string' || !e.error.trim() || e.status === 0) {
-    return { status: e instanceof HttpErrorResponse ? e.status : 0, lines: [{ field: '', text: e instanceof HttpErrorResponse && e.status === 0 ? t('api.unreachable', 'Couldn’t reach the {app}. Check your connection, then try again.') : t('api.failed', 'That didn’t work. Try again in a moment.') }] };
+    return { status: e instanceof HttpErrorResponse ? e.status : 0, lines: [{ field: '', text: e instanceof HttpErrorResponse && e.status === 0 ? t('api.unreachable', 'Couldn’t reach {app}. Check your connection, then try again.') : t('api.failed', 'That didn’t work. Try again in a moment.') }] };
   }
   const fields = (e.headers.get('X-Fields') ?? '').split(','), said = e.headers.get('X-Said'), ask = e.headers.get('X-Ask') ?? undefined;
   if (said) {

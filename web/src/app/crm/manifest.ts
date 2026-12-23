@@ -8,7 +8,7 @@ const writes = { when: (api: Api) => !!(api.object('lead')?.may.create || api.ob
 export const crm: Manifest = {
   id: 'crm',
   name: 'llocal CRM',
-  noun: () => 'CRM',
+  noun: () => t('app.name', 'the CRM'),
   mark: 'crm',
   glyphs,
   words: { pl: () => import('../../../../i18n/pl.json') },
