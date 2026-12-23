@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,8 +29,10 @@ type Query struct {
 	Sort    []string
 	After   string
 	// Skip passes over so many before the page begins, for whoever counts from the start.
-	Skip   int
-	Limit  int
+	Skip  int
+	Limit int
+	// Long takes a Limit of up to Longest, for what the app reads whole: page after page asks all of it again each time.
+	Long   bool
 	Bin    bool
 	Change bool
 	Tag    string
@@ -55,6 +58,8 @@ func (q *Query) act() Act {
 	return cmp.Or(q.to, ToRead)
 }
 
+const Longest = 20_000
+
 type Page struct {
 	Records []map[string]any `json:"records"`
 	Next    string           `json:"next,omitempty"`
@@ -79,6 +84,9 @@ type Select struct {
 	narrow bool
 	hint   string
 	busy   bool
+	alone  bool
+	// Kept is what a scope read to say who may see what, once for the statement, so every part of it goes by the same.
+	Kept any
 }
 
 type node struct {
@@ -132,11 +140,33 @@ func (s *Select) SQL(selects, tail string) (string, []any) {
 	case s.page != "":
 		from = "(" + s.page + ") page JOIN " + from + " ON r.id = page.id"
 	}
-	if s.root.joined && !s.root.o.unregistered() {
+	if s.alone {
+		from = Ident(s.root.o.Table) + " t"
+	} else if s.root.joined && !s.root.o.unregistered() {
 		from += " JOIN " + Ident(s.root.o.Table) + " t ON t.id = r.id"
 	}
 	return "SELECT " + selects + " FROM " + from + " " + strings.Join(s.joins, " ") + " WHERE " + strings.Join(s.Where, " AND ") + tail,
 		append(s.args, s.e.Params(s.c, s.v)...)
+}
+
+var ofRegistry = regexp.MustCompile(`\br\.`)
+
+// unregister has the object's own table answer a count by itself, by an index of its own where one holds all that is asked,
+// if nothing asks more of the registry than what is in the bin.
+func (s *Select) unregister(selects string) {
+	at, o := s.object, s.root.o
+	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" || s.asksRegistry() {
+		return
+	} else if ofRegistry.MatchString(selects + strings.Join(s.joins, " ")) {
+		s.Where[at] = "+" + s.Where[at]
+		return
+	}
+	s.alone, s.Where = true, slices.Concat(s.Where[:at], []string{"t.id NOT IN (SELECT id FROM record WHERE deleted_at IS NOT NULL)"}, s.Where[at+2:])
+}
+
+// asksRegistry is whether a condition beside which object it is, and that it isn't in the bin, is on the registry, whose indexes then find it.
+func (s *Select) asksRegistry() bool {
+	return s.narrow || ofRegistry.MatchString(strings.Join(slices.Concat(s.Where[:s.object], s.Where[min(s.object+2, len(s.Where)):]), " "))
 }
 
 func (s *Select) column(n *node, f *Field) string {
@@ -178,7 +208,12 @@ func (s *Select) absent(n *node, f *Field) string {
 
 // found is whether a query of a field's own tables finds the record: never, where the record has no such field.
 func (s *Select) found(n *node, f *Field, in, query string) string {
-	x, gone := fmt.Sprintf("%s.id %s (%s)", n.rec, in, query), s.absent(n, f)
+	at := n.rec
+	if n.joined {
+		// Of the same table as what stands beside it in an OR, whose arms SQLite then answers each by an index.
+		at = n.tbl
+	}
+	x, gone := fmt.Sprintf("%s.id %s (%s)", at, in, query), s.absent(n, f)
 	switch {
 	case gone == "":
 		return x
@@ -188,12 +223,16 @@ func (s *Select) found(n *node, f *Field, in, query string) string {
 	return "(" + x + " OR (" + gone + ") IS TRUE)"
 }
 
-// present leaves out the rows of a past whose record has no such field.
-func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
+// present leaves out the rows of a past whose record has no such field, of the fields asked for or of any.
+func (e *Engine) present(c *Catalog, o *Object, record, field string, asked ...int64) string {
 	s, arms := e.Select(c, nil, o, true), ""
+	var some []int64
 	for _, f := range o.Fields {
+		if len(asked) > 0 && !slices.Contains(asked, f.ID) {
+			continue
+		}
 		if gone := s.absent(s.root, f); gone != "" {
-			arms += fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone)
+			arms, some = arms+fmt.Sprintf(" WHEN %d THEN %s", f.ID, gone), append(some, f.ID)
 		}
 	}
 	if arms == "" {
@@ -201,7 +240,7 @@ func (e *Engine) present(c *Catalog, o *Object, record, field string) string {
 	}
 	s.Where = []string{"r.id = " + record, "CASE " + field + arms + " END"}
 	query, _ := s.SQL("1", "")
-	return " AND NOT EXISTS (" + query + ")"
+	return fmt.Sprintf(" AND (%s NOT IN (%s) OR NOT EXISTS (%s))", field, Ints(some), query)
 }
 
 func (s *Select) Col(field string) string { return s.column(s.root, s.root.o.byName[field]) }
@@ -515,20 +554,30 @@ func (s *Select) restrict(q *Query) {
 func (s *Select) leaveAside(o *Object, q *Query) {
 	named := map[string]bool{}
 	eachLeaf(q.Filters, func(f Filter) (Filter, error) { named[f.Field] = true; return f, nil })
-	for _, x := range s.c.family(o) {
-		var set []string
+	family := s.c.family(o)
+	for _, x := range family {
+		// Told by the row itself where it is read. The + keeps out an index of what is hardly ever set, which finds nearly every row.
+		row, set := s.root.tbl, []string{}
+		if len(family) > 1 {
+			row = "a"
+		}
 		for _, path := range s.e.traits[x.Name].Aside {
 			field, over, through := strings.Cut(path, ".")
 			switch f := x.byName[field]; {
 			case named[path] || through && !q.acts && aboutOne(q.Filters, field):
 			case through:
-				set = append(set, fmt.Sprintf("a.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
+				set = append(set, fmt.Sprintf("%s.%s IN (SELECT id FROM %s WHERE %s IS NOT NULL)", row, Ident(f.Column), Ident(f.Target.Table), Ident(f.Target.byName[over].Column)))
 			default:
-				set = append(set, "a."+Ident(f.Column)+" IS NOT NULL")
+				set = append(set, fmt.Sprintf("+%s.%s IS NOT NULL", row, Ident(f.Column)))
 			}
 		}
-		if len(set) > 0 {
-			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), strings.Join(set, " OR ")))
+		switch out := strings.Join(set, " OR "); {
+		case out == "":
+		case row == "a":
+			s.Where = append(s.Where, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM %s a WHERE a.id = r.id AND (%s))", Ident(x.Table), out))
+		default:
+			s.root.joined = true
+			s.Where = append(s.Where, "("+out+") IS NOT TRUE")
 		}
 	}
 }
@@ -569,7 +618,8 @@ func (s *Select) keys(q *Query) ([]key, error) {
 			keys = append(keys, key{x, desc, x != "r.name" && x != `r."created_at"` && x != `r."updated_at"`})
 		}
 	}
-	if len(keys) == 0 {
+	unordered := q.Long && slices.Equal(q.Sort, []string{"id"})
+	if len(keys) == 0 && !unordered {
 		switch {
 		case q.Scope == "recent":
 			keys = append(keys, key{"rv.viewed_at", true, false})
@@ -587,10 +637,18 @@ func (s *Select) keys(q *Query) ([]key, error) {
 			keys = append(keys, key{"r.name", false, false})
 		}
 	}
-	// The + keeps the registry's indexes out, so SQLite walks the column's index in order and stops at the page's end.
+	// The + keeps the registry's indexes out where neither the order nor a filter is of the registry: they would only find every record of
+	// the object. In the order of one column with an index SQLite then walks that, and stops at the page's end.
 	id := "r.id"
-	if len(keys) == 1 && !s.narrow && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] && strings.HasPrefix(keys[0].expr, "t.") {
-		id, s.Where[s.object] = "t.id", "+"+s.Where[s.object]
+	if unordered {
+		// What is read whole is found first and put in order after.
+		id = "+r.id"
+	}
+	if !s.asksRegistry() && (len(keys) > 0 || unordered) && !slices.ContainsFunc(keys, func(k key) bool { return ofRegistry.MatchString(k.expr) }) {
+		s.Where[s.object] = "+" + s.Where[s.object]
+		if len(keys) == 1 && strings.HasPrefix(keys[0].expr, "t.") && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] {
+			id = "t.id"
+		}
 	}
 	return append(keys, key{id, len(keys) > 0 && keys[len(keys)-1].desc, false}), nil
 }
@@ -804,7 +862,7 @@ func (e *Engine) ListSQL(c *Catalog, v *Viewer, q Query) (*listing, error) {
 		return nil, err
 	}
 	l := &listing{paged: true, limit: q.Limit}
-	if l.limit <= 0 || l.limit > 200 {
+	if most := map[bool]int{false: 200, true: Longest}[q.Long]; l.limit <= 0 || l.limit > most {
 		l.limit = 50
 	}
 	if s.search && len(q.Sort) == 0 {
@@ -940,6 +998,37 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 	return page, err
 }
 
+// IDs are the records a query finds, all of them and in no order.
+func (e *Engine) IDs(ctx context.Context, v *Viewer, q Query) (ids []int64, err error) {
+	query, args, err := e.idsSQL(e.Catalog(), v, q)
+	if err != nil {
+		return nil, err
+	}
+	ctx, done := Bounded(ctx, &err)
+	defer done()
+	err = Each(ctx, e.Reader(ctx), query, args, func(rows *sql.Rows) error {
+		var id int64
+		err := rows.Scan(&id)
+		ids = append(ids, id)
+		return err
+	})
+	return ids, err
+}
+
+func (e *Engine) idsSQL(c *Catalog, v *Viewer, q Query) (string, []any, error) {
+	q.total = true
+	s, err := e.Prepare(c, v, &q)
+	if err != nil {
+		return "", nil, err
+	}
+	id := "r.id"
+	if s.unregister(""); s.alone {
+		id = "t.id"
+	}
+	query, args := s.SQL(id, "")
+	return query, args, nil
+}
+
 func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fields []string) (map[string]any, error) {
 	c := e.Catalog()
 	o, err := c.Object(object)
@@ -1041,7 +1130,7 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 	if err != nil {
 		return "", nil, nil, err
 	}
-	selects, tail := []string{"count(*)"}, ""
+	selects, tail := []string{"count(*) AS n"}, ""
 	for _, name := range sums {
 		x, f, err := s.path(name)
 		if err != nil {
@@ -1050,28 +1139,47 @@ func (e *Engine) TotalsSQL(c *Catalog, v *Viewer, q Query, sums []string, group 
 		if !f.countable() {
 			return "", nil, nil, Refusing(400, i18n.T("query.no_sum", "{field} is not a number, so it has no sum.", "field", f.Label))
 		}
-		selects = append(selects, "sum("+x+")")
+		selects = append(selects, fmt.Sprintf("sum(%s) AS s%d", x, len(selects)))
 	}
 	var by *Field
+	whole := "%s"
 	if group != "" {
-		x, f, err := s.path(group)
+		_, f, x, err := s.find(group)
 		if err != nil {
 			return "", nil, nil, err
 		}
-		label := "NULL"
-		if f.Target != nil && f.Type != "stage" {
-			if label, _, err = s.path(group + ".name"); err != nil {
+		by, tail = f, " GROUP BY 1"
+		if o := f.Target; o != nil && o.Stored() {
+			// Who may see one, and what it is called, is asked once of each, and not of every record that names it.
+			value, label, add := "every.g", "g.name", "sum(n)"
+			if s.guarded(f) {
+				value = "g.id"
+			}
+			if o.name != nil && !q.Free && e.Access.Field(v, o.name) == "hidden" {
 				label = "NULL"
 			}
+			for i := range sums {
+				add += fmt.Sprintf(", sum(s%d)", i+1)
+			}
+			whole = fmt.Sprintf("SELECT %s, max(%s), %s FROM (%%s) every LEFT JOIN record g ON g.id = every.g AND g.deleted_at IS NULL%s GROUP BY 1", value, label, add, s.seen(o, "g"))
+			selects = append([]string{x + " AS g"}, selects...)
+		} else {
+			label := "NULL"
+			if o != nil && f.Type != "stage" {
+				if label, _, err = s.path(group + ".name"); err != nil {
+					label = "NULL"
+				}
+			}
+			selects = append([]string{x, "max(" + label + ")"}, selects...)
 		}
-		selects, tail, by = append([]string{x, "max(" + label + ")"}, selects...), " GROUP BY 1", f
 	}
 	if !s.narrow && !s.root.joined && len(s.joins) == 0 && len(s.Where) == 2 && s.root.o.Stored() {
 		// By an index, which SQLite takes for dearer than reading the whole table and is twice as quick.
 		s.hint = " INDEXED BY record_created"
 	}
+	s.unregister(strings.Join(selects, ", "))
 	query, args := s.SQL(strings.Join(selects, ", "), tail)
-	return query, args, by, nil
+	return strings.Replace(whole, "%s", query, 1), args, by, nil
 }
 
 func (e *Engine) Totals(ctx context.Context, v *Viewer, q Query, sums []string, group string) (_ *Totals, err error) {
@@ -1489,13 +1597,14 @@ func overLast(c *Catalog) string {
 	return "CASE r.object_id " + strings.Join(whens, " ") + " ELSE 0 END, "
 }
 
-var ReadFor = 2 * time.Second
+// ReadFor is as long as one read may take: enough for a report whose records are all still on the disk.
+var ReadFor = 5 * time.Second
 
 func Bounded(ctx context.Context, err *error) (context.Context, func()) {
 	timed, cancel := context.WithTimeout(ctx, ReadFor)
 	return timed, func() {
 		if *err != nil && errors.Is(*err, context.DeadlineExceeded) && ctx.Err() == nil {
-			*err = Refusing(400, i18n.T("query.too_many", "Too many matches to read at once. Add a filter to narrow them."))
+			*err = Refusing(400, i18n.T("query.too_many", "This took too long to read. Add a filter, or try again."))
 		}
 		cancel()
 	}

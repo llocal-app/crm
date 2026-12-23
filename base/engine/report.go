@@ -1036,6 +1036,7 @@ func (e *Engine) ReportSQL(c *Catalog, v *Viewer, p *plan, out *Answer) (string,
 	if len(by) > 0 {
 		tail = " GROUP BY " + strings.Join(by, ", ") + tail
 	}
+	s.unregister(strings.Join(selects, ", "))
 	query, args := s.SQL(strings.Join(selects, ", "), tail)
 	return query, args, groups, nil
 }

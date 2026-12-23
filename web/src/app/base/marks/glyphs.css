@@ -95,3 +95,13 @@
 .i-chart-road{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h3M10 12h4M18 12h3M10 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0zM18 12a2 2 0 1 1-4 0a2 2 0 1 1 4 0z'/%3E%3C/svg%3E")}
 .i-expand{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15'/%3E%3C/svg%3E")}
 .i-nest{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4.500v11a2 2 0 0 0 2 2h3M5 9.500h5M13 9.500h6.500M13 17.500h6.500M8 4.500h11.500'/%3E%3C/svg%3E")}
+
+.addone{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-weight:var(--weight-medium);white-space:nowrap}
+.tip{position:relative;display:inline-grid;place-items:center;flex:none;width:16px;height:16px;color:var(--ink-mute);vertical-align:-2px}
+.tip::after{content:"";position:absolute;inset:-14px}
+.ipop{position:absolute;z-index:20;pointer-events:none;width:264px;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow-pop);color:var(--ink-soft);font-size:var(--b);font-weight:var(--weight-normal);line-height:1.45;text-align:left;white-space:normal}
+.ipop b{display:block;margin-bottom:2px;color:var(--ink)}
+@media (max-width:639.98px){.ipop{position:fixed;inset:auto 12px calc(var(--dock, 0px) + 12px);z-index:31;width:auto}}
+.skc{display:inline-flex;align-items:center;gap:4px;flex:none;max-width:18ch;height:22px;padding:0 8px 0 6px;border-radius:var(--radius-full);background:var(--wash);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
+.skc>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.skc .i{flex:none;color:var(--ink-mute)}
