@@ -1,9 +1,10 @@
 import { Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, signal, viewChild } from '@angular/core';
 import { Params, Router, RouterLink } from '@angular/router';
-import { Api, Notice, refusal } from '../api';
+import { Api, Notice, linkedApps, refusal } from '../api';
 import { again } from '../again';
 import { Approvals } from '../record/approvals';
 import { called, daysTo, first, flowNamed, when } from '../format';
+import { Sight } from '../linked/sight';
 import { Args, Part, parts, slot, t } from '../i18n';
 import { app } from '../manifest';
 import { Count, Face, Glyph, Late, Meaning, Tile } from '../marks/marks';
@@ -26,13 +27,14 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
 
 @Component({
   selector: 'app-bell',
-  imports: [State, Approvals, Count, Face, Glyph, Late, Pop, RouterLink, SameBell, SameUndo, Tile],
+  imports: [State, Approvals, Count, Face, Glyph, Late, Pop, RouterLink, SameBell, SameUndo, Sight, Tile],
   styleUrl: './bell.css',
   encapsulation: ViewEncapsulation.None,
   template: `
     <button type="button" class="tool bell" #bb [attr.aria-label]="t('bell.label', '{n, plural, =0 {Notifications} other {Notifications, # unread}}', { n: unread() })" [title]="t('bell.title', 'Notifications')" aria-haspopup="dialog" [attr.aria-expanded]="panel.open()" (click)="toggle(bb)">
       <app-i m="bell" />@if (unread()) {<app-count [n]="unread() > 99 ? '99+' : unread()" tone="new" />}
     </button>
+    @if (linkedApps().length) {<app-sight />}
     <app-pop #panel look="pop bellpop" [role]="'dialog'" [label]="t('bell.title', 'Notifications')" align="right" (closed)="shut()">
       <div class="bp-h">
         <h2>{{ t('bell.title', 'Notifications') }}</h2>
@@ -94,6 +96,7 @@ export class Bell {
   private readonly api = inject(Api);
   private readonly router = inject(Router);
   protected readonly when = when;
+  protected readonly linkedApps = linkedApps;
   protected readonly t = t;
   protected readonly facts = app.objects;
   protected readonly called = called;

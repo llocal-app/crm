@@ -4,6 +4,7 @@ import { LinkedApi } from './api';
 
 const minute = 60_000;
 
+/** Keeps what the person may read in linked apps up to date while they are here. The bell holds it: every page has one, loaded after the first. */
 @Component({ selector: 'app-sight', template: '' })
 export class Sight {
   constructor() {

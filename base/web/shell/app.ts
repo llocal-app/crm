@@ -1,7 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, Injector, Type, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { Api, Rec, linkedApps } from '../api';
+import { Api, Rec } from '../api';
 import { t, useLanguage } from '../i18n';
 import { Leaving } from '../leaving';
 import { app } from '../manifest';
@@ -11,7 +11,6 @@ import { CallWith, Dialers } from './dial';
 import { RecordForm } from '../form/form';
 import { Launcher } from './launcher';
 import { OtherApps } from '../linked/other-apps';
-import { Sight } from '../linked/sight';
 import { Leave } from './leave';
 import { SampleIn } from './sample-in';
 import { Count, Face, Glyph, Meaning, Tile, drawing, glyphFor } from '../marks/marks-shell';
@@ -30,7 +29,7 @@ function returnTo(y: number) {
 
 @Component({
   selector: 'app-root',
-  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, OtherApps, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Sight, Tile, ToastOutlet],
+  imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, OtherApps, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Tile, ToastOutlet],
   host: { class: 'shell', '[class.searching]': 'searching()', '[attr.inert]': 'api.browser ? null : ""', '(click)': 'press($event)', '(window:beforeunload)': 'leaving.unload($event)' },
   template: `
     <a class="skip" href="#main">{{ t('shell.skip', 'Skip to the page') }}</a>
@@ -49,7 +48,7 @@ function returnTo(y: number) {
               <hr />
               <button type="button" role="menuitem" [class.on]="shell.app() === 'setup'" (click)="switch('setup')"><app-i m="setup" [s]="18" />{{ shell.nameOf('setup') }}</button>
             }
-            @defer (when apps.open(); prefetch on idle) {<app-other-apps />}
+            @defer (when apps.open()) {<app-other-apps />}
           </app-pop>
         </div>
         <app-launcher #launch (opened)="searching.set($event)" />
@@ -123,7 +122,6 @@ function returnTo(y: number) {
       </app-pop>
     </nav>
     @if (phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
-    @if (linkedApps().length) {@defer (on idle) {<app-sight />}}
     @defer (on idle) {<ui-toasts />}
     @if (leaving.asking(); as answer) {@defer (on immediate) {<app-leave [answer]="answer" />}}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
@@ -145,7 +143,6 @@ export class App {
   protected readonly pressed = signal<{ link: HTMLElement } | undefined>(undefined);
   protected readonly languages = computed(() => this.api.cat()?.company.languages ?? []);
   protected readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
-  protected readonly linkedApps = linkedApps;
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly bar = viewChild.required<ElementRef<HTMLElement>>('bar');

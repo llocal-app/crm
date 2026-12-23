@@ -58,6 +58,7 @@ export class RecordApi {
   following(object: string, id: number) { return firstValueFrom(this.http.get<{ following: boolean }>(`/api/records/${object}/${id}/follow`)); }
   followed(object: string, id: number, person: number, on: boolean) { const at = `/api/records/${object}/${id}/followers/${person}`; return firstValueFrom(on ? this.http.post(at, {}) : this.http.delete(at)); }
   follow(object: string, id: number, on: boolean) { return firstValueFrom(on ? this.http.post(`/api/records/${object}/${id}/follow`, {}) : this.http.delete(`/api/records/${object}/${id}/follow`)); }
+  bin() { return firstValueFrom(this.http.get<Rec[]>('/api/bin')); }
   activityBin() { return firstValueFrom(this.http.get<Rec[]>('/api/activities/bin')); }
   restoreActivity(id: number) { return firstValueFrom(this.http.post(`/api/activities/${id}/restore`, {})); }
   flowsToRun(object: string, record?: number) { return firstValueFrom(this.http.get<{ flows: FlowToRun[] }>(`/api/records/${object}/flows`, { params: record ? { record } : {} })).then(r => r.flows); }

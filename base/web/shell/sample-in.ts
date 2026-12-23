@@ -82,7 +82,7 @@ export class SampleIn {
   protected async remove() {
     this.removing.set(true);
     try {
-      if (await this.api.removeSample()) this.gone();
+      if (await this.setup.removeSample()) this.gone();
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
       this.removing.set(false);

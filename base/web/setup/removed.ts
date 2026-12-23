@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Api, Rec, refusal } from '../api';
 import { brief, when } from '../format';
 import { Count, Glyph, Tile } from '../marks/marks';
+import { RecordApi } from '../record/api';
 import { SetupApi, Waiting } from './api';
 import { TypeMark, kindOf } from './types';
 import { Toasts } from '../../ui';
@@ -63,6 +64,7 @@ export class SetupRemoved {
   readonly tab = input('');
   protected readonly api = inject(Api);
   private readonly setup = inject(SetupApi);
+  private readonly records = inject(RecordApi);
   private readonly toasts = inject(Toasts);
   protected readonly when = when;
   protected readonly kindOf = kindOf;
@@ -87,7 +89,7 @@ export class SetupRemoved {
   protected async load() {
     this.failed.set('');
     try {
-      const [rows, bin] = await Promise.all([this.setup.removed(), this.api.bin()]);
+      const [rows, bin] = await Promise.all([this.setup.removed(), this.records.bin()]);
       this.rows.set(rows);
       this.bin.set(bin);
     } catch (e) {

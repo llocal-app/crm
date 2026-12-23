@@ -1,4 +1,4 @@
-import { Component, DestroyRef, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, runInInjectionContext, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, runInInjectionContext, signal, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Api, Found, Hit, Place, Rec } from '../api';
 import { press } from '../chord';
@@ -75,7 +75,6 @@ export class Launcher {
 
   constructor() {
     this.shell.search = () => this.focus();
-    effect(() => { if (this.elsewhere() && this.entered && !this.waiting()) untracked(() => this.enter(this.entered!)); });
     effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => { this.starred.set({ go: all.go.slice(0, 6), records: all.records.slice(0, 6) }); return this.reads(this.hits()); }); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
@@ -156,17 +155,13 @@ export class Launcher {
     }
   }
 
-  private entered?: Event;
-  private enter(e: Event) {
+  entered?: Event;
+  enter(e: Event) {
     this.entered = undefined;
-    const row = this.rows()[this.at()], q = this.q().trim(), there = this.elsewhere();
-    // What reads like a key of another app's is gone to there, once that app has answered.
-    if (/^[a-z]\w*-\d+$/i.test(q) && !this.rows().some(r => !r.away)) {
-      if (!there) return void (this.entered = e);
-      const it = there.find(r => r.away!.toLowerCase().endsWith('/' + q.toLowerCase()));
-      return it ? this.go(e, it) : this.all(e);
-    }
-    row ? this.go(e, row) : q && this.all(e);
+    const row = this.rows()[this.at()];
+    // With nothing here, what the other apps answer is waited for: a key of theirs goes to its record.
+    if (!row && this.q().trim() && !this.elsewhere()) return void (this.entered = e);
+    row ? this.go(e, row) : this.q().trim() && this.all(e);
   }
 
   go(e: Event, row: Row) {

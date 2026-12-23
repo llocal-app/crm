@@ -209,13 +209,7 @@ export class Api {
   take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
   bulk(object: string, ids: number[], change: { values?: Rec; delete?: boolean }) { return firstValueFrom(this.http.post<{ held?: string[] } | null>(`/api/records/${object}/bulk`, { ids, ...change })).then(r => held(r && { held: r.held?.join(' ') })); }
 
-  bin() { return firstValueFrom(this.http.get<Rec[]>('/api/bin')); }
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
-  async saveView(object: string, view: Partial<View>) {
-    const saved = await firstValueFrom(this.http.post<{ id: number }>(`/api/views/${object}`, view));
-    this.catalog.reload();
-    return saved.id;
-  }
   starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<Found>('/api/search', { params: { q } })); }
   async names(object: string, q: string) { return (await firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } }))).records; }
@@ -243,18 +237,6 @@ export class Api {
     localStorage.setItem(`${app.id}.recent`, JSON.stringify(this.recent()));
   }
   private stored(): Recent[] { return this.browser ? JSON.parse(localStorage.getItem(`${app.id}.recent`) ?? '[]') : []; }
-
-  async loadSample() {
-    await firstValueFrom(this.http.post('/api/setup/sample', {}));
-    this.catalog.reload();
-  }
-  async removeSample() {
-    const run = await firstValueFrom(this.http.delete<{ is_undoing?: boolean }>('/api/setup/sample'));
-    this.recent.set([]);
-    localStorage.removeItem(`${app.id}.recent`);
-    this.catalog.reload();
-    return !run.is_undoing;
-  }
 
   private readonly heard = new Set<(object: string, id?: number) => void>();
   onChange(hear: (object: string, id?: number) => void) {

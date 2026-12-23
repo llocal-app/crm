@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal } from '@angular/core';
+import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { t } from '../i18n';
 import { Glyph, Key } from '../marks/marks';
 import { Match } from '../marks/match';
@@ -37,11 +37,11 @@ export class FoundThere {
     this.linked.ask();
     effect(onCleanup => {
       const q = this.q().trim(), some = this.linked.places().length > 0;
-      this.show([]);
-      if (!this.linked.known()) return this.l.elsewhere.set(undefined);
-      if (!some || q.length < 2) return;
-      let live = true;
+      this.found.set([]);
       this.l.elsewhere.set(undefined);
+      if (!this.linked.known()) return;
+      if (!some || q.length < 2) return untracked(() => this.show([]));
+      let live = true;
       const wait = setTimeout(() => this.linked.find(q).then(all => live && this.show(all), () => live && this.show([])), 500);
       onCleanup(() => { live = false; clearTimeout(wait); });
     });
@@ -50,6 +50,7 @@ export class FoundThere {
   private show(all: Found[]) {
     this.found.set(all);
     this.l.elsewhere.set(all.flatMap(a => a.results.map(r => ({ away: r.address }))));
+    if (this.l.entered && !this.l.waiting()) this.l.enter(this.l.entered);
   }
   protected point(address: string) { this.l.at.set(this.l.rows().findIndex(r => r.away === address)); }
   protected async again(a: Found) {

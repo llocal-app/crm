@@ -1,8 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
-import { Api, refusal } from '../api';
+import { refusal } from '../api';
 import { t } from '../i18n';
 import { Toasts } from '../../ui';
 import { Glyph } from '../marks/marks';
+import { SetupApi } from '../setup/api';
 
 @Component({
   selector: 'app-sample-note',
@@ -15,7 +16,7 @@ import { Glyph } from '../marks/marks';
   `,
 })
 export class SampleNote {
-  private readonly api = inject(Api);
+  private readonly setup = inject(SetupApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly removing = signal(false);
@@ -23,7 +24,7 @@ export class SampleNote {
   protected async remove() {
     this.removing.set(true);
     try {
-      if (await this.api.removeSample()) this.toasts.show(t('sample.removed', 'Removed the sample data'));
+      if (await this.setup.removeSample()) this.toasts.show(t('sample.removed', 'Removed the sample data'));
     } catch (e) {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
