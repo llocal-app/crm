@@ -173,7 +173,7 @@ func TestAFileIsFetchedInSlices(t *testing.T) {
 		t.Error("with room:", err)
 	}
 	free := int64(300 << 20)
-	e.Free = func() (int64, error) { free -= 134 << 20; return free, nil }
+	e.Free = func() (int64, error) { was := free; free = spared; return was, nil }
 	if _, err := attach("7", "/whole"); err == nil || !strings.Contains(err.Error(), "room") {
 		t.Error("with the disk filling as it comes:", err)
 	}
