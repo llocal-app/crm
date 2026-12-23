@@ -258,7 +258,7 @@ func (b *imapBox) findSent(ctx context.Context, id string) (string, uint32, erro
 	}
 	for _, f := range folders {
 		if f.holds != "" {
-			uids, err := b.search(f.name, b.byID(id))
+			uids, err := b.search(ctx, f.name, b.byID(id))
 			if err != nil || len(uids) > 0 {
 				return f.name, append(uids, 0)[0], err
 			}
@@ -274,6 +274,15 @@ func (b *imapBox) keepSent(ctx context.Context, m Message, letter *os.File) erro
 	if b.sent == "" {
 		return nil
 	}
+	err := b.on.put(b.sent, letter)
+	if err != nil {
+		b.on.spent()
+	}
+	return err
+}
+
+// put is the one thing ever written to a mailbox: a copy of what went out.
+func (c *imap) put(folder string, letter *os.File) error {
 	size, err := letter.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
@@ -281,9 +290,8 @@ func (b *imapBox) keepSent(ctx context.Context, m Message, letter *os.File) erro
 	if _, err := letter.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	c := b.on
 	c.begin()
-	if err := c.write(fmt.Sprintf(`APPEND %s (\Seen) {%d}`, inQuotes(b.sent), size)); err != nil {
+	if err := c.write(fmt.Sprintf(`APPEND %s (\Seen) {%d}`, inQuotes(folder), size)); err != nil {
 		return err
 	}
 	if _, s, err := c.answer(); err != nil {

@@ -20,7 +20,7 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// imapBox is a mailbox opened with its address and a password. It only ever looks: folders are opened to be read,
+// imapBox is a mailbox opened with its address and a password. It only looks: folders are opened to be read,
 // and nothing is marked, moved or deleted. Its connection ends with the job or the request that opened it.
 type imapBox struct {
 	e       *Engine
@@ -239,7 +239,7 @@ func (b *imapBox) Fetch(ctx context.Context, position string) ([]Message, string
 			from = max(from, had[1])
 		}
 		if from < f.next && whole {
-			uids, err := b.search(f.name, fmt.Sprintf("UID %d:* SINCE %s", from, searchDay(time.Unix(at.At, 0).Add(-lookBack))))
+			uids, err := b.search(ctx, f.name, fmt.Sprintf("UID %d:* SINCE %s", from, searchDay(time.Unix(at.At, 0).Add(-lookBack))))
 			if err != nil {
 				return nil, position, err
 			}
@@ -279,7 +279,7 @@ func (b *imapBox) Window(ctx context.Context, from, to time.Time, page string) (
 	if len(folders) == 0 {
 		return nil, "", nil
 	}
-	uids, err := b.search(folders[i].name, "SINCE "+searchDay(from.AddDate(0, 0, -1))+" BEFORE "+searchDay(to.AddDate(0, 0, 2)))
+	uids, err := b.search(ctx, folders[i].name, "SINCE "+searchDay(from.AddDate(0, 0, -1))+" BEFORE "+searchDay(to.AddDate(0, 0, 2)))
 	if err != nil {
 		return nil, page, err
 	}
@@ -299,19 +299,19 @@ func (b *imapBox) Window(ctx context.Context, from, to time.Time, page string) (
 	return got, "", nil
 }
 
-func (b *imapBox) examine(name string) error {
-	if b.on.folder == name {
-		return nil
+func (b *imapBox) examine(ctx context.Context, name string) error {
+	c, err := b.open(ctx)
+	if err != nil || c.folder == name {
+		return err
 	}
-	_, err := b.on.do("EXAMINE %s", inQuotes(name))
-	if err == nil {
-		b.on.folder = name
+	if _, err = c.do("EXAMINE %s", inQuotes(name)); err == nil {
+		c.folder = name
 	}
 	return err
 }
 
-func (b *imapBox) search(name, what string) ([]uint32, error) {
-	if err := b.examine(name); err != nil {
+func (b *imapBox) search(ctx context.Context, name, what string) ([]uint32, error) {
+	if err := b.examine(ctx, name); err != nil {
 		return nil, err
 	}
 	got, err := b.on.do("UID SEARCH %s", what)
@@ -348,7 +348,7 @@ func (b *imapBox) messages(ctx context.Context, f folder, uids []uint32) ([]Mess
 	if len(uids) == 0 {
 		return nil, 0, nil
 	}
-	if err := b.examine(f.name); err != nil {
+	if err := b.examine(ctx, f.name); err != nil {
 		return nil, 0, err
 	}
 	more := ""
@@ -388,7 +388,7 @@ func (b *imapBox) messages(ctx context.Context, f folder, uids []uint32) ([]Mess
 	}
 	filed := map[uint32]bool{}
 	if b.gmail() {
-		some, err := b.search(f.name, "UID "+set(uids)+` X-GM-RAW "category:updates OR category:promotions OR category:social OR category:forums"`)
+		some, err := b.search(ctx, f.name, "UID "+set(uids)+` X-GM-RAW "category:updates OR category:promotions OR category:social OR category:forums"`)
 		if _, no := err.(*refusal); err != nil && !no {
 			return nil, 0, err
 		}
@@ -483,7 +483,7 @@ func (b *imapBox) message(ctx context.Context, f folder, a *arrival) Message {
 	for _, p := range a.parts {
 		if p.name != "" && len(m.Files) < 50 {
 			m.Files = append(m.Files, Attachment{p.name, p.bytes(), func() (io.ReadCloser, error) {
-				return io.NopCloser(p.decoded(&pieces{b: b, folder: f.name, uid: a.uid, section: p.section})), nil
+				return io.NopCloser(p.decoded(&pieces{ctx: ctx, b: b, folder: f.name, uid: a.uid, section: p.section})), nil
 			}})
 		}
 	}
@@ -492,6 +492,7 @@ func (b *imapBox) message(ctx context.Context, f folder, a *arrival) Message {
 
 // pieces reads a part, or with no section the whole message, a piece at a time.
 type pieces struct {
+	ctx     context.Context
 	b       *imapBox
 	folder  string
 	uid     uint32
@@ -506,7 +507,7 @@ func (p *pieces) Read(into []byte) (int, error) {
 		if p.last {
 			return 0, io.EOF
 		}
-		if err := p.b.examine(p.folder); err != nil {
+		if err := p.b.examine(p.ctx, p.folder); err != nil {
 			return 0, err
 		}
 		got, err := p.b.on.do("UID FETCH %d (UID BODY.PEEK[%s]<%d.%d>)", p.uid, p.section, p.at, pieceMost)
@@ -548,7 +549,7 @@ func (b *imapBox) find(ctx context.Context, id string) (name string, uid uint32,
 		return "", 0, err
 	}
 	for _, f := range folders {
-		uids, err := b.search(f.name, b.byID(id))
+		uids, err := b.search(ctx, f.name, b.byID(id))
 		if err != nil {
 			return "", 0, err
 		} else if len(uids) > 0 {
@@ -576,7 +577,7 @@ func (b *imapBox) Raw(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	return io.NopCloser(&pieces{b: b, folder: name, uid: uid}), nil
+	return io.NopCloser(&pieces{ctx: ctx, b: b, folder: name, uid: uid}), nil
 }
 
 // Files are what a message came with, each read when it is opened.

@@ -408,7 +408,7 @@ func (e *Engine) hold(ctx context.Context, b *supportBox, m Message, cause, reas
 		names = append(names, base.Cut(strings.Join(strings.Fields(a.Name), " "), 255))
 	}
 	_, err := e.DB().ExecContext(ctx, `INSERT INTO suspended_mail (mailbox_id, cause, reason, from_address, from_name, subject, body, is_cut, dropped, ref, reply_to_ref, received_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), ?)`, b.ID, cause, base.Cut(reason, 1000), base.Cut(m.From, 320), base.Cut(m.Name, 255), base.Cut(m.Subject, 255), body, isCut,
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, nullif(?10, ''), nullif(?11, ''), ?12 WHERE NOT EXISTS (SELECT 1 FROM suspended_mail WHERE mailbox_id = ?1 AND ref = ?10)`, b.ID, cause, base.Cut(reason, 1000), base.Cut(m.From, 320), base.Cut(m.Name, 255), base.Cut(m.Subject, 255), body, isCut,
 		base.Cut(strings.Join(names, "\n"), 4000), base.Cut(base.MailRef(m.ID), 1000), base.Cut(base.MailRef(m.InReplyTo), 1000), e.Stamp())
 	return err
 }

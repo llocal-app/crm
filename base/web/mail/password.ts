@@ -83,7 +83,7 @@ export class ByPassword {
   protected readonly busy = signal(false);
   protected readonly said = signal('');
   protected readonly errors = signal<Record<string, string>>({});
-  protected readonly narrower = computed(() => !!this.at()?.page?.includes('google') && !!this.api.cat()?.alone && this.mailbox() === 'personal' && this.api.admin());
+  protected readonly narrower = computed(() => !!this.at()?.page?.includes('google') && !!this.api.cat()?.alone && this.api.admin());
 
   constructor() {
     effect(() => {

@@ -189,8 +189,15 @@ func (c *imap) do(command string, args ...any) ([][]any, error) {
 	if err := c.write(fmt.Sprintf(command, args...)); err != nil {
 		return nil, err
 	}
-	return c.done()
+	got, err := c.done()
+	if _, refused := err.(*refusal); err != nil && !refused {
+		c.spent()
+	}
+	return got, err
 }
+
+// spent is a connection left in the middle of an answer: whatever is asked next goes over another.
+func (c *imap) spent() { c.until = time.Time{} }
 
 func (c *imap) write(command string) error {
 	c.tag++
