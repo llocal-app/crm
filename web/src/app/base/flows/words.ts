@@ -6,7 +6,7 @@ import { words as filtered } from '../list/filters';
 import { Face } from '../marks/marks';
 import { FlowSpec, Step, Way } from '../setup/api';
 import { symbols } from '../setup/formula';
-import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor, settles, wayOf } from './kinds';
+import { activities, kind, own, ownCondition, ownStep, ownTrigger, runsFor, settles, verbOf, wayOf } from './kinds';
 import { Line, asked, kindOf, lineOf, testSaid, valueSaid } from './lines';
 import { simple, timesSaid } from './times';
 import { joins, sourceOf } from './tree';
@@ -232,10 +232,18 @@ export const flowValues = (): Record<string, string> => ({
   'answer.body': t('flow.value.answer', 'What the call answered'), 'answer.status': t('flow.value.status', 'Its status'), 'found.size': t('flow.value.count', 'How many were looked up'), 'made.last.url': t('flow.value.made', 'The address of what was made'),
 });
 
+/** What a value between braces is, as people read it: a field by its label, however it is reached, as {{issue.reporter.displayName}} is the Reporter. */
+function valueNamed(api: Api, o: Obj | undefined, path: string): string {
+  const known = flowValues()[path] ?? own().values?.[path]?.(), [of, ...rest] = path.split('.');
+  if (known) return known;
+  const label = o && [path, rest.join('.'), rest.slice(0, -1).join('.')].map(p => p && fieldOf(api, o, p)?.label).find(Boolean);
+  if (label) return rest.length && /[A-Z]/.test(of) ? `${of.replace(/[A-Z]/g, c => ' ' + c.toLowerCase())}, ${label.toLowerCase()}` : label;
+  return path.replace(/^input\.(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.replace(/_/g, ' '));
+}
 function merged(api: Api, o: Obj | undefined, text: string): Word[] {
   const out: Word[] = [];
   for (const [i, part] of text.split(/\{\{\s*([^}]+?)\s*\}\}/).entries()) {
-    if (i % 2) out.push(chip(flowValues()[part] ?? own().values?.[part]?.() ?? (o && fieldOf(api, o, part)?.label) ?? part.replace(/^input\.(.)(.*)$/, (_, a: string, b: string) => a.toUpperCase() + b.replace(/_/g, ' '))));
+    if (i % 2) out.push(chip(valueNamed(api, o, part)));
     else if (part.trim()) out.push(txt(part.trim()));
   }
   return out;
@@ -330,9 +338,13 @@ export function sentence(api: Api, spec: FlowSpec, names: Names, brief = true, s
 }
 function saidSteps(api: Api, spec: FlowSpec, steps: Step[], names: Names, brief: boolean): Word[] {
   return steps.filter(s => !s.off).flatMap((s, i) => {
-    const inside = s.do === 'each' ? { ...spec, object: sourceOf(api, s, { object: spec.object }) } : spec, first = i ? 'no' : 'yes';
-    if (s.do === 'if') return (s.ways ?? []).slice(0, 1).flatMap(w => [txt(t('flow.says.if', '{first, select, yes {} other {then }}if', { first })), ...asks(api, spec.object, w, names), ...saidSteps(api, spec, w.steps, names, brief)]);
-    return [txt(t('flow.says.step', '{first, select, yes {} other {then }}{verb, lower}', { first, verb: kind(s.do).verb })), ...does(api, spec, s, names, brief), ...(s.steps?.length ? saidSteps(api, inside, s.steps, names, brief) : [])];
+    const inside = s.do === 'each' ? { ...spec, object: sourceOf(api, s, { object: spec.object }) } : spec, first = i ? 'no' : 'yes', and = txt(t('flow.and', 'and'));
+    if (s.do === 'if') return (s.ways ?? []).slice(0, 1).flatMap(w => [txt(t('flow.says.if', '{first, select, yes {} other {then }}if', { first })), ...asks(api, spec.object, w, names), ...saidSteps(api, spec, w.steps, names, brief), ...(s.ways!.length > 1 ? [txt(t('flow.says.if_not', 'or if not, something else'))] : [])]);
+    const only = s.do === 'branch' ? [] : asks(api, spec.object, s, names);
+    const on = s.on ? txt(t('flow.says.on', '{first, select, yes {} other {then }}{on, select, approved {if approved} rejected {if rejected} yes {if so} other {if not}}', { first, on: s.on })) : undefined;
+    // What a step waits on comes before what it does: a sentence cut short may leave out the deed, never that it is held to something.
+    const held = on ? [on, ...(only.length ? [and, ...only] : [])] : only.length ? [txt(t('flow.says.if', '{first, select, yes {} other {then }}if', { first })), ...only] : [];
+    return [...held, txt(t('flow.says.step', '{first, select, yes {} other {then }}{verb, lower}', { first: held.length ? 'yes' : first, verb: verbOf(s) })), ...does(api, spec, s, names, brief), ...(s.steps?.length ? saidSteps(api, inside, s.steps, names, brief) : [])];
   });
 }
 function about(criteria: string): string {
@@ -347,7 +359,7 @@ function about(criteria: string): string {
   return kept.length ? kept.map(p => p.trim()).join(' && ') : criteria;
 }
 export function line(api: Api, spec: FlowSpec, names: Names): string {
-  return sentence(api, spec, names).map(x => x.v).join(' ') + '.';
+  return sentence(api, spec, names).map(x => x.v).join(' ').replace(/“ /g, '“').replace(/ ([,.;:!?”])/g, '$1') + '.';
 }
 
 @Component({

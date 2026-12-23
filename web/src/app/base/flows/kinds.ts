@@ -16,7 +16,8 @@ export interface Choice { id: number; name: string; group?: string; object?: str
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 /** `app` is the linked app a step acts in, or a start is told of by: offered while that is linked, the start to a flow of the whole company. */
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
+/** `doing` is the verb of one step as it is set, where that is less than `verb` says of the kind. */
+export interface OwnStep extends Own<Step> { verb: Said; doing?: (s: Step) => string; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
 export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
@@ -92,6 +93,7 @@ export const kinds = (): StepKind[] => {
   }
   return all.filter(x => !own().without?.includes(x.do));
 };
+export const verbOf = (s: Step): string => ownStep(s.do)?.doing?.(s) ?? kind(s.do).verb;
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
 export const triggers = (object: string | undefined, kept = false): [string, string][] => {
