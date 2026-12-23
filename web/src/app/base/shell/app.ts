@@ -103,7 +103,7 @@ function returnTo(y: number) {
       </nav>
     </header>
     @if (api.offline()) {
-      <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach the {app}. It will pick up when the connection is back.') }}</p>
+      <p class="offline" role="status"><app-i m="failed" [s]="16" [b]="true" />{{ t('shell.offline', 'Can’t reach {app}. It will pick up when the connection is back.') }}</p>
     }
     @if (api.cat()?.sample) {@defer (on immediate) {<app-sample-in />}}
     <main class="page" id="main" tabindex="-1"><router-outlet /></main>

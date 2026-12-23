@@ -19,7 +19,7 @@ const needs: SetupKind['needs'] = pipes => {
     if (!mail.hasValue()) return undefined;
     const open = (pipes() ?? []).filter(p => p.object === 'case').flatMap(p => p.stages).some(s => s.open && !['closed', 'solved'].includes(s.category));
     return !open || mail.value().some(m => m.system !== 'standin' && m.is_active) ? [] : [{
-      tone: 'off', glyph: 'mail', what: t('setup.need_mailbox', 'Support has no real mailbox'), detail: t('setup.need_mailbox_why', 'Replies stay inside this {app}: customers read them on their page.'),
+      tone: 'off', glyph: 'mail', what: t('setup.need_mailbox', 'Support has no real mailbox'), detail: t('setup.need_mailbox_why', 'Replies stay inside this app: customers read them on their page.'),
       act: t('setup.need_mailbox_act', 'Connect a mailbox'), link: ['/connections'],
     }];
   });

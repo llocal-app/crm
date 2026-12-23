@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -63,14 +62,20 @@ func parted(raw []byte, into any, own *any) error {
 	return nil
 }
 
-func ownOf(own any, of func() any) (any, error) {
+// ownOf reads what is an app's own into its own type, each over the ones before: what a later one doesn't say stays.
+func ownOf(of func() any, each ...any) (any, error) {
 	if of == nil {
 		return nil, nil
 	}
-	raw, err := json.Marshal(own)
-	if err != nil {
-		return nil, err
-	}
 	into := of()
-	return into, json.NewDecoder(bytes.NewReader(raw)).Decode(into)
+	for _, own := range each {
+		raw, err := json.Marshal(own)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, into); err != nil {
+			return nil, err
+		}
+	}
+	return into, nil
 }

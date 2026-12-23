@@ -1,12 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
 
 	"llocal.app/kit"
@@ -83,6 +85,23 @@ func (a *App) worded(t kit.Tool) kit.Tool {
 		t.Input = json.RawMessage(say(string(schema)))
 	}
 	return t
+}
+
+// readTools gives the words of a few tools, for an agent whose way in lists them all or none.
+func (a *App) readTools(v *engine.Viewer, r *http.Request) (any, error) {
+	named, tools := map[string]kit.Tool{}, []map[string]any{}
+	for _, t := range a.toolOf {
+		named[t.Name] = t
+	}
+	unknown := []string{}
+	for _, name := range Several(r, "names") {
+		if t, is := named[name]; is {
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "arguments": cmp.Or(t.Input, any("none"))})
+		} else {
+			unknown = append(unknown, name)
+		}
+	}
+	return map[string]any{"tools": tools, "unknown": unknown}, nil
 }
 
 func (a *App) Adds(tool, says string, args ...string) { a.adds[tool] = more{says, args} }

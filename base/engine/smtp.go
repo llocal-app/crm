@@ -250,7 +250,29 @@ func (b *imapBox) Send(ctx context.Context, m Message) (string, error) {
 			log.Printf("mail: a letter went, but not into the mailbox's Sent: %v", err)
 		}
 	}
+	b.prove(ctx, m, own)
 	return m.ID, nil
+}
+
+// prove looks once at how Gmail sent a letter from another address than the mailbox's own: it takes any, and puts the
+// mailbox's own in place of one it doesn't know. Where the copy isn't there yet, reading the mailbox comes upon it.
+func (b *imapBox) prove(ctx context.Context, m Message, own bool) {
+	key := boundAddress(b.id, m.From)
+	if _, known := b.e.proven.Load(key); known || own || m.From == b.address || !b.c.tok.Login.keepsSent() {
+		return
+	}
+	name, uid, err := b.findSent(ctx, m.ID)
+	if err == nil && uid != 0 {
+		var got []Message
+		if got, _, err = b.messages(ctx, folder{name: name}, []uint32{uid}); err == nil && len(got) == 1 {
+			b.e.proven.Store(key, true)
+			got[0].Sent, got[0].WrittenFrom = true, m.From
+			err = b.e.fromAnother(ctx, &Box{ID: b.id, Connection: b.c.id}, got[0])
+		}
+	}
+	if err != nil {
+		log.Printf("mail: whom a letter was sent from is not known: %v", err)
+	}
 }
 
 func (b *imapBox) findSent(ctx context.Context, id string) (string, uint32, error) {

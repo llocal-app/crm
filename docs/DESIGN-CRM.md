@@ -1778,13 +1778,14 @@ the envelope, one line, and Connect my mailbox (filled); from the menu, with one
 connect to, the press goes straight to the provider. **By password**, first where no system is set up and else one
 quiet press away: the address and Next; its servers found, then one plain line, This password opens the whole
 mailbox, the provider's page that makes one, the box and Connect. A provider with a road of its own is said, with the
-press that takes it. Servers are shown only when asked for or not found. A refusal is said at the box, in the mail server's
+press that takes it. Servers are guessed, and shown only when asked for or not found, by the names a mail company gives them: incoming and
+outgoing. Connected before, only its password is asked. A refusal is said at the box, in the mail server's
 words. Then the person's signature, a few lines
 kept when the field is left, which stand under every mail they write here. On the card, **Writes as**: each address
 the mailbox may write as, the first what a new mail goes from, and at Google the way to add one there; by password it is added here, with a
-server of its own if it has one. Where
+server of its own if it has one, and a press makes it the first. What stops one is said under them. Where
 anyone can have an address at its domain, **Strangers’ mail**: `Keep it all`, or `Only to…` with the addresses and
-domains as chips, begun with the person's own domain; what that leaves out goes from From outside at once and is read
+domains as chips, begun with the person's own domain, or with its field open where none is known: nothing changes until there is one; what that leaves out goes from From outside at once and is read
 back when they change their mind. Beside it three promises with the shield:
 only mail with people in the CRM is kept, a thread from your mailbox is yours to keep to
 yourself, nothing is added to what you send. With one person here nothing says who sees a thread, there or on it.

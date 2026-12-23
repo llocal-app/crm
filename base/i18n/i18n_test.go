@@ -1,6 +1,10 @@
 package i18n
 
-import "testing"
+import (
+	"os"
+	"regexp"
+	"testing"
+)
 
 func TestALanguageIsPicked(t *testing.T) {
 	offered := []string{"en", "pl"}
@@ -15,5 +19,16 @@ func TestALanguageIsPicked(t *testing.T) {
 		if got := Pick(c.choice, c.accept, offered, "en"); got != c.want {
 			t.Errorf("%q %q: %s, want %s", c.choice, c.accept, got, c.want)
 		}
+	}
+}
+
+// {app} is how an app is called in a sentence, its article with it where it has one. What says "this" of it says "this app".
+func TestAnAppIsCalledByItsOwnWord(t *testing.T) {
+	raw, err := os.ReadFile("en.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said := regexp.MustCompile(`.*(?i:\b(the|this|an?) \{app[,}]).*`).FindAll(raw, -1); said != nil {
+		t.Errorf("%q", said)
 	}
 }

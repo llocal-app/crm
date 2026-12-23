@@ -190,14 +190,14 @@ import { Dialog, Toasts } from '../../ui';
           <section class="card mv-switch" [attr.aria-label]="t('move.switch', 'Until the day you switch')">
             @if (r.has_token) {
               <h2><app-i m="repeats" [s]="18" />{{ t('move.switch', 'Until the day you switch') }}</h2>
-              <p>{{ t('move.switch.how', 'People may still be working in {source}. Pull what changed whenever you like, and once more on the day you switch; then make it read-only there. Finish removes the key this {app} pulls with, for good.', { source: sourceIn(r) }) }}</p>
+              <p>{{ t('move.switch.how', 'People may still be working in {source}. Pull what changed whenever you like, and once more on the day you switch; then make it read-only there. Finish removes the key this app pulls with, for good.', { source: sourceIn(r) }) }}</p>
               <div class="mv-act">
                 <button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="18" />{{ t('move.switch.pull', 'Pull what changed') }}</button>
                 <button type="button" class="btn" [class.primary]="finishNext()" [disabled]="saving()" (click)="finishing.set(true)"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button>
               </div>
             } @else {
               <h2><app-i m="done" [s]="18" [b]="true" />{{ t('move.finished', 'Finished') }}</h2>
-              <p>{{ t('move.finished.what', 'The key this {app} pulled with is removed, and nothing more is pulled from {source}. What came across is here to stay.', { source: sourceIn(r) }) }}</p>
+              <p>{{ t('move.finished.what', 'The key this app pulled with is removed, and nothing more is pulled from {source}. What came across is here to stay.', { source: sourceIn(r) }) }}</p>
             }
           </section>
         }
@@ -270,7 +270,7 @@ import { Dialog, Toasts } from '../../ui';
     </ng-template>
     <ui-dialog [heading]="t('move.finish.ask', 'Finish the move?')" [open]="finishing()" (closed)="finishing.set(false)">
       <form class="dialog-form" (submit)="$event.preventDefault(); finish()">
-        <div class="dialog-body"><p>{{ t('move.finish.what', 'The key this {app} pulls with is removed for good, and nothing more is pulled. What came across stays, and Undo stays until its last day.') }}</p></div>
+        <div class="dialog-body"><p>{{ t('move.finish.what', 'The key this app pulls with is removed for good, and nothing more is pulled. What came across stays, and Undo stays until its last day.') }}</p></div>
         <footer class="dialog-foot"><button type="button" class="btn" (click)="finishing.set(false)">{{ t('move.finish.not_yet', 'Not yet') }}</button><button type="submit" class="btn ink"><app-i m="internal" [s]="18" />{{ t('move.switch.finish', 'Finish') }}</button></footer>
       </form>
     </ui-dialog>
@@ -378,7 +378,7 @@ export class SetupMove {
   protected label(object: string) { return this.api.object(object)?.plural_label ?? (object === 'activity' ? t('move.activities', 'Activities') : object === 'file' ? t('move.files', 'Files') : object); }
   protected leave(p: ImportPlan) {
     return p.runs_by_itself ? t('move.leave.yes', 'It works without stopping while this page is open. You can leave: it carries on by itself, a few minutes in every fifteen, and will be here when you come back.')
-      : t('move.leave.no', 'Keep this page open: it carries on only while this {app} is open in a browser.');
+      : t('move.leave.no', 'Keep this page open: it carries on only while this app is open in a browser.');
   }
   protected phase(r: ImportRun) { return r.state === 'checking' ? 'checking' : (r.phase ?? 'records'); }
   protected doing(r: ImportRun) {
@@ -438,7 +438,7 @@ export class SetupMove {
   }
   protected madeNames(p: ImportPlan) { return p.made?.length ? this.names(p.made) : ''; }
   protected whyOf(m: Match) {
-    const from = m.from || t('move.this', 'This {app}');
+    const from = m.from || t('move.this', 'This app');
     return m.why === 'id' ? t('move.same.id', 'From {from}: its {field} holds this one’s id', { from, field: m.field || t('move.same.a_field', 'own field') })
       : m.why === 'domain' ? t('move.same.domain', 'From {from}: the same web domain', { from }) : t('move.same.name', 'From {from}: the same name', { from });
   }

@@ -27,6 +27,7 @@ type Message struct {
 	References       []string
 	ReplyTo          string
 	WrittenAs        string // the id it was handed over under, where its server gave it another
+	WrittenFrom      string // whom it was from as it was handed over, where its server put another in
 	Again            bool   // it was tried before, and may have gone
 	Date             time.Time
 	Headers          map[string]string
@@ -176,6 +177,9 @@ func (e *Engine) ReadNew(ctx context.Context, j *Job, b *Box, box Mailbox, until
 			return false, e.WaitOr(ctx, j, b, err)
 		}
 		for _, m := range got {
+			if err := e.fromAnother(ctx, b, m); err != nil {
+				return false, err
+			}
 			if err := take(m); err != nil {
 				return false, err
 			}

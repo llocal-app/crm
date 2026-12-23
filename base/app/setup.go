@@ -84,7 +84,7 @@ func (a *App) setupTools(on shared) {
 	on.Tool("POST /api/setup/fields/{id}/restore", kit.Tool{Name: "restore_field", Title: "Restore a removed field",
 		Description: "Puts back a custom field removed in the last 30 days, with its values.", Input: Args("id integer: the field's id")})
 	on.Tool("POST /api/setup/rules/{object}", kit.Tool{Name: "save_rule", Title: "Save a validation rule",
-		Description: "Makes a validation rule on an object, for an Admin, or with id changes one: when its criteria are true of a save, the save is refused with its " +
+		Description: "Makes a validation rule on an object, for an Admin, or with id changes one (send the whole of it: with no is_active it is switched on): when its criteria are true of a save, the save is refused with its " +
 			"message, shown beside its field. Criteria are a formula in {app}'s formula language that gives true or false, and may use ISNEW(), ISCHANGED(field) " +
 			"and PRIORVALUE(field): AND(ISCHANGED(Amount), Amount < PRIORVALUE(Amount)). describe_{name} lists an object's rules' ids. Answers the rule's id. Ask the person first.",
 		Input: Args(Object, "name string: what the rule is called, like Amount only goes up", "criteria string: when this is true, the save is refused",
@@ -109,7 +109,7 @@ func (a *App) setupTools(on shared) {
 		Description: "The company's settings, for an Admin: its name, currency, time zone, the month its year starts in (fiscal_year_month, 1 to 12: every quarter " +
 			"and year in reports and dashboards counts from it), and the hours it works.", Input: Args()})
 	on.Tool("PUT /api/setup/company", kit.Tool{Name: "change_company", Title: "Change the company's settings",
-		Description: "Sets the company's settings, for an Admin: send them whole, as read_company gives them, changed. Changing fiscal_year_month moves every " +
+		Description: "Sets the company's settings, for an Admin: send these all, as read_company gives them, with what changes. Its other settings stay. Changing fiscal_year_month moves every " +
 			"quarter and year reports count. Ask the person first.",
 		Input: Args("name string", "currency string: three letters, like USD", "time_zone string: like America/Denver", "fiscal_year_month integer: 1 to 12",
 			`hours objects: each {"weekday": 1, "from_minute": 540, "to_minute": 1020}, 0 is Sunday`)})

@@ -72,6 +72,8 @@ func (e *Engine) dialMail(ctx context.Context, at string) (net.Conn, *tls.Config
 	conn, err := dial.DialContext(ctx, "tcp", to)
 	if errors.Is(err, ErrPrivate) {
 		return nil, nil, ErrPrivate
+	} else if no := new(net.DNSError); errors.As(err, &no) && no.IsNotFound {
+		return nil, nil, &RateLimited{restFor, i18n.T("mail.no_server", "Nothing answers to {server}: check the name.", "server", host).String(), true}
 	} else if err != nil {
 		return nil, nil, leave(i18n.T("mail.unreached", "{server} couldn't be reached.", "server", host))
 	}
@@ -96,7 +98,7 @@ func unproven(host string, err error) error {
 }
 
 // leave is a server to be left a while, which no try is counted against.
-func leave(why i18n.Msg) error { return &RateLimited{restFor, why.String()} }
+func leave(why i18n.Msg) error { return &RateLimited{After: restFor, Why: why.String()} }
 
 // imap is one connection, signed in.
 type imap struct {
@@ -157,7 +159,7 @@ func (e *Engine) pressed(host string, err error) error {
 		return err
 	}
 	e.hosts.take(host, e.Now().Add(signInAgain), many.why.String())
-	return &RateLimited{signInAgain, many.why.String()}
+	return &RateLimited{After: signInAgain, Why: many.why.String()}
 }
 
 // crowded is a sign-in turned away for how many there were.

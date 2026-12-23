@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ type Writer struct {
 func (e *Engine) writers(ctx context.Context, v *base.Viewer, d Draft) ([]Writer, error) {
 	out := []Writer{}
 	if err := base.Each(ctx, e.DB(), `SELECT m.id, g.kind, a.address, coalesce(nullif(a.name, ''), ?2), a.is_default FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id
-		JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.kind = 'personal' AND m.user_id = ?1 AND m.is_active = 1 AND n.state = 'connected'
+		JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.kind = 'personal' AND m.user_id = ?1 AND m.is_active = 1 AND n.state = 'connected' AND `+base.MayWrite+`
 		ORDER BY a.address = lower(?3) DESC, EXISTS (SELECT 1 FROM participant p JOIN endpoint ep ON ep.id = p.endpoint_id WHERE p.item_id = ?4 AND ep.address = a.address) DESC, m.id, a.is_default DESC, a.address`,
 		[]any{v.ID, v.Name, d.From, d.ReplyTo}, func(rows *sql.Rows) error {
 			var w Writer
@@ -97,6 +98,32 @@ func (e *Engine) KeepStrangers(ctx context.Context, v *base.Viewer, mailbox int6
 		return err
 	}
 	return e.soon(ctx, "sync_mail", fmt.Sprint(mailbox))
+}
+
+// writesAs is an address a mailbox comes to write as: where only some strangers' mail is kept, what comes to its domain is.
+func (w *work) writesAs(mailbox int64, address string) error {
+	_, domain, _ := strings.Cut(address, "@")
+	var raw sql.NullString
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT strangers FROM mailbox WHERE id = ?`, mailbox).Scan(&raw); err != nil || !raw.Valid {
+		return err
+	}
+	only := []string{}
+	json.Unmarshal([]byte(raw.String), &only)
+	if among(only, address) {
+		return nil
+	}
+	add := "*@" + domain
+	if slices.Contains(base.FreeMailDomains, domain) {
+		add = address
+	}
+	listed, _ := json.Marshal(append(only, add))
+	if err := w.Exec(`UPDATE mailbox SET strangers = ? WHERE id = ?`, string(listed), mailbox); err != nil {
+		return err
+	}
+	if err := w.readBack(mailbox); err != nil {
+		return err
+	}
+	return w.e.Queue(w.Ctx, w.Tx, "sync_mail", fmt.Sprint(mailbox), w.e.Now())
 }
 
 // readBack has a mailbox read back again as a first sync does.

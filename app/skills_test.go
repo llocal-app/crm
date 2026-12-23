@@ -288,3 +288,23 @@ func TestTheEvalsHoldNoSecret(t *testing.T) {
 		}
 	}
 }
+
+// The skills promise that a secret never passes through an agent: a box one is pasted into shows
+// dots to whatever reads the page, which a plain password box does not.
+func TestASecretsBoxShowsDots(t *testing.T) {
+	boxes := 0
+	err := filepath.WalkDir("web/src/app", func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ts") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		boxes += bytes.Count(raw, []byte("(appSecret)="))
+		if bytes.Contains(raw, []byte(`type="password"`)) {
+			t.Errorf("%s has a plain password box: use appSecret", path)
+		}
+		return err
+	})
+	if err != nil || boxes < 8 {
+		t.Errorf("%d boxes for secrets: %v", boxes, err)
+	}
+}

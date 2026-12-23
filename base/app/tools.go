@@ -52,6 +52,10 @@ const (
 )
 
 func (a *App) recordTools(on shared) {
+	on.Get("/api/tools", a.As(a.readTools))
+	on.Tool("GET /api/tools", kit.Tool{Name: "read_tools", Title: "Read how a few tools are called",
+		Description: "The words and the arguments of the tools named, as the whole list of {app}'s tools has them. That list is long: with the names a skill gives, read these in its place. unknown are the names that are no tool's. It changes nothing.",
+		Input:       Args("names strings: the tools' names")})
 	on.Tool("GET /api/describe", kit.Tool{Name: "describe_{name}", Title: "Describe {app}",
 		Description: "What {app} holds. With no object: every object the person may read, by name. With an object: its fields (name, label, type, a picklist's values, " +
 			"what a lookup points at, whether it is required or read only), its stages if it has them, and the objects whose records look up to it. " +
@@ -117,7 +121,7 @@ func (a *App) recordTools(on shared) {
 	on.Tool("POST /api/bin/{id}/restore", kit.Tool{Name: "restore_record", Title: "Restore a record",
 		Description: "Brings a record back from the Recycle Bin, with what went with it.", Input: Args("id integer: the record's id, from list_bin")})
 	on.Tool("POST /api/views/{object}", kit.Tool{Name: "save_view", Title: "Save a list view",
-		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view. It is the " +
+		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view: send the whole of it, for what is left out goes. It is the " +
 			"person's own (is_mine true) unless they are an Admin saving one for everyone; share says whom else it is for. Answers the view's id.",
 		Input: Args(Object, "name string: what the view is called", "is_mine? boolean: true for the person's own view",
 			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams, recent, watched, worked or starred", "columns? strings: field names, in order",
