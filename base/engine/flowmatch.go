@@ -49,7 +49,7 @@ func (k *Checking) match(at string, f Filter) {
 	}
 	if strings.Contains(f.Field, "{{") {
 		k.phrase(at, f.Field)
-		if k.phrase(at, Str(f.Value)); against[f.Op] == nil {
+		if k.phrase(at, Str(f.Value)); against[f.Op] == nil && f.Op != "matches" {
 			k.bad(at, Refusing(400, i18n.T("flow.compare_ops", "Two values are compared with one of: {ops}.", "ops", "=, !=, <, <=, >, >=, contains, matches, blank, not_blank")))
 		}
 		if _, err := regexp.Compile(Str(f.Value)); f.Op == "matches" && err != nil {
@@ -138,12 +138,19 @@ func (d *Doing) holds(f Filter) (bool, error) {
 		return own.Holds(d, f)
 	}
 	if strings.Contains(f.Field, "{{") {
-		left, err := d.written(f.Field)
-		if err != nil {
-			return false, err
-		}
-		right, err := d.written(Str(f.Value))
-		return against[f.Op](left, right), err
+		held, err := d.worded(fmt.Sprint("holds ", f), func(d *Doing) (any, error) {
+			left, err := d.written(f.Field)
+			if err != nil {
+				return false, err
+			}
+			right, err := d.written(Str(f.Value))
+			if f.Op == "matches" {
+				re, wrong := d.may.Pattern(right, left)
+				return wrong == nil && !d.may.Spent && re.MatchString(left), err
+			}
+			return against[f.Op](left, right), err
+		})
+		return held == true, err
 	}
 	filled, err := d.filled([]Filter{f})
 	if err != nil {
@@ -184,7 +191,7 @@ func (d *Doing) filled(all []Filter) ([]Filter, error) {
 				return nil, err
 			}
 		case strings.Contains(text, "{{"):
-			value, err := d.worth(d.parts(text), &Field{Type: "text"})
+			value, err := d.worded("match "+text, func(d *Doing) (any, error) { return d.worth(d.parts(text), &Field{Type: "text"}) })
 			if err != nil {
 				return nil, err
 			}
@@ -201,7 +208,11 @@ func (d *Doing) parts(text string) []MergePart {
 	return k.phrase("", text)
 }
 
-func (d *Doing) written(text string) (string, error) { return d.Render(d.parts(text)) }
+func (d *Doing) written(text string) (string, error) {
+	said, err := d.worded("written "+text, func(d *Doing) (any, error) { return d.Render(d.parts(text)) })
+	is, _ := said.(string)
+	return is, err
+}
 
 // Written is a text with its values filled in, as this step reads them.
 func (d *Doing) Written(text string) (string, error) { return d.written(text) }
@@ -217,7 +228,6 @@ var against = map[string]func(a, b string) bool{
 	"<": func(a, b string) bool { return less(a, b) }, ">": func(a, b string) bool { return less(b, a) },
 	"<=": func(a, b string) bool { return !less(b, a) }, ">=": func(a, b string) bool { return !less(a, b) },
 	"contains":  func(a, b string) bool { return strings.Contains(strings.ToLower(a), strings.ToLower(b)) },
-	"matches":   func(a, b string) bool { re, err := regexp.Compile(b); return err == nil && re.MatchString(a) },
 	"blank":     func(a, _ string) bool { return strings.TrimSpace(a) == "" },
 	"not_blank": func(a, _ string) bool { return strings.TrimSpace(a) != "" },
 }

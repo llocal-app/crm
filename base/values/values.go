@@ -30,13 +30,13 @@ type Writer struct {
 	calendar  days.Calendar
 	word      func(string) string
 	functions map[string][]function
-	worked    int
 	over      bool // what was worked out last came to too much
+	Allowed   *Allowance
 }
 
 func New(calendar days.Calendar, word func(english string) string) *Writer {
-	w := &Writer{calendar: calendar, word: word, functions: map[string][]function{}}
-	for _, table := range []map[string][]any{texts, numbers, w.lists(), w.dates()} {
+	w := &Writer{calendar: calendar, word: word, functions: map[string][]function{}, Allowed: &Allowance{Work: WorkMost}}
+	for _, table := range []map[string][]any{texts, numbers, w.lists(), w.dates(), w.patterns()} {
 		for name, all := range table {
 			for _, f := range all {
 				w.functions[name] = append(w.functions[name], fitted(f))
@@ -47,11 +47,20 @@ func New(calendar days.Calendar, word func(english string) string) *Writer {
 }
 
 func (w *Writer) Fill(text string, from Object) (string, []Unread) {
-	p := &parser{rest: text}
+	p := w.reads(text)
 	nodes := p.nodes("")
 	f := &fill{Writer: w, parser: p, left: 100_000}
 	f.write(nodes, []any{from})
 	return f.out.String(), p.unread
+}
+
+func (w *Writer) reads(text string) *parser {
+	p := &parser{rest: text}
+	if !w.Allowed.Take(len(text)) {
+		p.refuse(text, TooLong, "")
+		p.rest = ""
+	}
+	return p
 }
 
 type Piece struct {
@@ -87,7 +96,7 @@ func Pieces(text string) (all []Piece) {
 }
 
 func (w *Writer) Read(tag string, from Object) (any, []Unread) {
-	p := &parser{rest: tag}
+	p := w.reads(tag)
 	for _, n := range p.nodes("") {
 		if n.of == nil {
 			continue
@@ -110,7 +119,10 @@ type fill struct {
 
 func (f *fill) write(nodes []node, scope []any) {
 	for _, n := range nodes {
-		if f.left--; f.left <= 0 {
+		if f.left--; f.left > 0 && !f.Allowed.Take(20+2*len(scope)) {
+			f.left = 0
+		}
+		if f.left <= 0 {
 			if f.left == 0 {
 				f.refuse(n.written, TooLong, "")
 			}
@@ -190,7 +202,7 @@ func (w *Writer) value(e *expression, scope []any) (any, *Unread) {
 	for n, s := range e.steps {
 		if n == 0 && s.called {
 			return nil, &Unread{Why: NoFunction, Name: s.name}
-		} else if w.worked > workMost {
+		} else if !w.Allowed.Take(50 + len(scope)) {
 			return nil, &Unread{Why: TooLong, Name: s.name}
 		}
 		args := make([]any, len(s.args))

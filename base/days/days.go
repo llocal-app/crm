@@ -2,6 +2,7 @@ package days
 
 import (
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -38,8 +39,8 @@ func New(zone *time.Location, first time.Weekday, working []time.Weekday, off []
 		}
 	}
 	for _, t := range off {
-		if n := c.number(t); c.works[n%7] {
-			c.off = append(c.off, n)
+		if _, day := week(c.number(t)); c.works[day] {
+			c.off = append(c.off, c.number(t))
 		}
 	}
 	slices.Sort(c.off)
@@ -86,20 +87,22 @@ func (c Calendar) next(t time.Time, unit Unit) time.Time {
 
 func (c Calendar) Works(t time.Time) bool { return c.open(c.number(t)) }
 
-func (c Calendar) Between(from, until time.Time) float64 { return c.worked(until) - c.worked(from) }
-
+// Add is the nth working day after a time, or before it.
 func (c Calendar) Add(t time.Time, n int) time.Time {
-	step := 1
-	if n < 0 {
-		step, n = -1, -n
+	t = t.In(c.Zone)
+	from, at := c.number(t), 0
+	switch most := (max(n, -n)+len(c.off))/c.until[7]*7 + 14; {
+	case n > 0:
+		goal := c.before(from+1) + n
+		at = 1 + sort.Search(most, func(d int) bool { return c.before(from+2+d) >= goal })
+	case n < 0:
+		goal := c.before(from) + n
+		at = -1 - sort.Search(most, func(d int) bool { return c.before(from-1-d) <= goal })
 	}
-	for t = t.In(c.Zone); n > 0; {
-		if t = t.AddDate(0, 0, step); c.Works(t) {
-			n--
-		}
-	}
-	return t
+	return t.AddDate(0, 0, at)
 }
+
+func (c Calendar) Between(from, until time.Time) float64 { return c.worked(until) - c.worked(from) }
 
 func AddMonths(t time.Time, n int) time.Time {
 	moved := t.AddDate(0, n, 0)
@@ -111,20 +114,33 @@ func AddMonths(t time.Time, n int) time.Time {
 
 func (c Calendar) number(t time.Time) int {
 	y, m, d := t.In(c.Zone).Date()
-	return int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Sub(sunday) / (24 * time.Hour))
+	return int((time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix() - sunday.Unix()) / 86400)
+}
+
+// week is which week a day is in, and which day of it.
+func week(n int) (int, int) {
+	day := (n%7 + 7) % 7
+	return (n - day) / 7, day
+}
+
+// before is how many days before one are worked.
+func (c Calendar) before(n int) int {
+	weeks, day := week(n)
+	off, _ := slices.BinarySearch(c.off, n)
+	return weeks*c.until[7] + c.until[day] - off
 }
 
 var sunday = time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
 
 func (c Calendar) open(n int) bool {
 	_, off := slices.BinarySearch(c.off, n)
-	return c.works[n%7] && !off
+	_, day := week(n)
+	return c.works[day] && !off
 }
 
 func (c Calendar) worked(t time.Time) float64 {
 	n := c.number(t)
-	before, _ := slices.BinarySearch(c.off, n)
-	total := float64(n/7*c.until[7] + c.until[n%7] - before)
+	total := float64(c.before(n))
 	if c.open(n) {
 		h, m, s := t.In(c.Zone).Clock()
 		total += float64(h*3600+m*60+s) / 86400

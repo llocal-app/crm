@@ -25,6 +25,8 @@ type memory struct {
 	Aside  []string `json:"aside,omitempty"`
 	Unsaid bool     `json:"unsaid,omitempty"`
 	Did    int      `json:"did,omitempty"`
+	Words  int      `json:"words,omitempty"`  // what its texts took to work out
+	Logged int      `json:"logged,omitempty"` // how long its log is
 	Wrong  int      `json:"wrong,omitempty"`
 	Held   bool     `json:"held,omitempty"`
 	Looped bool     `json:"looped,omitempty"`

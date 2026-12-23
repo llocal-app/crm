@@ -157,6 +157,7 @@ type facts struct {
 	kept        []string
 	answered    bool
 
+	may   *values.Allowance
 	write *values.Writer
 	err   error
 }
@@ -166,6 +167,9 @@ func (s *facts) writer() *values.Writer {
 		working, err := s.c.Workdays(s.ctx, s.q)
 		s.fail(err)
 		s.write = values.New(working, func(word string) string { return word })
+		if s.may != nil {
+			s.write.Allowed = s.may
+		}
 		s.write.Say = func(value any) (string, bool) {
 			switch v := value.(type) {
 			case values.Day:
@@ -692,7 +696,7 @@ func (d *Doing) facts() *facts {
 }
 
 func (x *exec) facts(ctx context.Context, q Queryer, o *Object, id int64, row map[string]any) *facts {
-	return &facts{e: x.e, c: x.C, ctx: ctx, q: q, who: x.who(), f: x.r.f, on: o, id: id, row: row, run: x.r, found: x.C.ByName[x.r.kept.FoundOf], made: x.r.madeOf(x.C), kept: x.r.f.keeps(), answered: true}
+	return &facts{e: x.e, c: x.C, ctx: ctx, q: questions{q, x.may}, may: x.may, who: x.who(), f: x.r.f, on: o, id: id, row: row, run: x.r, found: x.C.ByName[x.r.kept.FoundOf], made: x.r.madeOf(x.C), kept: x.r.f.keeps(), answered: true}
 }
 
 func (x *exec) fill(s *facts, parts []MergePart) (string, error) {
@@ -735,7 +739,13 @@ func (x *exec) fill(s *facts, parts []MergePart) (string, error) {
 
 func (x *exec) unread(all []values.Unread) {
 	for _, u := range all {
-		if written := strings.Join(strings.Fields(u.Written), " "); !slices.Contains(x.blank, written) {
+		x.blanks([]string{strings.Join(strings.Fields(u.Written), " ")})
+	}
+}
+
+func (x *exec) blanks(all []string) {
+	for _, written := range all {
+		if !slices.Contains(x.blank, written) {
 			x.blank = append(x.blank, written)
 		}
 	}
@@ -749,10 +759,12 @@ func (d *Doing) worth(parts []MergePart, f *Field) (any, error) {
 		got, err := d.Eval(parts[0].Formula)
 		return d.scaled(f, got), err
 	}
-	s := d.facts()
-	value, unread := s.writer().Read(parts[0].Raw, s)
-	d.unread(unread)
-	return d.stored(f, value), s.err
+	return d.worded(fmt.Sprint("value ", f.Type, " ", f.ID, " ", parts[0].Raw), func(d *Doing) (any, error) {
+		s := d.facts()
+		value, unread := s.writer().Read(parts[0].Raw, s)
+		d.unread(unread)
+		return d.stored(f, value), s.err
+	})
 }
 
 func (d *Doing) stored(f *Field, value any) any {
