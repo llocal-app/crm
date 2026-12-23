@@ -8,8 +8,7 @@ import (
 	"time"
 )
 
-// Learn has SQLite count, in a moment, what the indexes hold of tables that have grown much since. Without it the planner guesses
-// between the registry's partial indexes.
+// Learn has SQLite look, in a moment, at what the indexes hold of tables that have grown much since, for a load to go on by.
 const Learn = `PRAGMA analysis_limit = 10000; PRAGMA optimize = 0x10002`
 
 func (e *Engine) learning() { e.Repeat("learn", e.learn, e.Tonight) }
@@ -56,13 +55,24 @@ func (e *Engine) learn(ctx context.Context, j *Job) error {
 	for until := time.Now().Add(Slice); time.Now().Before(until); j.Progress["at"]++ {
 		if j.Progress["at"] >= int64(len(indexes)) {
 			j.Next, j.Progress["at"] = e.Tonight(), 0
-			// A schema that changes is read again by every connection, and with it what was learned.
-			_, err := e.db.ExecContext(ctx, `BEGIN IMMEDIATE; CREATE TABLE learned (at INTEGER); DROP TABLE learned; COMMIT`)
-			return err
+			return e.passOn(ctx)
 		}
 		if _, err := e.db.ExecContext(ctx, fmt.Sprintf(`PRAGMA analysis_limit = 0; ANALYZE %s`, Ident(indexes[j.Progress["at"]]))); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// passOn has every connection read what one has learned: they do as they read a schema that has changed.
+func (e *Engine) passOn(ctx context.Context) error {
+	tx, err := e.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `CREATE TABLE learned (at INTEGER); DROP TABLE learned`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

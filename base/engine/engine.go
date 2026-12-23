@@ -240,7 +240,8 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 			return nil, err
 		}
 	}
-	_, err = db.ExecContext(ctx, Learn)
+	// Without statistics the planner guesses between the registry's partial indexes.
+	_, err = db.ExecContext(ctx, `PRAGMA optimize = 0x10002`)
 	return e, err
 }
 

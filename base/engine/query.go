@@ -155,15 +155,18 @@ var ofRegistry = regexp.MustCompile(`\br\.`)
 // if nothing asks more of the registry than what is in the bin.
 func (s *Select) unregister(selects string) {
 	at, o := s.object, s.root.o
-	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" {
+	if !s.root.joined || s.search || s.page != "" || !o.Stored() || o.base != nil || len(s.Where) < at+2 || s.Where[at+1] != "r.deleted_at IS NULL" || s.asksRegistry() {
 		return
-	} else if ofRegistry.MatchString(strings.Join(slices.Concat([]string{selects}, s.joins, s.Where[:at], s.Where[at+2:]), " ")) {
-		if !s.narrow {
-			s.Where[at] = "+" + s.Where[at]
-		}
+	} else if ofRegistry.MatchString(selects + strings.Join(s.joins, " ")) {
+		s.Where[at] = "+" + s.Where[at]
 		return
 	}
 	s.alone, s.Where = true, slices.Concat(s.Where[:at], []string{"t.id NOT IN (SELECT id FROM record WHERE deleted_at IS NOT NULL)"}, s.Where[at+2:])
+}
+
+// asksRegistry is whether a condition beside which object it is, and that it isn't in the bin, is on the registry, whose indexes then find it.
+func (s *Select) asksRegistry() bool {
+	return s.narrow || ofRegistry.MatchString(strings.Join(slices.Concat(s.Where[:s.object], s.Where[min(s.object+2, len(s.Where)):]), " "))
 }
 
 func (s *Select) column(n *node, f *Field) string {
@@ -641,7 +644,7 @@ func (s *Select) keys(q *Query) ([]key, error) {
 		// What is read whole is found first and put in order after.
 		id = "+r.id"
 	}
-	if !s.narrow && (len(keys) > 0 || unordered) && !slices.ContainsFunc(keys, func(k key) bool { return ofRegistry.MatchString(k.expr) }) {
+	if !s.asksRegistry() && (len(keys) > 0 || unordered) && !slices.ContainsFunc(keys, func(k key) bool { return ofRegistry.MatchString(k.expr) }) {
 		s.Where[s.object] = "+" + s.Where[s.object]
 		if len(keys) == 1 && strings.HasPrefix(keys[0].expr, "t.") && s.c.Ordered[strings.ReplaceAll(strings.Replace(keys[0].expr, "t.", s.root.o.Table+".", 1), `"`, "")] {
 			id = "t.id"

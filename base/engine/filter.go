@@ -160,7 +160,7 @@ func (s *Select) cond(f Filter) (string, error) {
 // stages asks for a stage's category as the stages that have it, which the catalog knows and the column's index answers.
 func (s *Select) stages(f Filter) (cond string, asked bool, err error) {
 	path, of := strings.CutSuffix(f.Field, ".category")
-	if !of || f.Op != "=" && f.Op != "!=" && f.Op != "in" {
+	if !of || f.Value == nil || f.Value == "" || f.Op != "=" && f.Op != "!=" && f.Op != "in" {
 		return "", false, nil
 	}
 	n, field, _, err := s.find(path)
@@ -179,8 +179,8 @@ func (s *Select) stages(f Filter) (cond string, asked bool, err error) {
 	}
 	slices.SortFunc(in, func(a, b any) int { return cmp.Compare(a.(int64), b.(int64)) })
 	any := []Filter{}
-	if len(in) > 0 {
-		any = append(any, Filter{path, "in", in})
+	for some := range slices.Chunk(in, 1000) {
+		any = append(any, Filter{path, "in", some})
 	}
 	if f.Op == "!=" && (n != s.root || !slices.Contains(s.e.traits[n.o.Name].Always, field.Name)) {
 		any = append(any, Filter{Field: path, Op: "blank"})
