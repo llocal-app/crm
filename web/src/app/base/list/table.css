@@ -38,6 +38,7 @@
 .dt tr.grp-m>td{height:40px}
 .plist .grp{background:var(--wash);min-height:44px;padding-block:4px}
 .deep{display:inline-flex;align-items:center;justify-content:flex-end;width:calc(24px + var(--deep,0) * 22px);margin-inline-end:4px;vertical-align:middle}
+.dt th.nests>.th-b{margin-inline-start:28px}
 .deep>button{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;color:var(--ink-mute);cursor:pointer}
 @media (hover:hover){.deep>button:hover{background:var(--wash-strong);color:var(--ink)}}
 .plist li[style*='--deep']{padding-inline-start:calc(var(--pad) + var(--deep) * 18px)}

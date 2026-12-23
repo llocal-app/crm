@@ -608,6 +608,7 @@
   "dash.copy": "Utwórz kopię",
   "dash.copy_of": "Kopia: {name}",
   "dash.dated": "{field, lower}: {period}",
+  "dash.dates": "Daty",
   "dash.delete": "Usuń pulpit",
   "dash.delete_ask": "Usunąć ten pulpit?",
   "dash.delete_what": "„{name}” zniknie u wszystkich, którzy mogli go otwierać. Jego raporty zostaną.",

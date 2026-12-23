@@ -7,7 +7,7 @@ import { Editor } from '../editor/editor';
 import { Day } from './day';
 import { Rating, Slider, scale } from './scale';
 import { Typed, numberIn, written } from './typed';
-import { Add, Glyph, Key, Tile } from '../marks/marks';
+import { Add, Face, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Pop } from '../marks/pop';
 import { t } from '../i18n';
@@ -16,7 +16,7 @@ import { t } from '../i18n';
   selector: 'app-lookup',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Add, Glyph, Key, Match, Pop, Tile],
+  imports: [Add, Face, Glyph, Key, Match, Pop, Tile],
   template: `
     <div class="lk" #box>
       <app-i m="search" [s]="18" />
@@ -30,7 +30,7 @@ import { t } from '../i18n';
     <app-pop #pop look="pop lk-pop" role="listbox" [label]="target()?.plural_label ?? ''" [hold]="true" [under]="true">
       @for (hit of hits(); track hit.id; let i = $index) {
         <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="pick(hit)">
-          <app-tile [object]="hit.object" /><span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>
+          @if (hit.object === 'user') {<app-face [name]="hit.name" size="sm" />} @else {<app-tile [object]="hit.object" />}<span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>
           @if (i === at()) {<app-key>↵</app-key>}
         </button>
       }
@@ -97,7 +97,7 @@ export class Lookup {
     const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await namesLike(this.http, this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
     if (mine !== this.asked) return;
     this.hits.set(hits);
-    this.at.set(0);
+    this.at.set(said ? 0 : Math.max(0, hits.findIndex(h => h.id === this.id())));
     words || all || hits.length ? this.pop().show(box) : this.pop().close(false);
   }
 
