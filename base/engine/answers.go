@@ -26,7 +26,7 @@ func (e *Engine) Answers(take func(*Work, Reply) (item int64, err error)) {
 	e.Handle("answers", e.readAnswers)
 	e.JobWords(map[string]string{"answers": "Reading answers to mail"})
 	e.Joined(func(w *Work, b *Box) error {
-		if b.Kind == "personal" || !b.vouches {
+		if b.Kind == "personal" || !b.vouches() {
 			return nil
 		}
 		return e.Queue(w.Ctx, w.Tx, "answers", fmt.Sprint(b.ID), e.Now())
@@ -43,7 +43,7 @@ func (e *Engine) readAnswers(ctx context.Context, j *Job) error {
 	if err != nil || b == nil {
 		return err
 	}
-	if !b.vouches {
+	if !b.vouches() {
 		j.Done = true
 		return nil
 	}

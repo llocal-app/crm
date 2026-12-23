@@ -370,7 +370,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 			return err
 		}
 		w.Events = append(w.Events, Event{"notification", v.ID})
-		b := &Box{ID: box, Connection: connection, Address: j.account, System: j.kind, Kind: j.mailbox, User: sql.NullInt64{Int64: v.ID, Valid: j.mailbox != "support"}, Team: j.team, Passed: passed, vouches: vouches(j.kind, j.granted)}
+		b := &Box{ID: box, Connection: connection, Address: j.account, System: j.kind, Kind: j.mailbox, User: sql.NullInt64{Int64: v.ID, Valid: j.mailbox != "support"}, Team: j.team, Passed: passed, granted: j.granted}
 		if err := w.boxJoined(b); err != nil {
 			return err
 		}

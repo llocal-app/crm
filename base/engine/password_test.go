@@ -275,9 +275,9 @@ func TestSendingThroughAMailServer(t *testing.T) {
 		letter("First", "bo@harbor.example")
 		letter("Second", "bo@harbor.example")
 		tried := len(p.host.Tried())
-		p.work(time.Minute)
+		p.work(2 * time.Minute)
 		if got := p.host.Letters(); len(got) != 2 || got[0].From != address || got[0].Header("From") == "" || got[0].Header("References") != got[0].Header("Message-Id") {
-			t.Fatalf("what went: %+v", got)
+			t.Fatalf("what went: %+v; %s", got, state("First"))
 		}
 		if n := len(p.host.Tried()) - tried; n > 2+map[bool]int{false: 1, true: 0}[gmail] {
 			t.Errorf("two letters took %d sign-ins", n)
@@ -295,7 +295,7 @@ func TestSendingThroughAMailServer(t *testing.T) {
 		p.host.Busy(1)
 		letter("Busy", "bo@harbor.example")
 		p.work(time.Minute)
-		if got := state("Busy"); !strings.HasPrefix(got, "waiting 0 The mail server said") && !strings.HasPrefix(got, "waiting 0 ") {
+		if got := state("Busy"); !strings.HasPrefix(got, "waiting 0 The mail server said") {
 			t.Errorf("a server with too many sign-ins: %s", got)
 		}
 		p.work(time.Minute)

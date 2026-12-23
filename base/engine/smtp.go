@@ -34,7 +34,7 @@ type limited struct {
 
 const (
 	heardMost = 256 << 10
-	takenIn   = 5 * time.Minute // a server may look through a letter before it says it has it
+	takenIn   = 2 * time.Minute // a server may look through a letter before it says it has it
 )
 
 func (l *limited) Read(p []byte) (int, error) {
@@ -104,7 +104,7 @@ func (s *submission) signIn(at, hello, user, password string, config *tls.Config
 		if said := (&refusal{"", no.Msg}); no.Code >= 500 && !said.throttled() {
 			return &shut{said.said()}
 		}
-		return &RateLimited{signInAgain, no.Msg}
+		return &RateLimited{signInAgain, (&refusal{"", no.Msg}).Error()}
 	}
 	s.client = c
 	return smtpSaid(err)

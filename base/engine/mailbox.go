@@ -91,24 +91,20 @@ type Box struct {
 	Team, User            sql.NullInt64
 	Position              string
 	Passed                bool // to Joined: until now the address was someone else's, or another kind of mailbox
-	vouches               bool
+	granted               string
 }
 
 // vouches is whether a mailbox's system says if a message is from whom it says, so that an answer in it can be taken as theirs.
-func vouches(kind, granted string) bool {
-	return kind != "imap" || strings.Contains(granted, "vouched")
-}
+func (b *Box) vouches() bool { return b.System != "imap" || strings.Contains(b.granted, "vouched") }
 
 func (e *Engine) BoxOf(ctx context.Context, id int64, kind string) (*Box, error) {
 	b := &Box{}
-	var granted string
 	err := e.db.QueryRowContext(ctx, `SELECT m.id, m.connection_id, m.address, i.kind, m.kind, m.team_id, m.user_id, m.mail_position, n.granted FROM mailbox m JOIN connection n ON n.id = m.connection_id
 		JOIN integration i ON i.id = n.integration_id WHERE m.id = ? AND (m.kind = ?2 OR ?2 = '') AND m.is_active = 1 AND n.state = 'connected'`, id, kind).Scan(
-		&b.ID, &b.Connection, &b.Address, &b.System, &b.Kind, &b.Team, &b.User, &b.Position, &granted)
+		&b.ID, &b.Connection, &b.Address, &b.System, &b.Kind, &b.Team, &b.User, &b.Position, &b.granted)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
-	b.vouches = vouches(b.System, granted)
 	return b, err
 }
 

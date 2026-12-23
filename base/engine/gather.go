@@ -122,7 +122,7 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 		if err != nil {
 			return nil, err
 		}
-		m.Address, m.By, m.Answers = b.Address, "mailbox", e.takeAnswer != nil && b.vouches
+		m.Address, m.By, m.Answers = b.Address, "mailbox", e.takeAnswer != nil && b.vouches()
 		if b.System == "standin" {
 			m.By = "practice"
 		}

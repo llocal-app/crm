@@ -3,9 +3,12 @@ package engine
 import (
 	"cmp"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -33,7 +36,7 @@ type Outgoing struct {
 	Purpose                             string
 	Mail                                Message
 	tries                               int
-	files, from                         string
+	files, from, at                     string
 	mailbox, user, item, reader, record sql.NullInt64
 	notice, about, flow                 sql.NullInt64
 	told                                []int64
@@ -63,6 +66,9 @@ func (e *Engine) mail() {
 // staleAfter is how long a letter nobody wrote by hand waits for a mailbox. Later it is no news.
 const staleAfter = 24 * time.Hour
 
+// sendingFor and the longest a letter takes are less than a job's lease: no other runner may take the same letters up.
+const sendingFor = 2 * time.Minute
+
 func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	j.Next = e.Now().Add(time.Minute)
 	if _, err := e.db.ExecContext(ctx, `UPDATE outbox SET state = 'failed', error = 'Not sent: it waited more than a day for a mailbox.' WHERE state = 'waiting' AND tries = 0 AND item_id IS NULL AND send_at < ?`, e.Now().Add(-staleAfter).UTC().Format(Stamp)); err != nil {
@@ -72,8 +78,12 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	boxes := map[int64]Sender{}
+	boxes, began := map[int64]Sender{}, time.Now()
 	for _, o := range waiting {
+		if time.Since(began) > sendingFor {
+			j.Next = e.Now()
+			return nil
+		}
 		if refused, err := e.refused(ctx, o); err != nil {
 			return err
 		} else if refused {
@@ -92,7 +102,7 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 			}
 			road = boxes[box.ID]
 		}
-		if says, err := e.written(ctx, o, box != nil && box.vouches); err != nil {
+		if says, err := e.written(ctx, o, box != nil && box.vouches()); err != nil {
 			return err
 		} else if !says {
 			if _, err := e.db.ExecContext(ctx, `DELETE FROM outbox WHERE id = ?`, o.ID); err != nil {
@@ -156,12 +166,12 @@ func (e *Engine) held(ctx context.Context, o *Outgoing, b *Box, wait *RateLimite
 
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
-	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''), o.tries > 0 OR o.error <> '',
+	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''), o.tries > 0 OR o.error <> '', o.created_at,
 		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? AND coalesce(o.mailbox_id, 0) NOT IN (`+Ints(append(e.rests.all(e.Now()), -1))+`) ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string
-			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.from, &o.Mail.Again, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
+			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.from, &o.Mail.Again, &o.at, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
 				return err
 			}
 			o.Mail.Subject, o.Mail.InReplyTo = strings.Join(strings.Fields(o.Mail.Subject), " "), messageOf(o.Mail.InReplyTo)
@@ -258,7 +268,7 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 			WHERE m.id = ? ORDER BY a.address = ? DESC, m.kind = 'personal' AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from).Scan(&m.From, &name); err != nil {
 			return err
 		}
-		m.ID, m.Name = MessageID(m.From), cmp.Or(m.Name, name)
+		m.ID, m.Name = e.letterID(o), cmp.Or(m.Name, name)
 		if b.Kind != "personal" {
 			m.Headers["X-Loop"], m.Headers["Auto-Submitted"] = b.Address, "no"
 		}
@@ -283,6 +293,14 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	}
 	m.ID = cmp.Or(messageOf(ref), m.ID)
 	return e.before(ctx, m, `SELECT substr(ref, 8) FROM item WHERE conversation_id = (SELECT conversation_id FROM item WHERE id = ?1) AND ref LIKE 'rfc822:%' AND id < ?1 ORDER BY id DESC LIMIT 10`, o.item)
+}
+
+// letterID is the same at each try, so that a letter that may have gone can be looked for.
+func (e *Engine) letterID(o *Outgoing) string {
+	mac := hmac.New(sha256.New, e.key)
+	fmt.Fprint(mac, "letter ", o.ID, " ", o.at)
+	_, domain, _ := strings.Cut(o.Mail.From, "@")
+	return fmt.Sprintf("<%x@%s>", mac.Sum(nil)[:16], domain)
 }
 
 func (e *Engine) before(ctx context.Context, m *Message, query string, args ...any) error {
