@@ -20,7 +20,7 @@ export interface Member { id: number; name: string; email: string; is_owner: boo
 export interface Team { id: number; name: string; members: number[]; objects: string[] }
 export interface Role { name: string; title: string; about: string; default?: boolean }
 export interface AgentStep { key: string; done: boolean; by?: string; at?: string | null; people?: number; skills: string[] }
-export interface AgentSetup { version: string; address: string; skills: string; zip: string; sealing: boolean; steps: AgentStep[] }
+export interface AgentSetup { version: string; address: string; skills: string; zip: string; sealing: boolean; key: string; steps: AgentStep[] }
 export interface AccessSettings { alone: boolean; people_at: 'llocal' | 'here'; roles: Role[]; people: Member[]; teams: Team[]; objects: ObjectAccess[] }
 export interface Need { field: string; is_blocking: boolean }
 export interface SetupStage { id: number; name: string; category: string; probability?: number; forecast_category?: string; guidance?: string; stall_days?: number; is_active: boolean; needs?: Need[]; open?: number }
