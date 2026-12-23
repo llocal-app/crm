@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/mail"
 	"regexp"
 	"slices"
 	"strconv"
@@ -177,7 +176,7 @@ type SupportMailbox struct {
 	Team     any    `json:"team_id"`
 	TeamName any    `json:"team_id.name"`
 	GiveOut  any    `json:"give_out"`
-	System   string `json:"system"` // google, microsoft, standin
+	System   string `json:"system"` // google, microsoft, imap, standin
 	State    string `json:"state"`  // connected, failing, reconnect, disconnected
 	Active   bool   `json:"is_active"`
 	Error    string `json:"error"`
@@ -409,7 +408,7 @@ func (e *Engine) hold(ctx context.Context, b *supportBox, m Message, cause, reas
 		names = append(names, base.Cut(strings.Join(strings.Fields(a.Name), " "), 255))
 	}
 	_, err := e.DB().ExecContext(ctx, `INSERT INTO suspended_mail (mailbox_id, cause, reason, from_address, from_name, subject, body, is_cut, dropped, ref, reply_to_ref, received_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), ?)`, b.ID, cause, base.Cut(reason, 1000), base.Cut(m.From, 320), base.Cut(m.Name, 255), base.Cut(m.Subject, 255), body, isCut,
+		SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, nullif(?10, ''), nullif(?11, ''), ?12 WHERE NOT EXISTS (SELECT 1 FROM suspended_mail WHERE mailbox_id = ?1 AND ref = ?10)`, b.ID, cause, base.Cut(reason, 1000), base.Cut(m.From, 320), base.Cut(m.Name, 255), base.Cut(m.Subject, 255), body, isCut,
 		base.Cut(strings.Join(names, "\n"), 4000), base.Cut(base.MailRef(m.ID), 1000), base.Cut(base.MailRef(m.InReplyTo), 1000), e.Stamp())
 	return err
 }
@@ -437,7 +436,7 @@ func (e *Engine) answers(ctx context.Context, m Message) (id int64, err error) {
 func (e *Engine) take(ctx context.Context, b *supportBox, m Message, guarded bool, lost ...string) error {
 	// A sender is an address, or with a name around it the address in it; anything else is
 	// no one, whose mail makes a case of no one's.
-	if a, err := mail.ParseAddress(m.From); err == nil {
+	if a, err := base.ParseAddress(m.From); err == nil {
 		m.From, m.Name = a.Address, cmp.Or(m.Name, a.Name)
 	}
 	m.Name = base.Cut(strings.TrimSpace(m.Name), 255)

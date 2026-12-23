@@ -13,14 +13,16 @@ type SendsAs struct {
 	Address string `json:"address"`
 	Name    string `json:"name"`
 	Default bool   `json:"is_default"`
+	Own     bool   `json:"own_server,omitempty"` // it goes out through a server of its own
+	Error   string `json:"error,omitempty"`
 }
 
 func (e *Engine) sendsAs(ctx context.Context, mailbox int64) ([]SendsAs, error) {
 	out := []SendsAs{}
-	err := Each(ctx, e.db, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, ''), a.is_default FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
+	err := Each(ctx, e.db, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, ''), a.is_default, a.server IS NOT NULL, a.error FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
 		WHERE a.mailbox_id = ? ORDER BY a.is_default DESC, a.address`, []any{mailbox}, func(rows *sql.Rows) error {
 		var s SendsAs
-		err := rows.Scan(&s.Address, &s.Name, &s.Default)
+		err := rows.Scan(&s.Address, &s.Name, &s.Default, &s.Own, &s.Error)
 		out = append(out, s)
 		return err
 	})

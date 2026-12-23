@@ -121,9 +121,13 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 		return nil, err
 	}
 	if box != 0 {
-		m.Answers = e.takeAnswer != nil
-		if err := e.db.QueryRowContext(ctx, `SELECT m.address, CASE g.kind WHEN 'standin' THEN 'practice' ELSE 'mailbox' END FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.id = ?`, box).Scan(&m.Address, &m.By); err != nil {
+		b, err := e.BoxOf(ctx, box, "")
+		if err != nil {
 			return nil, err
+		}
+		m.Address, m.By, m.Answers = b.Address, "mailbox", e.takeAnswer != nil && b.vouches()
+		if b.System == "standin" {
+			m.By = "practice"
 		}
 		if m.By == "practice" {
 			for _, sent := range slices.Backward(e.StandIn.Sent(m.Address)) {

@@ -100,7 +100,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
-	e.Title = s.Title
+	e.Title, e.Hosts = s.Title, s.hosts()
 	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles
 	e.SetKey(key)
 	for _, part := range s.Parts {
@@ -117,6 +117,18 @@ func Start(s Spec, k *kit.App) (*App, error) {
 		log.Printf("asking which apps are linked: %v", err)
 	}
 	return a, a.readyMade(ctx)
+}
+
+// hosts are other servers in place of outside ones, as <NAME>_HOSTS names them for development and tests:
+// github.com=http://127.0.0.1:8200,imap.gmail.com:993=tls://127.0.0.1:8201?ca=/tmp/ca.pem
+func (s Spec) hosts() map[string]string {
+	out := map[string]string{}
+	for _, one := range strings.Split(os.Getenv(s.env("HOSTS")), ",") {
+		if host, stand, is := strings.Cut(strings.TrimSpace(one), "="); is {
+			out[host] = stand
+		}
+	}
+	return out
 }
 
 // clock stands still at the moment <NAME>_CLOCK names, so every screen photographed says the same.

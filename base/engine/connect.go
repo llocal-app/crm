@@ -181,6 +181,9 @@ func (e *Engine) Connect(ctx context.Context, v *Viewer, kind, mailbox string, t
 	if v == nil || v.ID == 0 {
 		return "", Refusing(403, i18n.T("connect.signed_in", "Only someone signed in connects a mailbox."))
 	}
+	if mailbox == "personal" && e.shared {
+		return "", errShared
+	}
 	if mailbox != "personal" {
 		if err := OnlyAdmin(v); err != nil {
 			return "", Refusing(403, i18n.T("connect.admins", "Only an Admin connects a support mailbox or tests the company's app."))
@@ -294,35 +297,66 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 			return w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?, tested_as = ?, updated_at = ?1 WHERE kind = ?`, w.Now, account, kind)
 		})
 	}
-	raw, _ := json.Marshal(tok)
-	sealed, err := e.Seal(raw, (&Conn{kind: kind, account: account, user: sql.NullInt64{Int64: v.ID, Valid: true}}).bound())
+	return e.join(ctx, v, joining{kind, account, mailbox, tok.Scope, team, tok})
+}
+
+// joining is a mailbox whose system let it in.
+type joining struct {
+	kind, account, mailbox, granted string
+	team                            sql.NullInt64
+	tok                             Grant
+}
+
+func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) {
+	raw, _ := json.Marshal(j.tok)
+	sealed, err := e.Seal(raw, (&Conn{kind: j.kind, account: j.account, user: sql.NullInt64{Int64: v.ID, Valid: true}}).bound())
 	if err != nil {
 		return 0, err
 	}
 	var expires any
-	if tok.LastsFor > 0 {
-		expires = e.Now().Add(time.Duration(tok.LastsFor) * time.Second).UTC().Format(Stamp)
+	if j.tok.LastsFor > 0 {
+		expires = e.Now().Add(time.Duration(j.tok.LastsFor) * time.Second).UTC().Format(Stamp)
 	}
 	var connection, box int64
 	err = e.Write(ctx, v, func(w *Work) error {
 		var user any = v.ID
 		var teamID any
-		if mailbox == "support" {
-			user, teamID = nil, team
+		if j.mailbox == "support" {
+			user, teamID = nil, j.team
+		}
+		if j.kind == "imap" {
+			if err := w.Exec(`INSERT INTO integration (kind, state, created_at, created_by, updated_at) VALUES ('imap', 'ready', ?1, ?2, ?1) ON CONFLICT (kind) DO NOTHING`, w.Now, w.Me()); err != nil {
+				return err
+			}
+			if w.e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM integration WHERE kind = 'imap' AND state = 'draft'`) == nil {
+				return errPasswordsOff
+			}
 		}
 		var owner sql.NullInt64
-		var kindHad, stateHad string
-		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind, n.state FROM mailbox m JOIN connection n ON n.id = m.connection_id WHERE m.address = ?`, account).Scan(&owner, &kindHad, &stateHad)
-		passed := err == nil && (kindHad != mailbox || mailbox == "personal" && owner.Int64 != v.ID)
+		var had int64
+		var kindHad, stateHad, roadHad string
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT m.user_id, m.kind, n.id, n.state, g.kind FROM mailbox m JOIN connection n ON n.id = m.connection_id JOIN integration g ON g.id = n.integration_id WHERE m.address = ?`, j.account).Scan(&owner, &kindHad, &had, &stateHad, &roadHad)
+		passed := err == nil && (kindHad != j.mailbox || j.mailbox == "personal" && owner.Int64 != v.ID)
 		switch {
 		case Ignore(err, sql.ErrNoRows) != nil:
 			return err
-		case passed && stateHad != "disconnected":
-			return taken(account)
+		case passed && (stateHad != "disconnected" || j.kind == "imap" && !v.Admin):
+			return taken(j.account)
 		case passed:
 			// It starts as a new address does, so mail that came to who had it is never read as this one's.
 			if err := w.Exec(`UPDATE mailbox SET kind = ?, user_id = ?, team_id = NULL, mail_position = '', calendar_position = '', synced_at = NULL, filled_back_to_at = NULL, fill_back_to_at = NULL
-				WHERE address = ?`, mailbox, user, account); err != nil {
+				WHERE address = ?`, j.mailbox, user, j.account); err != nil {
+				return err
+			}
+			if err := w.Exec(`DELETE FROM mailbox_address WHERE address <> ?1 AND mailbox_id = (SELECT id FROM mailbox WHERE address = ?1)`, j.account); err != nil {
+				return err
+			}
+		case err == nil && roadHad != j.kind:
+			// Another road to the same mailbox counts its mail another way: it is read on from when it was last read.
+			if err := w.Exec(`UPDATE mailbox SET mail_position = '', calendar_position = '' WHERE address = ?`, j.account); err != nil {
+				return err
+			}
+			if err := w.unjoin(`id = ?`, had); err != nil {
 				return err
 			}
 		}
@@ -330,27 +364,28 @@ func (e *Engine) Connected(ctx context.Context, v *Viewer, state, code, refused 
 			VALUES ((SELECT id FROM integration WHERE kind = ?1), ?2, ?3, ?4, ?5, ?6, 'connected', ?7)
 			ON CONFLICT (integration_id, account) WHERE state <> 'disconnected' DO UPDATE SET user_id = excluded.user_id, granted = excluded.granted, token = excluded.token,
 			expires_at = excluded.expires_at, state = 'connected', error = '', connected_at = excluded.connected_at RETURNING id`,
-			kind, v.ID, account, Cut(tok.Scope, 2000), sealed, expires, w.Now).Scan(&connection); err != nil {
+			j.kind, v.ID, j.account, Cut(j.granted, 2000), sealed, expires, w.Now).Scan(&connection); err != nil {
 			return err
 		}
 		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO mailbox (connection_id, address, kind, user_id, team_id) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (address) DO UPDATE SET connection_id = excluded.connection_id, team_id = coalesce(excluded.team_id, team_id), is_active = 1, failures = 0, error = '' RETURNING id`,
-			connection, account, mailbox, user, teamID).Scan(&box); err != nil {
+			connection, j.account, j.mailbox, user, teamID).Scan(&box); err != nil {
 			return err
 		}
-		if err := w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?1, tested_as = ?2, updated_at = ?1 WHERE kind = ?3 AND state <> 'ready'`, w.Now, account, kind); err != nil {
+		if err := w.Exec(`UPDATE integration SET state = 'ready', tested_at = ?1, tested_as = ?2, updated_at = ?1 WHERE kind = ?3 AND state <> 'ready'`, w.Now, j.account, j.kind); err != nil {
 			return err
 		}
-		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'mailbox' AND body = ? AND read_at IS NULL`, w.Now, v.ID, account); err != nil {
+		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'mailbox' AND body = ? AND read_at IS NULL`, w.Now, v.ID, j.account); err != nil {
 			return err
 		}
 		w.Events = append(w.Events, Event{"notification", v.ID})
-		b := &Box{ID: box, Connection: connection, Address: account, System: kind, Kind: mailbox, User: sql.NullInt64{Int64: v.ID, Valid: mailbox != "support"}, Team: team, Passed: passed}
+		b := &Box{ID: box, Connection: connection, Address: j.account, System: j.kind, Kind: j.mailbox, User: sql.NullInt64{Int64: v.ID, Valid: j.mailbox != "support"}, Team: j.team, Passed: passed, granted: j.granted}
 		if err := w.boxJoined(b); err != nil {
 			return err
 		}
+		e.boxes.take(box, time.Time{}, "")
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
-		return w.Audit("connection", "made", account, map[string]any{"system": kind, "mailbox": mailbox, "team_id": team})
+		return w.Audit("connection", "made", j.account, map[string]any{"system": j.kind, "mailbox": j.mailbox, "team_id": j.team})
 	})
 	if err != nil {
 		return 0, err
@@ -406,10 +441,10 @@ func (e *Engine) Disconnect(ctx context.Context, v *Viewer, id int64) error {
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		var account string
-		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE connection SET state = 'disconnected', token = NULL, disconnected_at = ?, error = '' WHERE id = ? RETURNING account`, w.Now, id).Scan(&account); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT account FROM connection WHERE id = ?`, id).Scan(&account); err != nil {
 			return err
 		}
-		if err := w.Exec(`UPDATE mailbox SET is_active = 0 WHERE connection_id = ?`, id); err != nil {
+		if err := w.unjoin(`id = ?`, id); err != nil {
 			return err
 		}
 		if err := w.Exec(`UPDATE integration SET secret = NULL, state = 'draft', tested_at = NULL, tested_as = NULL, updated_at = ? WHERE kind IN (`+e.kindsOf(func(s *System) bool { return s.Notes != nil && !s.SignIn })+`)

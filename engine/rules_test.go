@@ -337,6 +337,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"TakeReady":       second(e.TakeReady(ctx, v, "x", base.FlowSpec{})),
 			"MailState":       second(e.MailState(ctx, v)),
 			"TestMail":        e.TestMail(ctx, v),
+			"AllowPasswords":  e.AllowPasswords(ctx, v, true),
 			"RetryMail":       e.RetryMail(ctx, v, 1),
 			"RunLines":        second(e.RunLines(ctx, v, 1, 0, false)),
 			"FlowLog":         second(e.FlowLog(ctx, v, 1, 0, "", "", 0)),

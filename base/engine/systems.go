@@ -57,7 +57,8 @@ func (e *Engine) mailSystems() {
 	}, &System{Kind: "microsoft", Name: "Microsoft", SignIn: true, Notes: microsoftNotes,
 		Hosts:  []string{"login.microsoftonline.com", "graph.microsoft.com", "outlook.office.com"},
 		Scopes: []string{"openid", "email", "offline_access", "User.Read", "Mail.ReadWrite", "Mail.Send"},
-	}, &System{Kind: "standin", Name: "The practice mailbox", Scopes: []string{"mail"}})
+	}, &System{Kind: "imap", Name: "The mail server", Scopes: []string{"mail"}},
+		&System{Kind: "standin", Name: "The practice mailbox", Scopes: []string{"mail"}})
 }
 
 func googleNotes(s *System) []i18n.Msg {

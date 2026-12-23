@@ -846,7 +846,7 @@ type Said struct {
 	To       []string        `json:"to"`
 	Cc       []string        `json:"cc"`
 	Mail     string          `json:"mail,omitempty"`   // a reply: sent, waiting, failed, bounced, or none (kept on the case and the customer's page, not mailed)
-	System   string          `json:"system,omitempty"` // the mail system a reply went through: google, microsoft, or standin, which mails nobody
+	System   string          `json:"system,omitempty"` // the mail system a reply went through: google, microsoft, imap, or standin, which mails nobody
 	Files    []base.FileInfo `json:"files"`
 	Case     int64           `json:"case_id"` // the case whose conversation it is in: another, for a case merged into this one
 	Mentions json.RawMessage `json:"mentions"`

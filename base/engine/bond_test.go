@@ -94,7 +94,7 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 	return "", &Error{Status: AnsweredNo, Text: "over 32 KB"}
 }
 
-type pair struct {
+type linkedPair struct {
 	t          *testing.T
 	quay, yard *Engine
 	out, back  *wire
@@ -104,9 +104,9 @@ type pair struct {
 }
 
 // newPair has boats in the one app and chores in the other, each its owner's alone. Ada runs both.
-func newPair(t *testing.T) *pair {
+func newPair(t *testing.T) *linkedPair {
 	t.Parallel()
-	p := &pair{t: t, at: time.Now().UTC().Truncate(time.Second)}
+	p := &linkedPair{t: t, at: time.Now().UTC().Truncate(time.Second)}
 	open := func(name, object, kind, other string) *Engine {
 		e := newApp(t)(define.App{Roles: []define.Role{{Name: "hand", May: "create read edit delete"}}, Objects: []define.Object{{
 			Name: object, Label: strings.ToUpper(object[:1]) + object[1:], Access: "private",
@@ -136,20 +136,20 @@ func newPair(t *testing.T) *pair {
 	return p
 }
 
-func (p *pair) ok(err error) {
+func (p *linkedPair) ok(err error) {
 	if p.t.Helper(); err != nil {
 		p.t.Fatal(err)
 	}
 }
 
-func (p *pair) make(e *Engine, object, name string, owner int64) int64 {
+func (p *linkedPair) make(e *Engine, object, name string, owner int64) int64 {
 	p.t.Helper()
 	id, err := e.Create(p.t.Context(), ofPair[1], object, map[string]any{"name": name, "owner_id": owner})
 	p.ok(err)
 	return id
 }
 
-func (p *pair) work() {
+func (p *linkedPair) work() {
 	p.t.Helper()
 	for range 200 {
 		one, err := p.quay.Work(p.t.Context())
@@ -162,7 +162,7 @@ func (p *pair) work() {
 	p.t.Fatal("the jobs never finished")
 }
 
-func (p *pair) heardOf(does string, want ...string) {
+func (p *linkedPair) heardOf(does string, want ...string) {
 	p.t.Helper()
 	p.work()
 	if fmt.Sprint(p.heard) != fmt.Sprint(want) {
@@ -174,7 +174,7 @@ func (p *pair) heardOf(does string, want ...string) {
 var ofPair = map[int64]*Viewer{1: {ID: 1, Name: "Ada", Admin: true}, 2: {ID: 2, Name: "Bo", Roles: []string{"hand"}}, 3: {ID: 3, Name: "Cal", Roles: []string{"hand"}}}
 
 // page is what someone's page of a record says is linked to it.
-func (p *pair) page(e *Engine, who int64, object string, id int64) string {
+func (p *linkedPair) page(e *Engine, who int64, object string, id int64) string {
 	p.t.Helper()
 	all, err := e.BoundTo(p.t.Context(), ofPair[who], object, id)
 	if err != nil {
@@ -196,7 +196,7 @@ func (p *pair) page(e *Engine, who int64, object string, id int64) string {
 }
 
 // past is what someone reads in a record's history of what was linked to it, the first last.
-func (p *pair) past(e *Engine, who int64, object string, id int64) string {
+func (p *linkedPair) past(e *Engine, who int64, object string, id int64) string {
 	p.t.Helper()
 	lines, err := e.History(p.t.Context(), ofPair[who], object, id)
 	p.ok(err)
@@ -215,7 +215,7 @@ func (p *pair) past(e *Engine, who int64, object string, id int64) string {
 }
 
 // counts is what every road but the page says of how many are linked: a list, an order, a filter, a total, an export, an agent's read.
-func (p *pair) counts(who int64) string {
+func (p *linkedPair) counts(who int64) string {
 	p.t.Helper()
 	ctx, said := p.t.Context(), []string{}
 	agent, role := *ofPair[who], *ofPair[who]

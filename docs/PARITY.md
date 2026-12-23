@@ -466,6 +466,7 @@ file in `web/e2e/`. A line that names no test is seen on the screen before a rel
 | Line | From | Mark | Where, and how it differs |
 |---|---|---|---|
 | Connect Google or Microsoft 365 | S Z H | Done | `base/engine/gmail.go`, `engine/google.go`, `engine/sync.go`, `engine/calsync.go`; `connections_test.go`, `docs/integrations/GOOGLE.md`. Google is proven on a real account (December 10 and 11, 2026); Microsoft 365 is built (`base/engine/outlook.go`, `engine/microsoft.go`, `providers_test.go`) and has not run in a real tenant |
+| Connect any other mailbox, by IMAP and SMTP | S Z H | Done | `base/engine/imapbox.go`, `smtp.go`, `password.go`; `password_test.go`, `password_mail_test.go`, `password.spec`. With its address and an app password; an address of one's own may send through its own server. Proven against stand-ins, not yet on a real mailbox |
 | Mail logged on records | S H | Done | `engine/capture.go`, `TestCaptureKeepsWhatIsSalesAndNothingElse`; support mail becomes the case's conversation |
 | Send from a record | S H | Done | `engine/compose.go`, `mail.spec`; sent through the connected mailbox, from any address it may write as (`engine/from.go`, `TestOneGmailAndADomainOfOnesOwn`, `alone.spec`): an answer from the one that was written to |
 | Reminder when nobody answers a mail | H | Done | `engine/awaited.go`, `crm/mail.ts`; `TestOneGmailAndADomainOfOnesOwn`, `alone.spec`. Picked beside Send; with no answer by its day, a task to follow up on the record |

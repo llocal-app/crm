@@ -37,6 +37,9 @@ func (e *Engine) connections() {
 		&base.System{Kind: "zoom", Name: "Zoom", Hosts: []string{"zoom.us", ".zoom.us"}, Scopes: zoomScopes, Notes: zoomNotes},
 		&base.System{Kind: "teams", Name: "Teams", Hosts: teamsHosts})
 	e.Joined(func(w *base.Work, b *base.Box) error { return e.with(w).boxJoined(b) })
+	e.Owns(func(ctx context.Context, v *base.Viewer, address string) error {
+		return e.canBeOwn(ctx, v, address, "address")
+	})
 }
 
 func slackNotes(*base.System) []i18n.Msg {
@@ -98,12 +101,16 @@ func (w *work) boxJoined(b *base.Box) error {
 		}
 	}
 	_, domain, _ := strings.Cut(b.Address, "@")
-	if !slices.Contains(base.FreeMailDomains, domain) {
+	// Mail with the company's own domain is never kept, so nobody but an Admin says what that is.
+	if w.V.Admin && !slices.Contains(base.FreeMailDomains, domain) {
 		if err := w.Exec(`INSERT INTO company_domain (domain) VALUES (?) ON CONFLICT DO NOTHING`, domain); err != nil {
 			return err
 		}
 	}
 	reads := []string{"sync_mail", "sync_calendar"}
+	if b.System == "imap" {
+		reads = reads[:1]
+	}
 	if b.Kind == "support" {
 		reads = []string{"fetch_mail"}
 		if b.Team.Valid {
