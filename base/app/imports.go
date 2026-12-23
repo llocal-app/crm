@@ -183,6 +183,10 @@ func (a *App) importRoutes(on shared) {
 
 func (a *App) importTools(on shared) {
 	run := "id integer: the import's id, from list_imports"
+	setup := "the fields and objects its mapping made stay, and the import then says how many of each"
+	if a.E.UndoesWhole() {
+		setup = "what it made in Setup goes too, unless something that stays uses it"
+	}
 	on.Tool("GET /api/setup/imports", kit.Tool{Name: "list_imports", Title: "List the imports",
 		Description: "For an Admin: every import, newest first: its file, its state (receiving, mapping, ready once a trial ran, loading, checking, done, failed, undone), how much " +
 			"of the upload is in, while loading what it is doing (phase: records, links, files or setup) and how far by kind (progress.done of progress.of: records, activities, files), " +
@@ -200,7 +204,7 @@ func (a *App) importTools(on shared) {
 			"will add; no_match says a field is left out because nothing here is like it, and note second with by that another field there fills it. People are matched by email, " +
 			"then by name (matched_by); a record with no owner there is the mover's. Also what it moves by kind (of: records, " +
 			"activities, files), what the mapping has made in Setup (made), the disk it will take against what is free, whether a schedule runs {app}'s work (runs_by_itself: if not, it " +
-			"advances only while a page of {app} is open), and what does not move (automations, reports) to rebuild.",
+			"advances only while a page of {app} is open in a browser), and what does not move (automations, reports) to rebuild.",
 		Input: Args(run)})
 	on.Tool("PUT /api/setup/imports/{id}/mapping", kit.Tool{Name: "map_import", Title: "Change an import's mapping",
 		Description: "For an Admin: saves an import's mapping, the whole of it as import_status gives it, and makes what it says to make (custom objects and fields, picklist values). " +
@@ -254,14 +258,15 @@ func (a *App) importTools(on shared) {
 	on.Tool("GET /api/setup/imports/{id}/report", kit.Tool{Name: "import_report", Title: "Read an import's check",
 		Description: "For an Admin: an import's check, the trial's until the move has loaded. Its line says it at a glance (\"12,418 of 12,431 records came across. 13 need a look.\"; activities, files and setup are counted apart); then " +
 			"each object's count against what the source said (twice: of its updated rows, those the file holds more than once), money totals and what is open by stage on both sides, sampled records compared field by field, the people " +
-			"matched, lookups left empty, and the first refused rows with why. The whole list of refused rows is Setup's CSV.",
+			"matched, lookups left empty, how many records were changed here since (touched), and, where there are any, the first refused rows with why (refused) and what came a little otherwise (left). " +
+			"Neither is there where there is none. The whole list of refused rows is Setup's CSV.",
 		Input: Args(run)})
 	on.Tool("POST /api/setup/imports/{id}/check", kit.Tool{Name: "check_import", Title: "Check an import again",
 		Description: "For an Admin: works a loaded import's check out again from what is here now, after records were fixed.", Input: Args(run)})
 	on.Tool("POST /api/setup/imports/{id}/undo", kit.Tool{Name: "undo_import", Title: "Undo an import",
 		Description: "For an Admin, within 14 days of the move: removes what it made (records, items, files), as work done a slice at a time. Records a person changed or wrote " +
 			"on since, and records something that stays points at, are left and counted. Records that were here before are put back as they were, unless changed here again since; " +
-			"the fields and objects its mapping made stay, and the import then says how many of each. It cannot itself be undone: ask the person first.", Input: Args(run)})
+			setup + ". It cannot itself be undone: ask the person first.", Input: Args(run)})
 	on.Tool("POST /api/setup/sample", kit.Tool{Name: "load_sample_data", Title: "Load the sample data",
 		Description: "For an Admin, while {app} has nothing in it yet: a small made-up company to try it with, " +
 			"dated around today, every record tagged Sample, all of it the person's. While it is in, an import or a pull is refused until " +

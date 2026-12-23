@@ -37,8 +37,8 @@ export function reach(a: AccessSettings, p: Member): Reach[] {
     <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1>
       @if (a()?.people_at === 'llocal') {<a class="btn outbtn" [href]="llocalPeople" target="_blank"><app-i m="people" [s]="18" />{{ t('people.change_at_llocal', 'Add or change at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}
     </header>
-    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when the {app} runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
-    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not the {app}’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, the {app} has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
+    <p class="meta pe-from">{{ t('people.from', 'People, their roles and their teams come from llocal, or from the people file when {app} runs by itself. They are added and changed there; what each role may do is set here, under Access.') }}</p>
+    <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Signing in is not {app}’s: passwords, sessions, single sign-on, IP limits, login history and logging in as someone are kept at llocal. Run by itself, {app} has one person and one password, set where it runs.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>
     @if (failed()) {
       <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('people.failed', 'People didn’t load') }}</h2><p>{{ failed() }}</p><button type="button" class="btn" (click)="load()"><app-i m="refresh" [s]="18" />{{ t('common.try_again', 'Try again') }}</button></div>
     } @else if (!a()) {
@@ -168,8 +168,8 @@ export class SetupPerson {
   protected readonly more = computed(() => {
     const p = this.p()!, name = first(p.name);
     if (p.is_owner || p.roles.includes('admin')) return t('people.more_admin', '{name} is an Admin: everything, always.', { name });
-    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this {app}. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
-    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this {app} gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    if (this.a()!.people_at === 'llocal') return t('people.more', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role on llocal’s People page for this app. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
+    return t('people.more_here', 'There are no permission sets here: to let {name} do more than {roles} allows, give {name} a second role where this app gets its people. Run with llocal-dev, that is its people file: add the role to {name}’s roles there and start it again. Roles add up: a person may do whatever any of their roles may. To change what a role may do for everyone who holds it, use Access.', { name, roles: list(this.titles()) });
   });
 
   constructor() {

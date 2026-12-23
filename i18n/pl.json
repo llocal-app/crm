@@ -1658,7 +1658,7 @@
   "setup.mail_road_none": "Do czasu podłączenia skrzynki odpowiedź zostaje w zgłoszeniu i widać ją na stronie klienta; nie jest wysyłana pocztą",
   "setup.need_mailbox": "Obsługa nie ma prawdziwej skrzynki",
   "setup.need_mailbox_act": "Podłącz skrzynkę",
-  "setup.need_mailbox_why": "Odpowiedzi zostają w tej aplikacji ({app}): klienci czytają je na swojej stronie.",
+  "setup.need_mailbox_why": "Odpowiedzi zostają w tej aplikacji: klienci czytają je na swojej stronie.",
   "setup.page.alerts": "Dziennik alertów",
   "setup.page.capture": "Zapisywanie aktywności",
   "setup.page.erase": "Usuń dane osoby",

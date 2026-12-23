@@ -23,7 +23,7 @@ import { SetupApi } from '../setup/api';
           </ul>
           <a class="btn primary" href="/api/setup/export" download><app-i m="export" [s]="18" />{{ t('export.bundle.get', 'Download the bundle') }}</a>
           @if (kept.value(); as n) {<form class="mv-act" method="post" action="/api/setup/export"><button class="btn">{{ t('export.kept', 'With the {n} kept from you', { n }) }}</button><app-info [text]="t('export.kept.what', 'Notes and records kept to a team or a role you aren’t in. The first download leaves them out. This one has them, each with whom it is kept to, and the audit trail says you took it.')" /></form>}
-          <p class="meta">{{ t('export.bundle.back', 'To load one back, here or into another {app} of this kind, drop it on Import: it is tried, moved and checked like any move.') }} <a routerLink="/setup/import">{{ t('export.bundle.import', 'Go to Import') }}</a></p>
+          <p class="meta">{{ t('export.bundle.back', 'To load one back, here or into another app of this kind, drop it on Import: it is tried, moved and checked like any move.') }} <a routerLink="/setup/import">{{ t('export.bundle.import', 'Go to Import') }}</a></p>
         </section>
         <section class="card mv-ex" [attr.aria-label]="t('export.csv', 'Spreadsheets')">
           <h2><span class="mv-ico csv"><app-i m="doc" [s]="20" /></span>{{ t('export.csv', 'Spreadsheets') }}</h2>

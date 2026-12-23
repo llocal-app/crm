@@ -101,7 +101,7 @@ const specials = ['activity', 'file'];
                   <input type="text" [value]="om.defaults?.[n.field] ?? ''" [attr.aria-label]="t('move.map.need_give', 'The {field} those that lack one are given', { field: n.label })" [placeholder]="t('move.map.need_type', 'One for those that lack it')" (change)="give(om, n, '=' + $any($event.target).value)" />
                 }
               </span>
-              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This {app} won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This {app} won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
+              @if (edit) {<span class="mv-notes">@if (!om.defaults?.[n.field]) {<app-late>{{ t('move.map.need_why', 'This app won’t keep one without it: give a value, or the column it is in.') }}</app-late>} @else {<span class="mv-quiet"><app-i m="done" [s]="14" [b]="true" />{{ t('move.map.need_given_now', 'This app won’t keep one without it: those that lack one are given this.') }}</span>}</span>}
             </li>
           }
         }
@@ -238,7 +238,7 @@ const specials = ['activity', 'file'];
                 <app-i m="then" [s]="16" />
                 <span class="mv-to"><span class="mv-slot">@if (g.is_matched) {<app-face [name]="g.name" [team]="true" size="sm" />}</span>
                   <span class="mv-fixed"><b>{{ g.is_matched ? t('move.people.team_here', 'The team {name} here', { name: g.name }) : t('move.people.no_team', 'No team of that name here') }}</b></span></span>
-                @if (!g.is_matched) {<span class="mv-notes"><span class="mv-quiet">{{ api.cat()?.alone ? t('move.people.team_alone', 'Its records come with no team: a {app} run by itself has none. It stays on To rebuild with its people.') : t('move.people.team_note', 'Its records come with no team. Teams are made at llocal: make one named {name} first to keep them together.', { name: g.name }) }}</span></span>}
+                @if (!g.is_matched) {<span class="mv-notes"><span class="mv-quiet">{{ api.cat()?.alone ? t('move.people.team_alone', 'Its records come with no team: an app run by itself has none. It stays on To rebuild with its people.') : t('move.people.team_note', 'Its records come with no team. Teams are made at llocal: make one named {name} first to keep them together.', { name: g.name }) }}</span></span>}
               </li>
             }
           </ul>

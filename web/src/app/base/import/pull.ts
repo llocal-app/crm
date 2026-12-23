@@ -22,13 +22,13 @@ import { Secret } from '../marks/secret';
     <div class="mv">
       @if (api.cat()?.sample) {<app-sample-note />}
       @if (!v || !w) {
-        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', 'The {app} doesn’t pull from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
+        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', '{app, upper} doesn’t pull from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
       } @else if (sealing() === undefined) {
         <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2]; track b) {<span class="skel" [style.width.%]="40 + b * 15"></span>}</div>
       } @else if (!sealing()) {
         <app-move-track [steps]="steps()" />
-        <div class="card state" role="alert"><app-i m="internal" [s]="24" /><h2>{{ t('pull.no_keys', 'This {app} can’t keep secrets yet') }}</h2>
-          <p>{{ t('pull.no_keys.who', 'A key you paste is locked with a secret the {app} is given when it starts, and it has none. On llocal, ask llocal to switch keys on for this {app}; run by itself, whoever starts it sets one. Then come back here.') }}</p>
+        <div class="card state" role="alert"><app-i m="internal" [s]="24" /><h2>{{ t('pull.no_keys', 'This app can’t keep secrets yet') }}</h2>
+          <p>{{ t('pull.no_keys.who', 'A key you paste is locked with a secret {app} is given when it starts, and it has none. On llocal, ask llocal to switch keys on for this app; run by itself, whoever starts it sets one. Then come back here.') }}</p>
           <a class="btn primary" routerLink="/setup/import"><app-i m="attach" [s]="18" />{{ t('pull.no_keys.file', 'Move by file instead') }}</a></div>
       } @else {
         <app-move-track [steps]="steps()" />
