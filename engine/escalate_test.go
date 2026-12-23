@@ -35,11 +35,14 @@ func (s *theTracker) AsUs(_ context.Context, _, tool string, args any) (string, 
 func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	e := start(t)
 	there := &theTracker{answers: map[string]string{
-		"list_projects": `{"records": [{"key": "PAY", "name": "Payments", "types": ["Story", "Bug"]}, {"key": "WEB", "name": "Web shop", "types": ["Task"]}], "priorities": ["Highest", "High", "Medium", "Low", "Lowest"]}`,
-		"add_issue":     `{"key": "WEB-7", "issues": [{"id": 70, "key": "WEB-7"}]}`,
-		"bind_record":   `{"record": {"id": 70, "key": "WEB-7", "title": "Oven won't heat", "address": "/browse/WEB-7"}, "stand": {"tone": "todo"}}`,
-		"hear_bound":    `{"is_bound": true}`,
-		"read_bound":    `{"ids": [70], "records": [{"id": 70, "key": "WEB-7", "title": "Oven won't heat", "status": "Won't Do", "address": "/browse/WEB-7", "tone": "dropped"}]}`,
+		"list_projects":    `{"records": [{"key": "PAY", "name": "Payments", "types": ["Story", "Bug"], "bug": "Bug"}, {"key": "WEB", "name": "Web shop", "types": ["Task"]}], "priorities": ["Highest", "High", "Medium", "Low", "Lowest"]}`,
+		"read_issue_needs": `{"fields": [{"name": "found_in__c", "label": "Found in", "type": "picklist", "values": [{"value": "Shop", "label": "Shop"}]}]}`,
+		"search":           `[{"id": 70, "object": "issue", "key": "WEB-7", "title": "Oven won't heat"}]`,
+		"add_comment":      `{}`,
+		"add_issue":        `{"key": "WEB-7", "issues": [{"id": 70, "key": "WEB-7"}]}`,
+		"bind_record":      `{"record": {"id": 70, "key": "WEB-7", "title": "Oven won't heat", "address": "/browse/WEB-7"}, "stand": {"tone": "todo"}}`,
+		"hear_bound":       `{"is_bound": true}`,
+		"read_bound":       `{"ids": [70], "records": [{"id": 70, "key": "WEB-7", "title": "Oven won't heat", "status": "Won't Do", "address": "/browse/WEB-7", "tone": "dropped"}]}`,
 	}}
 	e.Siblings = there
 	ok(t, e.AskLinked(ctx))
@@ -47,19 +50,52 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	kase := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Oven won't heat", "description": "It stopped.\n# 1 oven of 3\nAsk [@Ana](mention:1)", "priority": "Urgent", "account_id": acme, "owner_team_id": 2}))(t)
 	other := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Same oven", "account_id": acme, "owner_team_id": 2}))(t)
 
-	is := must(e.Escalate(ctx, cy, kase, Escalation{Project: "WEB", Type: "Task"}))(t)
+	if first := must(e.Escalating(ctx, cy, kase, "", ""))(t); first.Project != "PAY" || first.Type != "Bug" || first.Needs[0].Label != "Found in" {
+		t.Errorf("a team's first escalation starts with %+v", first.Where)
+	}
+	is := must(e.Escalate(ctx, cy, kase, Escalation{Project: "WEB", Type: "Task", Fields: map[string]any{"found_in__c": "Shop", "summary": "Not this"}}))(t)
 	if is.Key != "WEB-7" || is.Address != "https://projects.example/browse/WEB-7" {
 		t.Errorf("the issue is %+v", is)
 	}
 	made := there.asked[slices.IndexFunc(there.asked, func(s string) bool { return strings.Contains(s, "add_issue") })]
-	if want := `Cy Marsh add_issue {"issues":[{"description":"\u003e It stopped.\n\u003e\n\u003e \\# 1 oven of 3\n\u003e\n\u003e Ask \\[@Ana\\](mention:1)","priority":"Highest","project":"WEB","summary":"Oven won't heat","type":"Task"}]}`; made != want {
+	if want := `Cy Marsh add_issue {"issues":[{"description":"\u003e It stopped.\n\u003e\n\u003e \\# 1 oven of 3\n\u003e\n\u003e Ask \\[@Ana\\](mention:1)","found_in__c":"Shop","priority":"Highest","project":"WEB","summary":"Oven won't heat","type":"Task"}]}`; made != want {
 		t.Errorf("the issue was made with\n%s\nwant\n%s", made, want)
 	}
 	if strings.Contains(strings.Join(there.asked, " "), "Acme") {
 		t.Errorf("the customer's name went along: %v", there.asked)
 	}
-	if next := must(e.Escalating(ctx, cy, other))(t); next.Project != "WEB" || next.Type != "Task" || next.Priority != "Medium" {
-		t.Errorf("the team's next one starts with %+v", next.Escalation)
+	if next := must(e.Escalating(ctx, cy, other, "", ""))(t); next.Project != "WEB" || next.Type != "Task" || next.Priority != "Medium" {
+		t.Errorf("the team's next one starts with %+v", next)
+	}
+
+	fresh := must(e.Create(ctx, cy, "case", map[string]any{"subject": "The oven won't heat at all", "owner_team_id": 2}))(t)
+	if like := must(e.IssuesLike(ctx, cy, fresh))(t); len(like) != 1 || like[0].Key != "WEB-7" {
+		t.Errorf("issues like it are %+v", like)
+	}
+	there.asked = nil
+	_ = must(e.LinkCase(ctx, cy, fresh, "web-7", "> It is cold"))(t)
+	if want := `Cy Marsh add_comment {"body":"\u003e It is cold","key":"WEB-7"}`; there.asked[len(there.asked)-1] != want {
+		t.Errorf("linking said there\n%s\nwant\n%s", there.asked[len(there.asked)-1], want)
+	}
+
+	step := base.FlowSpec{Name: "Hand on", Object: "case", Trigger: "by_hand", Steps: []base.Step{{Do: "escalate", Own: &EscalateStep{Project: "WEB", Type: "Task"}}}}
+	if _, err := e.SaveFlow(ctx, ana, step); err == nil || !strings.Contains(fmt.Sprint(err.(*base.Error).Fields), "steps.0.fields.found_in__c") {
+		t.Errorf("a step that says nothing of what the project needs: %v", err)
+	}
+	step.Steps[0].Own = &EscalateStep{Project: "WEB", Type: "Task", Fields: map[string]any{"found_in__c": "Shop"}}
+	hand := must(e.SaveFlow(ctx, ana, step))(t)
+	ok(t, e.SwitchFlow(ctx, ana, hand, true, 0))
+	cold := must(e.Create(ctx, cy, "case", map[string]any{"subject": "Cold oven", "priority": "Low", "owner_team_id": 2}))(t)
+	there.asked = nil
+	for range 2 {
+		_ = must(e.RunFlow(ctx, ana, hand, []int64{cold}, nil))(t)
+		e.drain(t)
+	}
+	if want := `The CRM add_issue {"issues":[{"description":"","found_in__c":"Shop","priority":"Low","project":"WEB","reporter":"a","summary":"Cold oven","type":"Task"}]}`; !slices.Contains(there.asked, want) {
+		t.Errorf("the step asked for\n%s\nwant\n%s", strings.Join(there.asked, "\n"), want)
+	}
+	if n := e.count(t, `SELECT count(*) FROM bond WHERE record_id = ?`, cold); n != 1 {
+		t.Errorf("run twice, the step linked %d issues", n)
 	}
 
 	for _, x := range []struct {

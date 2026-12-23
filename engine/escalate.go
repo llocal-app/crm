@@ -5,10 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 
 	base "github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
@@ -56,6 +59,7 @@ func (e *Engine) escalations() {
 	tells := func(words string) []base.Step {
 		return []base.Step{{Do: "tell", Owner: true, Message: words}, {Do: "tell", Field: "escalated_by_id", If: "EscalatedById <> OwnerId", Message: words}}
 	}
+	e.escalateStep()
 	e.ReadyOn("fix_released", base.FlowSpec{Name: "Tell support when a fix is out", Object: "case", Trigger: "issue_released", Terms: base.Terms{Alone: true},
 		Steps: tells("The fix for “{{Subject}}” is out. Let the customer know.")})
 	e.ReadyOn("fix_dropped", base.FlowSpec{Name: "Tell support when no fix is coming", Object: "case", Trigger: "issue_moved", Detail: base.Detail{Own: &IssueMoved{To: "dropped"}}, Terms: base.Terms{Alone: true},
@@ -119,27 +123,92 @@ func (e *Engine) fromTracker(b *base.Work, record int64, words base.Prose) (int6
 }
 
 type Escalation struct {
-	Project     string      `json:"project"`
-	Type        string      `json:"type"`
-	Summary     string      `json:"summary"`
-	Description *base.Prose `json:"description"`
-	Priority    string      `json:"priority"`
+	Project     string         `json:"project"`
+	Type        string         `json:"type"`
+	Summary     string         `json:"summary"`
+	Description *base.Prose    `json:"description"`
+	Priority    string         `json:"priority"`
+	Fields      map[string]any `json:"fields,omitempty"` // what else the project needs, by the names in Where.Needs
 }
 
-type Escalating struct {
-	Escalation
-	Words      any      `json:"description"` // the quotation: a document for a screen, Markdown for an agent
+// Where is where a case may go as the person, or as this app with nobody there, and what is needed of it at Project.
+type Where struct {
+	Project    string   `json:"project"`
+	Type       string   `json:"type"`
 	Projects   []Takes  `json:"projects"`
 	Priorities []string `json:"priorities"`
+	Needs      []Need   `json:"needs"`
 }
 
 type Takes struct {
 	Key   string   `json:"key"`
 	Name  string   `json:"name"`
 	Types []string `json:"types"`
+	Bug   string   `json:"bug,omitempty"`
 }
 
-func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64) (*Escalating, error) {
+type Need struct {
+	Name   string       `json:"name"`
+	Label  string       `json:"label"`
+	Type   string       `json:"type"`
+	Help   string       `json:"help,omitempty"`
+	Values []base.Value `json:"values,omitempty"`
+}
+
+type Escalating struct {
+	Where
+	Summary  string `json:"summary"`
+	Words    any    `json:"description"` // the quotation: a document for a screen, Markdown for an agent
+	Priority string `json:"priority"`
+	Files    int    `json:"files,omitempty"` // which stay with the case
+	quoted   *base.Prose
+}
+
+// EscalatesTo starts with a type and a project asked for, and offers what is broken as a bug where none is.
+func (e *Engine) EscalatesTo(ctx context.Context, v *base.Viewer, project, typ string) (*Where, error) {
+	if err := e.LinkedTo(tracker); err != nil {
+		return nil, err
+	}
+	ask := func(tool string, args map[string]any, into any) error {
+		said, err := "", error(nil)
+		if v.Present() {
+			said, err = e.Siblings.AsThem(ctx, v, tracker, tool, args)
+		} else {
+			said, err = e.Siblings.AsUs(ctx, tracker, tool, args)
+		}
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal([]byte(said), into)
+	}
+	var there struct {
+		Records    []Takes
+		Priorities []string
+	}
+	if err := ask("list_projects", map[string]any{"takes_issues": true}, &there); err != nil {
+		return nil, err
+	}
+	if len(there.Records) == 0 {
+		return nil, base.Refusing(403, i18n.T("escalate.nowhere", "There’s no project there you may make an issue in."))
+	}
+	at := there.Records[max(0, slices.IndexFunc(there.Records, func(p Takes) bool { return p.Key == project }))]
+	out := &Where{Project: at.Key, Type: typ, Projects: there.Records, Priorities: there.Priorities, Needs: []Need{}}
+	if !slices.Contains(at.Types, typ) {
+		if out.Type = at.Bug; out.Type == "" && len(at.Types) > 0 {
+			out.Type = at.Types[0]
+		}
+	}
+	var needs struct{ Fields []Need }
+	err := ask("read_issue_needs", map[string]any{"key": out.Project, "type": out.Type}, &needs)
+	if len(needs.Fields) > 0 {
+		out.Needs = needs.Fields
+	}
+	return out, err
+}
+
+// Escalating fills an escalation in: the case's subject, what the customer wrote as a quotation, its priority, and where the
+// team sent its last one, unless another place is asked for.
+func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64, project, typ string) (*Escalating, error) {
 	row, err := e.Get(ctx, v, "case", id, []string{"subject", "description", "priority", "owner_team_id"})
 	if err != nil {
 		return nil, err
@@ -147,54 +216,47 @@ func (e *Engine) Escalating(ctx context.Context, v *base.Viewer, id int64) (*Esc
 	if !e.MayChange(ctx, v, "case", id) {
 		return nil, base.Refusing(403, i18n.T("escalate.cant", "You can’t change this case, so you can’t escalate it."))
 	}
-	if err := e.LinkedTo(tracker); err != nil {
-		return nil, err
-	}
-	out := &Escalating{}
-	said, err := e.Siblings.AsThem(ctx, v, tracker, "list_projects", map[string]any{"takes_issues": true})
-	if err != nil {
-		return nil, err
-	}
-	var there struct {
-		Records    []Takes
-		Priorities []string
-	}
-	if err := json.Unmarshal([]byte(said), &there); err != nil {
-		return nil, err
-	}
-	if out.Projects, out.Priorities = there.Records, there.Priorities; len(out.Projects) == 0 {
-		return nil, base.Refusing(403, i18n.T("escalate.nowhere", "There’s no project there you may make an issue in."))
-	}
-	words := base.Str(row["description"])
-	if words == "" {
-		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT i.body FROM support_case s JOIN item i ON i.conversation_id = s.conversation_id WHERE s.id = ? AND i.direction = 'in' ORDER BY i.occurred_at, i.id LIMIT 1`, id).Scan(&words), sql.ErrNoRows); err != nil {
+	if project == "" {
+		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT project, type FROM escalated WHERE team_id = ?`, row["owner_team_id"]).Scan(&project, &typ), sql.ErrNoRows); err != nil {
 			return nil, err
 		}
 	}
-	quoted := base.Prose(quotation(words))
-	out.Summary, out.Description = base.Str(row["subject"]), &quoted
-	if out.Words, err = e.RichFor(ctx, v, string(quoted)); err != nil {
+	where, err := e.EscalatesTo(ctx, v, project, typ)
+	if err != nil {
 		return nil, err
 	}
-	if n := len(out.Priorities); n > 0 {
-		steps := map[string]int{"Urgent": 0, "High": max(0, (n-1)/2-1), "Low": min(n-1, (n-1)/2+1)}
-		at, known := steps[base.Str(row["priority"])]
-		if !known {
-			at = (n - 1) / 2
+	out := &Escalating{Where: *where, Summary: base.Str(row["subject"]), Priority: nearest(where.Priorities, base.Str(row["priority"]))}
+	if out.quoted, err = e.words(ctx, id, base.Str(row["description"])); err != nil {
+		return nil, err
+	}
+	if out.Words, err = e.RichFor(ctx, v, string(*out.quoted)); err != nil {
+		return nil, err
+	}
+	return out, e.DB().QueryRowContext(ctx, `SELECT count(*) FROM support_case s JOIN item i ON i.conversation_id = s.conversation_id JOIN file f ON f.item_id = i.id WHERE s.id = ?`, id).Scan(&out.Files)
+}
+
+// words are the customer's on a case, as a quotation: its description, or else their first message.
+func (e *Engine) words(ctx context.Context, id int64, said string) (*base.Prose, error) {
+	if said == "" {
+		if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT i.body FROM support_case s JOIN item i ON i.conversation_id = s.conversation_id WHERE s.id = ? AND i.direction = 'in' ORDER BY i.occurred_at, i.id LIMIT 1`, id).Scan(&said), sql.ErrNoRows); err != nil {
+			return nil, err
 		}
-		out.Priority = out.Priorities[at]
 	}
-	if err := base.Ignore(e.DB().QueryRowContext(ctx, `SELECT project, type FROM escalated WHERE team_id = ?`, row["owner_team_id"]).Scan(&out.Project, &out.Type), sql.ErrNoRows); err != nil {
-		return nil, err
+	quoted := base.Prose(quotation(said))
+	return &quoted, nil
+}
+
+// nearest is a case's priority among those the issues have, the highest first.
+func nearest(theirs []string, ours string) string {
+	n := len(theirs)
+	if n == 0 {
+		return ""
 	}
-	at := out.Projects[0]
-	if i := slices.IndexFunc(out.Projects, func(p Takes) bool { return p.Key == out.Project }); i >= 0 {
-		at = out.Projects[i]
+	at, known := map[string]int{"Urgent": 0, "High": max(0, (n-1)/2-1), "Low": min(n-1, (n-1)/2+1)}[ours]
+	if !known {
+		at = (n - 1) / 2
 	}
-	if out.Project = at.Key; !slices.Contains(at.Types, out.Type) && len(at.Types) > 0 {
-		out.Type = at.Types[0]
-	}
-	return out, nil
+	return theirs[at]
 }
 
 // quotation is what a customer wrote, as a document that quotes it: nothing they typed can be anything but words in it.
@@ -218,38 +280,29 @@ func quotation(words string) string {
 }
 
 func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Escalation) (*base.LinkedRecord, error) {
-	draft, err := e.Escalating(ctx, v, id)
+	draft, err := e.Escalating(ctx, v, id, in.Project, in.Type)
 	if err != nil {
 		return nil, err
 	}
 	in.Project, in.Summary, in.Priority = cmp.Or(in.Project, draft.Project), cmp.Or(strings.TrimSpace(in.Summary), draft.Summary), cmp.Or(in.Priority, draft.Priority)
 	if in.Type = cmp.Or(in.Type, draft.Type); in.Description == nil {
-		in.Description = draft.Description
+		in.Description = draft.quoted
 	}
-	words, err := base.Abroad(ctx, e.DB(), *in.Description)
+	values, err := e.issueOf(ctx, in)
 	if err != nil {
 		return nil, err
-	}
-	values := map[string]any{"project": in.Project, "type": in.Type, "summary": in.Summary, "description": words}
-	if in.Priority != "" {
-		values["priority"] = in.Priority
 	}
 	said, err := e.Siblings.AsThem(ctx, v, tracker, "add_issue", map[string]any{"issues": []any{values}})
 	if err != nil {
 		return nil, err
 	}
-	var made struct {
-		Issues []struct {
-			ID  int64
-			Key string
-		}
-	}
-	if err := json.Unmarshal([]byte(said), &made); err != nil {
+	made, err := issueMade(said)
+	if err != nil {
 		return nil, err
 	}
-	is, err := e.Bind(ctx, v, "case", id, tracker, issue, made.Issues[0].ID)
+	is, err := e.BindMade(ctx, v, "case", id, tracker, issue, made.ID)
 	if err != nil {
-		return nil, base.Refusing(http.StatusBadGateway, i18n.T("escalate.unlinked", "{key} was made, but linking it to this case failed: {why} Link it as an issue that exists.", "key", made.Issues[0].Key, "why", err.Error()))
+		return nil, base.Refusing(http.StatusBadGateway, i18n.T("escalate.unlinked", "{key} was made, but linking it to this case failed: {why} Link it as an issue that exists.", "key", made.Key, "why", err.Error()))
 	}
 	return is, e.Write(ctx, v, func(w *base.Work) error {
 		return w.Exec(`INSERT INTO escalated (team_id, project, type) SELECT owner_team_id, ?, ? FROM record WHERE id = ? AND owner_team_id IS NOT NULL
@@ -257,15 +310,195 @@ func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Esca
 	})
 }
 
-func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string) (*base.LinkedRecord, error) {
+// issueOf is an escalation as the app that keeps issues takes a new one. The names the form has are its own, whatever a project calls a field.
+func (e *Engine) issueOf(ctx context.Context, in Escalation) (map[string]any, error) {
+	words, err := base.Abroad(ctx, e.DB(), *in.Description)
+	if err != nil {
+		return nil, err
+	}
+	values := map[string]any{}
+	maps.Copy(values, in.Fields)
+	maps.Copy(values, map[string]any{"project": in.Project, "type": in.Type, "summary": in.Summary, "description": words})
+	if in.Priority != "" {
+		values["priority"] = in.Priority
+	}
+	return values, nil
+}
+
+type madeIssue struct {
+	ID    int64      `json:"id"`
+	Key   string     `json:"key"`
+	Stand base.Stand `json:"stand"`
+}
+
+func issueMade(said string) (madeIssue, error) {
+	var made struct{ Issues []madeIssue }
+	err := json.Unmarshal([]byte(said), &made)
+	if err == nil && len(made.Issues) == 0 {
+		err = errors.New("no issue was made")
+	}
+	if err != nil {
+		return madeIssue{}, err
+	}
+	return made.Issues[0], nil
+}
+
+// LinkCase links a case to an issue there is, by its key, and puts words of the case on it as the person's comment there.
+func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string, words base.Prose) (*base.LinkedRecord, error) {
+	key = strings.TrimSpace(key)
 	found, err := e.FindThere(ctx, v, tracker, key, issue)
 	if err != nil {
 		return nil, err
 	}
 	for _, one := range found {
-		if strings.EqualFold(one.Key, strings.TrimSpace(key)) {
-			return e.Bind(ctx, v, "case", id, tracker, issue, one.ID)
+		if !strings.EqualFold(one.Key, key) {
+			continue
 		}
+		is, err := e.Bind(ctx, v, "case", id, tracker, issue, one.ID)
+		if err != nil {
+			return nil, err
+		}
+		said, err := base.Abroad(ctx, e.DB(), words)
+		if err == nil && said != "" {
+			_, err = e.Siblings.AsThem(ctx, v, tracker, "add_comment", map[string]any{"key": one.Key, "body": said})
+		}
+		if err != nil {
+			err = base.Refusing(http.StatusBadGateway, i18n.T("escalate.unsaid", "It is linked to {key}, but what the customer wrote couldn’t be put there: {why}", "key", one.Key, "why", err.Error()))
+		}
+		return is, err
 	}
 	return nil, base.Refusing(http.StatusNotFound, i18n.T("escalate.no_issue", "There’s no issue {key} you may read there.", "key", key))
+}
+
+// IssuesLike are those that may be about the same as a case, those that share most of its subject's longer words first.
+func (e *Engine) IssuesLike(ctx context.Context, v *base.Viewer, id int64) ([]base.LinkedRecord, error) {
+	row, err := e.Get(ctx, v, "case", id, []string{"subject"})
+	if err != nil {
+		return nil, err
+	}
+	words := slices.DeleteFunc(strings.FieldsFunc(strings.ToLower(base.Str(row["subject"])), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), func(w string) bool { return len([]rune(w)) < 4 })
+	slices.SortStableFunc(words, func(a, b string) int { return len(b) - len(a) })
+	all, shares := []base.LinkedRecord{}, map[int64]int{}
+	for _, word := range slices.Compact(words)[:min(4, len(slices.Compact(words)))] {
+		found, err := e.FindThere(ctx, v, tracker, word, issue)
+		if err != nil {
+			return nil, err
+		}
+		for _, one := range found {
+			if shares[one.ID]++; shares[one.ID] == 1 {
+				all = append(all, one)
+			}
+		}
+	}
+	slices.SortStableFunc(all, func(a, b base.LinkedRecord) int { return shares[b.ID] - shares[a.ID] })
+	return all[:min(8, len(all))], nil
+}
+
+// EscalateStep is a flow's escalation: what the button does, with nobody there. Without a priority it is as near the case's as there is.
+type EscalateStep struct {
+	Project  string         `json:"project,omitempty"`
+	Type     string         `json:"type,omitempty"`
+	Priority string         `json:"priority,omitempty"`
+	Fields   map[string]any `json:"fields,omitempty"`
+}
+
+func (e *Engine) escalateStep() {
+	e.Step("escalate", base.StepKind{Own: func() any { return new(EscalateStep) }, Do: doEscalate,
+		Across:  func(any) string { return tracker },
+		Outside: func(base.Step) func(*base.Doing) (string, error) { return e.escalateAhead },
+		Check: func(k *base.Checking) {
+			if k.Object().Name != "case" {
+				k.Bad("", base.Refusing(400, i18n.T("flow.escalate_cases", "Only a case is escalated.")))
+			}
+			if k.Step().Own.(*EscalateStep).Project == "" {
+				k.Bad("project", base.Refusing(400, i18n.T("flow.escalate_project", "Say which project it goes to.")))
+			}
+		},
+		Fits: func(ctx context.Context, v *base.Viewer, of any) (wrong []base.FieldError, err error) {
+			own := of.(*EscalateStep)
+			if own.Project == "" {
+				return nil, nil
+			}
+			where, err := e.EscalatesTo(ctx, v, own.Project, own.Type)
+			if err != nil {
+				return nil, err
+			}
+			if where.Project != own.Project {
+				return []base.FieldError{base.WrongAs("project", base.Refusing(400, i18n.T("flow.escalate_gone", "You can’t make issues in {project}: choose another project.", "project", own.Project)))}, nil
+			}
+			for _, need := range where.Needs {
+				if v := own.Fields[need.Name]; v == nil || v == "" {
+					wrong = append(wrong, base.WrongAs("fields."+need.Name, base.Refusing(400, i18n.T("flow.escalate_needs", "{project} needs {field} of every {type}.", "project", own.Project, "field", need.Label, "type", where.Type))))
+				}
+			}
+			return wrong, nil
+		}})
+}
+
+func (e *Engine) hasIssue(ctx context.Context, q base.Queryer, id int64) bool {
+	return e.Exists(ctx, q, `SELECT 1 FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND gone_at IS NULL`, id, tracker, issue) == nil
+}
+
+func (e *Engine) escalateAhead(d *base.Doing) (string, error) {
+	own, id := d.Step().Own.(*EscalateStep), d.Record()
+	if e.hasIssue(d.Ctx, d.Q, id) {
+		return "", nil
+	}
+	where, err := e.EscalatesTo(d.Ctx, nil, own.Project, own.Type)
+	if err != nil {
+		return "", err
+	}
+	in := Escalation{Project: own.Project, Type: where.Type, Fields: own.Fields}
+	var said, urgent string
+	var reporter sql.NullString
+	if err := d.Q.QueryRowContext(d.Ctx, `SELECT coalesce(s.subject, ''), coalesce(s.description, ''), coalesce(s.priority, ''), (SELECT u.llocal_id FROM _user u WHERE u.gone_at IS NULL AND u.id = coalesce(nullif(?, 0), r.owner_id))
+		FROM support_case s JOIN record r ON r.id = s.id WHERE s.id = ?`, d.Person(), id).Scan(&in.Summary, &said, &urgent, &reporter); err != nil {
+		return "", err
+	}
+	in.Priority = cmp.Or(own.Priority, nearest(where.Priorities, urgent))
+	if in.Description, err = e.words(d.Ctx, id, said); err != nil {
+		return "", err
+	}
+	values, err := e.issueOf(d.Ctx, in)
+	if err != nil {
+		return "", err
+	}
+	if reporter.Valid {
+		values["reporter"] = reporter.String
+	}
+	answer, err := e.Siblings.AsUs(d.Ctx, tracker, "add_issue", map[string]any{"issues": []any{values}})
+	if err != nil {
+		return "", err
+	}
+	made, err := issueMade(answer)
+	if err != nil {
+		return "", err
+	}
+	if made.Stand, err = e.AskBound(d.Ctx, "case", id, tracker, issue, made.ID); err != nil {
+		return "", err
+	}
+	kept, err := json.Marshal(made)
+	return string(kept), err
+}
+
+func doEscalate(d *base.Doing) error {
+	if d.Dry {
+		d.Tells(i18n.T("flow.would.escalate", "Would escalate it to {project}", "project", d.Step().Own.(*EscalateStep).Project))
+		return nil
+	}
+	said, err := d.Ahead()
+	if err != nil {
+		return err
+	}
+	if said == "" {
+		d.Idle()
+		d.Tells(i18n.T("flow.did.escalated", "It has an issue already"))
+		return nil
+	}
+	var made madeIssue
+	if err := json.Unmarshal([]byte(said), &made); err != nil {
+		return err
+	}
+	d.Tells(i18n.T("flow.did.escalate", "Escalated it to {project}", "project", d.Step().Own.(*EscalateStep).Project))
+	return d.W.KeepMade("case", d.Record(), tracker, issue, made.ID, made.Stand)
 }
