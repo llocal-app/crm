@@ -283,7 +283,7 @@ func TestEveryChangeSaysWhereToLook(t *testing.T) {
 		if method == "GET" {
 			continue
 		}
-		if !c.api.Shows(method, route) {
+		if c.api.Shows(method, route) == "" {
 			t.Errorf("%s (%s %s) says nowhere a person sees what it did: give its route a page in pages.go", tool.Name, method, route)
 		}
 	}
