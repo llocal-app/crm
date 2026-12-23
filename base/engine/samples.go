@@ -102,7 +102,7 @@ func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err err
 		if err != nil {
 			return linked, err
 		}
-		there, err := e.FindThere(ctx, v, p.App, p.Kind, p.Words)
+		there, err := e.FindThere(ctx, v, p.App, p.Words, p.Kind)
 		if err != nil {
 			return linked, err
 		}

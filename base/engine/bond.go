@@ -158,15 +158,18 @@ func (e *Engine) Readable(ctx context.Context, v *Viewer, object string, ids []i
 	return idsIn(ctx, e.Reader(ctx), query, args...)
 }
 
-// readThere asks as whoever looks. One that is left out they may not read there.
-func (e *Engine) readThere(ctx context.Context, v *Viewer, app *Sibling, kind string, ids []int64) (map[int64]There, error) {
-	out := map[int64]There{}
+// ReadThere asks as whoever looks. One that is left out they may not read there.
+func (e *Engine) ReadThere(ctx context.Context, v *Viewer, app, kind string, ids []int64) (map[int64]There, error) {
+	to, out := e.sibling(app), map[int64]There{}
+	if to == nil {
+		return nil, notLinked()
+	}
 	if !v.Present() {
 		return out, nil
 	}
 	for most := introducedMost; len(ids) > 0; {
 		some := ids[:min(most, len(ids))]
-		said, err := e.Siblings.AsThem(ctx, v, app.Slug, "read_bound", map[string]any{"object": kind, "ids": some})
+		said, err := e.Siblings.AsThem(ctx, v, app, "read_bound", map[string]any{"object": kind, "ids": some})
 		var no *Error
 		switch {
 		case errors.As(err, &no) && no.Status == AnsweredNo && most > 1:
@@ -184,7 +187,7 @@ func (e *Engine) readThere(ctx context.Context, v *Viewer, app *Sibling, kind st
 			return nil, err
 		}
 		for _, one := range read.Records {
-			out[one.ID] = app.has(one, kind)
+			out[one.ID] = to.has(one, kind)
 		}
 	}
 	return out, nil
@@ -256,7 +259,7 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 	for i, x := range rows {
 		ids[i] = x.there
 	}
-	now, err := e.readThere(ctx, v, app, b.Kind, ids)
+	now, err := e.ReadThere(ctx, v, b.App, b.Kind, ids)
 	one.Silent = err != nil
 	for _, x := range rows {
 		is, reads := now[x.there]
@@ -382,10 +385,6 @@ func (e *Engine) seesBond(ctx context.Context, v *Viewer, of string, record int6
 // Whoever can't read the other is told of no bond. With no record there, it clears away what is lost.
 func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) error {
 	b, err := e.bond(object, app, kind)
-	to := e.sibling(app)
-	if err == nil && to == nil {
-		err = notLinked()
-	}
 	if err == nil {
 		err = b.May(ctx, v, record)
 	}
@@ -398,7 +397,7 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 			return w.Exec(`DELETE FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND gone_at IS NOT NULL AND id IN (SELECT bond_id FROM bond_reader WHERE user_id = ?)`, record, app, kind, v.Self())
 		})
 	}
-	now, err := e.readThere(ctx, v, to, kind, []int64{there})
+	now, err := e.ReadThere(ctx, v, app, kind, []int64{there})
 	if err != nil {
 		return err
 	}

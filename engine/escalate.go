@@ -230,7 +230,7 @@ func (e *Engine) Escalate(ctx context.Context, v *base.Viewer, id int64, in Esca
 }
 
 func (e *Engine) LinkCase(ctx context.Context, v *base.Viewer, id int64, key string) (*base.There, error) {
-	found, err := e.FindThere(ctx, v, tracker, issue, key)
+	found, err := e.FindThere(ctx, v, tracker, key, issue)
 	if err != nil {
 		return nil, err
 	}

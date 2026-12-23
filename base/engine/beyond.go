@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -35,7 +36,7 @@ func (e *Engine) ToolsThere(ctx context.Context, v *Viewer, app, tool string) ([
 	return all, json.Unmarshal([]byte(said), &all)
 }
 
-func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, kind, words string) ([]There, error) {
+func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, words string, kinds ...string) ([]There, error) {
 	s := e.sibling(app)
 	if s == nil {
 		return nil, notLinked()
@@ -44,7 +45,11 @@ func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, kind, words stri
 	if words = strings.TrimSpace(words); words == "" {
 		return out, nil
 	}
-	said, err := e.Siblings.AsThem(ctx, v, app, "search", map[string]any{"q": Cut(words, 200), "object": kind, "limit": 8})
+	ask := map[string]any{"q": Cut(words, 200), "limit": 20}
+	if len(kinds) == 1 {
+		ask["object"], ask["limit"] = kinds[0], 8
+	}
+	said, err := e.Siblings.AsThem(ctx, v, app, "search", ask)
 	if err != nil {
 		return nil, err
 	}
@@ -56,8 +61,8 @@ func (e *Engine) FindThere(ctx context.Context, v *Viewer, app, kind, words stri
 		return nil, err
 	}
 	for _, one := range found {
-		if one.ID != 0 && one.Object == kind {
-			out = append(out, s.has(one.There, kind))
+		if one.ID != 0 && slices.Contains(kinds, one.Object) {
+			out = append(out, s.has(one.There, one.Object))
 		}
 	}
 	return out, nil

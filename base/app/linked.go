@@ -82,7 +82,7 @@ func (a *App) linkedRoutes(on shared) {
 	}))
 	on.Get("/api/linked/find", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		return a.E.FindThere(r.Context(), v, q.Get("app"), q.Get("kind"), q.Get("q"))
+		return a.E.FindThere(r.Context(), v, q.Get("app"), q.Get("q"), q.Get("kind"))
 	}))
 	on.Get("/api/linked/tools", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		return a.E.ToolsThere(r.Context(), v, r.URL.Query().Get("app"), r.URL.Query().Get("tool"))
