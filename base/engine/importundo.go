@@ -257,7 +257,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) > 0, coalesce(sum(connection_id = ?), 0) > 0 FROM import_run WHERE source = ? AND state NOT IN ('undone', 'failed')`, r.Conn, r.Source).Scan(&left, &pulls); err != nil {
 		return err
 	}
-	if !left && e.undoneWhole {
+	if e.undoneWhole && (!left || r.Since == nil) {
 		// Its columns went to fields that are gone. Who is who holds for the next time.
 		if _, err := e.db.ExecContext(ctx, `UPDATE import_mapping SET mapping = json_set(mapping, '$.objects', json('[]')) WHERE source = ?`, r.Source); err != nil {
 			return err

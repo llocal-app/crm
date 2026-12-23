@@ -99,7 +99,7 @@ import { Word, Words, asks, need, vowel, when } from './words';
             @if (st.do === 'ask' && i === 0 && ['changed', 'made_or_changed', 'field_becomes'].includes(s.trigger)) {<p class="meta fw-holds"><app-i m="blocks" [s]="14" />{{ t('flow.page.holds', 'Holds the change until answered') }}</p>}
             @if (!bad(r) && still(r); as x) {<p class="fw-would todo"><app-i m="warns" [s]="14" />{{ x }}</p>}
             @if (failedHere(r); as f) {<p class="fw-would bad"><app-late>{{ f.fix || f.error }}</app-late></p>}
-            @for (d of triedAt(i); track $index) {<p class="fw-would" [class.bad]="!!d.error" [class.skip]="!!skipped(d)">@if (d.error) {<app-late>{{ d.error }}</app-late>} @else {<app-i [m]="skipped(d) ? 'more' : 'then'" [s]="14" [b]="true" />{{ didSay(d) }}}</p>}
+            @for (d of triedAt(i); track $index) {<p class="fw-would" [class.bad]="d.error || d.wrong" [class.skip]="!!skipped(d)">@if (d.error) {<app-late>{{ t('flow.page.would_refuse', 'It would be refused: “{why}”', { why: d.error }) }}</app-late>} @else if (d.wrong) {<app-late>{{ didSay(d) }}</app-late>} @else {<app-i [m]="skipped(d) ? 'more' : 'then'" [s]="14" [b]="true" />{{ didSay(d) }}}</p>}
             @if (open === i && st.do !== 'if') {<app-flow-step appHold [step]="st" [spec]="draft.scope(r)" [row]="r" [picks]="draft.picks()" [said]="saidOf(i)" [read]="draft.read()['steps.' + i + '.if'] ?? ''" [after]="afterOf($any(rows), n)" (stepChange)="draft.setStep(r, $event)" (removed)="draft.remove(r)" (typed)="draft.check('steps.' + i + '.if', $event, false, r.object)"><ng-container *ngTemplateOutlet="top; context: { $implicit: k.verb }" /></app-flow-step>}
             @if (open === i && st.do === 'if' && !draft.way()) {<ng-container *ngTemplateOutlet="way; context: { $implicit: r, w: 0 }" />}
           </div>
@@ -194,7 +194,7 @@ export class FlowRail {
   protected still(r: Row) { const x = this.draft.lacking(r); return x?.noun ? t('flow.step_still_needs', 'Still needs {what}', { what: x.v }) : x?.v ?? ''; }
   protected failedHere(r: Row) { return this.draft.failure()?.next_step === r.i ? this.draft.failure() : undefined; }
   protected triedAt(i: number) { return this.draft.tried()?.filter(d => d.step === i) ?? []; }
-  protected bad(r: Row) { return !!this.failedHere(r) || Object.keys(this.draft.said()).some(k => k === `steps.${r.i}` || k.startsWith(`steps.${r.i}.`)) || this.triedAt(r.i).some(d => d.error); }
+  protected bad(r: Row) { return !!this.failedHere(r) || Object.keys(this.draft.said()).some(k => k === `steps.${r.i}` || k.startsWith(`steps.${r.i}.`)) || this.triedAt(r.i).some(d => d.error || d.wrong); }
   protected saidOf(i: number): Said {
     const at = `steps.${i}`;
     return Object.fromEntries(Object.entries(this.draft.said()).filter(([k]) => k === at || k.startsWith(at + '.')).map(([k, v]) => [k.slice(at.length + 1), v]));

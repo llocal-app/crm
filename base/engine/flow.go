@@ -261,9 +261,6 @@ func (k *Checking) trigger() {
 	case "field_becomes":
 		if fl := k.field("trigger_detail.field", d.Field); fl != nil {
 			f.from, f.to = k.oneOf("trigger_detail.from", fl, d.From), k.oneOf("trigger_detail.value", fl, d.Value)
-			if d.Value == nil && d.From == nil {
-				f.to = []any{nil}
-			}
 		}
 	case "assigned":
 		if fl := k.field("trigger_detail.field", ownerOr(d.Field)); fl != nil && !fl.holdsPeople() {
@@ -340,7 +337,7 @@ func (k *Checking) field(at, name string) *Field {
 
 func (k *Checking) oneOf(at string, fl *Field, value any) (all []any) {
 	list, many := value.([]any)
-	if !many && value != nil {
+	if !many && value != nil && value != "" {
 		list = []any{value}
 	}
 	if fl.Of != nil {

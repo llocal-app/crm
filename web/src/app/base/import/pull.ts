@@ -5,7 +5,7 @@ import { Glyph, Late } from '../marks/marks';
 import { slot, t } from '../i18n';
 import { Credentials, SetupApi } from '../setup/api';
 import { MoveTrack, pullPath, trackOf } from './track';
-import { own, vendor } from './vendors';
+import { Box, own, vendor } from './vendors';
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
 
@@ -38,8 +38,8 @@ import { SampleNote } from './sample-note';
           @if (w.opens?.anywhere) {<div class="pl-agent"><a class="btn small" [href]="opens()" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="out" [s]="14" /></a></div>}
           <div class="pl-agent"><app-agent-line [for]="from()" /></div>
         </section>
-        <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="t('pull.paste', 'Paste it here')">
-          <h2><span class="pl-num">2</span>{{ t('pull.paste', 'Paste it here') }}</h2>
+        <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="paste()">
+          <h2><span class="pl-num">2</span>{{ paste() }}</h2>
           @for (b of w.boxes; track b.key) {
             <label>
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
@@ -47,12 +47,13 @@ import { SampleNote } from './sample-note';
                 [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
               @if (said()?.fields?.[0] === b.key) {<app-late role="alert">{{ said()!.text }}</app-late>}
             </label>
+            @if (link(b); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ b.opens!.label() }}<app-i m="out" [s]="14" /></a>}
             @if (b.key === 'address' && !w.opens?.anywhere && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
           }
           @if (said() && !said()!.fields.length) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
           <div class="mv-act">
             <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><app-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
-            <span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>
+            @if (w.boxes.length) {<span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>}
           </div>
           <p class="meta">{{ v.then?.() ?? t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: v.name() }) }}</p>
           @if (w.other) {<button type="button" class="btn small pl-switch" (click)="at.set(at() + 1)">{{ w.other() }}</button>}
@@ -88,6 +89,7 @@ export class SetupPull {
   protected readonly typed = signal<Credentials>({});
   protected readonly said = signal<{ fields: string[]; text: string } | undefined>(undefined);
   protected readonly busy = signal(false);
+  protected readonly paste = computed(() => this.way()?.boxes.length ? t('pull.paste', 'Paste it here') : t('pull.begin', 'Then begin'));
   protected readonly ready = computed(() => !!this.way()?.boxes.every(b => (this.typed()[b.key] ?? '').trim()));
   protected readonly opens = computed(() => {
     const a = (this.typed().address ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
@@ -104,6 +106,7 @@ export class SetupPull {
     this.typed.update(v => ({ ...v, [key]: value }));
     if (this.wrong(key)) this.said.set(undefined);
   }
+  protected link(b: Box) { return b.opens?.at((this.typed()[b.key] ?? '').trim()); }
   protected wrong(key: string) { return !!this.said()?.fields.includes(key); }
   protected async connect() {
     this.busy.set(true);

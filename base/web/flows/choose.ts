@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, untracked, viewChild } from '@angular/core';
 import { Api, Field, Obj } from '../api';
 import { either, list } from '../format';
 import { t } from '../i18n';
@@ -47,8 +47,9 @@ export class Choose {
   private readonly pop = viewChild(Pop);
   protected readonly t = t;
   protected readonly uid = 'fc' + Math.random().toString(36).slice(2, 7);
-  protected readonly typed = signal('');
-  protected readonly found = signal<Offer[] | undefined>(undefined);
+  /** What is looked for goes with the field, and as the list closes. */
+  protected readonly typed = linkedSignal({ source: () => [this.field(), this.pop()?.open()], computation: () => '' });
+  protected readonly found = linkedSignal<Field, Offer[] | undefined>({ source: this.field, computation: () => undefined });
   protected readonly said = computed(() => (this.all() ? list : either)(this.values().map(v => valueSaid(this.api, this.field(), v))));
   protected readonly fixed = computed<Offer[] | undefined>(() => valuesOf(this.api, this.object(), this.field()) ?? (this.field().lookup === 'user' ? [...this.api.people()].map(([value, label]) => ({ value, label })) : undefined));
   protected readonly offered = computed<Offer[]>(() => {
