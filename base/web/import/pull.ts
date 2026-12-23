@@ -5,7 +5,7 @@ import { Glyph, Late } from '../marks/marks';
 import { slot, t } from '../i18n';
 import { Credentials, SetupApi } from '../setup/api';
 import { MoveTrack, pullPath, trackOf } from './track';
-import { own, vendor } from './vendors';
+import { Box, own, vendor } from './vendors';
 import { AgentLine } from '../agent/line';
 import { SampleNote } from './sample-note';
 
@@ -47,7 +47,7 @@ import { SampleNote } from './sample-note';
                 [class.invalid]="wrong(b.key)" [attr.aria-invalid]="wrong(b.key)" [value]="typed()[b.key] ?? ''" (input)="type(b.key, $any($event.target).value)" />
               @if (said()?.fields?.[0] === b.key) {<app-late role="alert">{{ said()!.text }}</app-late>}
             </label>
-            @if (b.opens?.at((typed()[b.key] ?? '').trim()); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ b.opens!.label() }}<app-i m="out" [s]="14" /></a>}
+            @if (link(b); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ b.opens!.label() }}<app-i m="out" [s]="14" /></a>}
             @if (b.key === 'address' && !w.opens?.anywhere && opens(); as href) {<a class="btn quiet small pl-open" [href]="href" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="go" [s]="14" /></a>}
           }
           @if (said() && !said()!.fields.length) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
@@ -106,6 +106,7 @@ export class SetupPull {
     this.typed.update(v => ({ ...v, [key]: value }));
     if (this.wrong(key)) this.said.set(undefined);
   }
+  protected link(b: Box) { return b.opens?.at((this.typed()[b.key] ?? '').trim()); }
   protected wrong(key: string) { return !!this.said()?.fields.includes(key); }
   protected async connect() {
     this.busy.set(true);
