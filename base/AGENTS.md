@@ -112,6 +112,10 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `Remarks` says in the check what the person should know of such a file.
 - `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move. Its flows land
   switched off, and it says which were on, for whoever began it to switch on.
+- A field or a stage may belong to one record of the app's: it sets `Field.Place` and `Short`, or `Stage.Place` and `Key`, as the
+  catalog is loaded (`e.Loading`), and `Access.Place` says for whom that record is there. A field's `Label` then tells it from every
+  other and `Short` is what it is called in its place; a stage's `Name` is what is read, and its `Key` what a bundle, an import and a
+  filter know it by. `Anew.Theirs` are those a member may begin with a bundle. `Work.Rereads` has the catalog read again after.
 - `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
   what was made in Setup too.
 - `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,

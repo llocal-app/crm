@@ -13,6 +13,8 @@ export interface Field {
   id: number; name: string; label: string; help?: string; blank?: string; type: string; lookup?: string; on_delete?: string; converts_to?: string; controlling_field?: string; kind?: string;
   formula_type?: string; rollup?: { fn: string; object: string; field?: string }; default_value?: string; scale?: number;
   problem?: string;
+  /** The one record it belongs to, and what it is called there, where another place has one of its name. */
+  place?: { id: number; name: string }; short?: string;
   is_bound?: boolean; is_required?: boolean; is_unique?: boolean; is_name?: boolean; is_read_only?: boolean; is_custom?: boolean; is_tracked?: boolean; is_indexed?: boolean; values?: Value[];
 }
 export interface Section { label: string; fields: string[] }
@@ -29,7 +31,7 @@ export interface Obj {
   may: { create: boolean; change: boolean; delete: boolean }; read_only: string[]; hidden: string[];
   teams?: number[];
 }
-export interface Stage { id: number; name: string; category: string; probability?: number; guidance?: string; stall_days?: number; is_active: boolean; is_over?: boolean }
+export interface Stage { id: number; name: string; place?: { id: number; name: string }; category: string; probability?: number; guidance?: string; stall_days?: number; is_active: boolean; is_over?: boolean }
 export interface Pipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: Stage[] }
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
@@ -68,7 +70,7 @@ export interface Wish { what: 'flow' | 'places' | 'letters'; address?: string; f
 export const linkedApps = signal<Sibling[]>([]);
 
 export const sentence = (label: string) => label.split(' ').map((w, i) => (i && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(' ');
-const worded = (all: Obj[]): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.label) })) }));
+const worded = (all: Obj[], at?: number): Obj[] => all.map(o => ({ ...o, fields: o.fields.map(f => ({ ...f, label: sentence(f.short && f.place?.id === at ? f.short : f.label) })) }));
 
 export function held<T>(answer: T): T {
   const said = (answer as { held?: string } | null)?.held;
@@ -109,10 +111,13 @@ export class Api {
   });
   private readonly joined = effect(() => linkedApps.set(this.cat()?.linked ?? []));
   readonly who = httpResource<{ id: string; email: string; name: string }>(() => (this.browser ? '/_llocal/me' : undefined));
+  /** The record whose own fields go by their short names, as whoever is in it knows them. */
+  readonly at = signal<number | undefined>(undefined);
+  private readonly within = computed(() => { const at = this.at(); return this.catalog.hasValue() && this.catalog.value().objects.some(o => o.fields.some(f => f.place?.id === at)) ? at : undefined; });
   readonly cat = computed<Catalog | undefined>(() => {
     if (!this.catalog.hasValue()) return undefined;
     const c = this.catalog.value();
-    return { ...c, objects: worded(c.objects) };
+    return { ...c, objects: worded(c.objects, this.within()) };
   });
   private readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
   readonly people = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).map(u => [u['id'] as number, u['name'] as string])));

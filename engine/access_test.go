@@ -35,6 +35,7 @@ func (f fence) Reach(v *base.Viewer, o *base.Object, change bool) base.Reach {
 func (f fence) May(v *base.Viewer, o *base.Object, act string) bool {
 	return v.Admin || !f.no[act+" "+o.Name]
 }
+func (f fence) Place(*base.Viewer, int64) bool { return true }
 func (f fence) Field(v *base.Viewer, fl *base.Field) string {
 	if v == nil || v.Admin {
 		return ""
@@ -48,6 +49,7 @@ type everyone struct{}
 func (everyone) Reach(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }
 func (everyone) May(*base.Viewer, *base.Object, string) bool       { return true }
 func (everyone) Field(*base.Viewer, *base.Field) string            { return "" }
+func (everyone) Place(*base.Viewer, int64) bool                    { return true }
 
 // sweep asks for everything a viewer can ask for, in every shape the builder makes: lists
 // in several orders and by words, counts, sums, groups, related lists, history, search,
