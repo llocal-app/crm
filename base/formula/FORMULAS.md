@@ -192,6 +192,10 @@ opportunity with no amount, though `Amount + 0` is 0. A formula written in Sales
 "treat blank fields as zeroes" works out the same here, except that there `ISBLANK` of such
 a number is never true.
 
+An app may read the formula fields a company makes on one of its objects another way (`Trait.Whole`): one
+that works with a number that is blank is itself blank. A count of none is still 0, and `BLANKVALUE` says
+what to take in place of a blank: `Impact / Effort * BLANKVALUE(Confidence, 100)`.
+
 A formula field whose result is blank shows nothing. A blank where a Checkbox is needed (a
 validation rule that comes to blank, a flow's condition) counts as false: the save goes
 through, the flow does not run.

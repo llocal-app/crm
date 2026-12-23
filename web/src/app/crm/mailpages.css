@@ -298,6 +298,9 @@ textarea.bk-about{min-height:64px;resize:vertical}
 .cx-you{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong);white-space:nowrap}
 .cx-facts{display:flex;flex-wrap:wrap;gap:4px 14px;margin:0;color:var(--ink-mute);font-size:var(--m);min-width:0}
 .cx-facts b{color:var(--ink);font-weight:var(--weight-strong);overflow-wrap:anywhere}
+.cx-as{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.cx-as>.cx-l{min-inline-size:132px}
+@media (max-width:639.98px){.cx-as>.cx-l{flex-basis:100%}}
 .cx-fill{display:inline-flex;align-items:center;gap:8px}.cx-fill app-share{inline-size:64px}
 .cx-why{display:flex;gap:6px;margin:0;color:var(--bad);font-size:var(--m)}
 .cx-why .i{flex:none;margin-block-start:2px}

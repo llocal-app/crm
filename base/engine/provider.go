@@ -114,11 +114,12 @@ func (e *Engine) Provider(kind string) *http.Client {
 const AnswerMost = 8 << 20
 
 type Grant struct {
-	Access  string `json:"access_token"`
-	Refresh string `json:"refresh_token"`
-	Expiry  int64  `json:"expiry"`
-	Scope   string `json:"scope"`
-	IDToken string `json:"id_token,omitempty"`
+	Access   string `json:"access_token"`
+	Refresh  string `json:"refresh_token"`
+	Expiry   int64  `json:"expiry"`
+	Scope    string `json:"scope"`
+	IDToken  string `json:"id_token,omitempty"`
+	LastsFor int64  `json:"refresh_token_expires_in,omitempty"`
 }
 
 type Conn struct {
@@ -238,9 +239,7 @@ func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 	}
 	got, err := e.exchange(ctx, c.app, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {c.tok.Refresh}})
 	if err == ErrReconnect {
-		_, uerr := e.db.ExecContext(ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ?`, ErrReconnect.Text, c.id)
-		e.Changed(Event{Object: "connection", ID: 0})
-		return "", CmpErr(uerr, err)
+		return "", CmpErr(e.lost(ctx, c), err)
 	} else if err != nil {
 		return "", err
 	}
@@ -253,6 +252,19 @@ func (e *Engine) fresh(ctx context.Context, c *Conn) (string, error) {
 	}
 	_, err = e.db.ExecContext(ctx, `UPDATE connection SET token = ? WHERE id = ?`, sealed, c.id)
 	return got.Access, err
+}
+
+// lost is a connection its system takes no more, which its person is told of.
+func (e *Engine) lost(ctx context.Context, c *Conn) error {
+	return e.Write(ctx, &Viewer{Admin: true, Through: "mail"}, func(w *Work) error {
+		var user sql.NullInt64
+		err := w.Tx.QueryRowContext(w.Ctx, `UPDATE connection SET state = 'reconnect', error = ? WHERE id = ? AND state <> 'reconnect' RETURNING user_id`, ErrReconnect.Text, c.id).Scan(&user)
+		if err != nil || !user.Valid {
+			return Ignore(err, sql.ErrNoRows)
+		}
+		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
+		return w.Ring(user.Int64, "mailbox", nil, nil, "", c.account)
+	})
 }
 
 func (e *Engine) Call(ctx context.Context, c *Conn, method, address string, in, out any, header ...string) error {

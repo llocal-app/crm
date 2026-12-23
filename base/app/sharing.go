@@ -19,7 +19,7 @@ func (a *App) sharingRoutes(on shared) {
 		Description: "Who a saved report, dashboard or list view may be shared with: people, teams and what else {app} has, each kind (with) with the ids and names in it (who). Everyone signed in is with: everyone, where to_all says the person may.",
 		Input:       Args(savedKind)})
 	on.Tool("GET /api/shared/{kind}/{id}", kit.Tool{Name: "read_sharing", Title: "Who a saved thing is shared with",
-		Description: "Whose a saved thing is, whom it is shared with and who of them may change it.", Input: Args(savedKind, "id integer: its id")})
+		Description: "Whose a saved thing is, whom it is shared with, who of them may change it, and how many of them can't open what it is part of (shut, of).", Input: Args(savedKind, "id integer: its id")})
 	on.Tool("PUT /api/shared/{kind}/{id}", kit.Tool{Name: "share", Title: "Share a saved thing",
 		Description: "Sets whom a saved thing is shared with, in place of everyone it was shared with before; an empty list keeps it to its owner. What each reader sees in it stays what they " +
 			"may see. owner_id hands it to someone else: its owner's to do, or an Admin's. Ask the person first.",
@@ -53,6 +53,9 @@ func (a *App) sharing(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	if err := a.E.NameShares(r.Context(), v, s); err != nil {
+		return nil, err
+	}
+	if err := a.E.ShutOut(r.Context(), r.PathValue("kind"), ID(r), s); err != nil {
 		return nil, err
 	}
 	return with(s, map[string]any{"owner_id.name": a.nameOf(r.Context(), s.Owner)}), nil

@@ -1,34 +1,15 @@
+import { daysTo, inLang, order, toDate, wall } from './format-shell';
 import { lang, t } from './i18n';
 
-const day = 86_400_000;
-const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+export * from './format-shell';
 
-let zone: Intl.DateTimeFormat | undefined;
-export const useZone = (timeZone: string) => (zone = new Intl.DateTimeFormat('en', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }));
-export const browserZone = () => new Intl.DateTimeFormat().resolvedOptions().timeZone;
-export function wall(d = new Date()): Date {
-  if (!zone) return d;
-  const p = Object.fromEntries(zone.formatToParts(d).map(x => [x.type, +x.value]));
-  return new Date(p['year'], p['month'] - 1, p['day'], p['hour'], p['minute'], p['second']);
-}
-export const toDate = (v: string) => (v.length === 10 ? new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) : wall(new Date(v)));
-export const daysTo = (v: string, now = wall()) => Math.round((midnight(toDate(v)).getTime() - midnight(now).getTime()) / day);
 export const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const today = (on = 0) => { const d = wall(); return isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() + on)); };
 
-const made = new Map<string, any>();
-export function inLang<T>(name: string, make: (l: string) => T): T {
-  const l = lang(), k = l + name;
-  if (!made.has(k)) made.set(k, make(l));
-  return made.get(k);
-}
 const clock = () => inLang('clock', l => new Intl.DateTimeFormat(l, { hour: 'numeric', minute: '2-digit' }));
 const weekday = () => inLang('weekday', l => new Intl.DateTimeFormat(l, { weekday: 'short' }));
 const weekdayLong = () => inLang('weekdayLong', l => new Intl.DateTimeFormat(l, { weekday: 'long' }));
 const hourOnly = () => inLang('hourOnly', l => new Intl.DateTimeFormat(l, { hour: 'numeric' }));
-let order = '';
-// useDates puts the day, month and year in a company's own order: the day first, or iso. Without one they are as the language has them.
-export const useDates = (to = '') => (order = to);
 export const dated = (l: string) => (order === 'iso' ? 'sv' : order && l === 'en' ? 'en-GB' : l);
 const monthDay = () => inLang('monthDay' + order, l => new Intl.DateTimeFormat(order === 'iso' ? l : dated(l), { month: 'short', day: 'numeric' }));
 const full = () => inLang('full' + order, l => new Intl.DateTimeFormat(dated(l), order === 'iso' ? { dateStyle: 'short' } : { month: 'short', day: 'numeric', year: 'numeric' }));
@@ -84,22 +65,6 @@ export function hourSpan(minutes: number): string {
   return m % 60 ? both(unit('hour', Math.floor(m / 60)), unit('minute', m % 60)) : unit('hour', m / 60);
 }
 
-export function spelled(seconds: number, lengths: Record<string, number>): string {
-  const said: string[] = [];
-  for (const [unit, length] of Object.entries(lengths)) {
-    const n = Math.floor(seconds / length);
-    if (n) said.push(n + unit);
-    seconds -= n * length;
-  }
-  return said.join(' ') || '0m';
-}
-
-export function seconds(text: string, lengths: Record<string, number>): number | undefined {
-  const parts = [...text.toLowerCase().matchAll(/(\d+(?:[.,]\d+)?)\s*([wdhms])/g)];
-  if (!parts.length || text.toLowerCase().replace(/(\d+(?:[.,]\d+)?)\s*([wdhms])/g, '').trim()) return undefined;
-  return Math.round(parts.reduce((sum, [, n, unit]) => sum + +n.replace(',', '.') * lengths[unit], 0));
-}
-
 export function span(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));
   if (m < 60) return unit('minute', m);
@@ -108,23 +73,16 @@ export function span(minutes: number): string {
   return d < 3 && h ? both(unit('day', d), unit('hour', h)) : unit('day', d);
 }
 
+/** How long since a moment, by the clock: the hours of today and yesterday, then whole days. */
+export function waited(v: string) {
+  const minutes = Math.max(1, (Date.now() - Date.parse(v)) / 60_000);
+  return minutes < 1440 ? span(minutes) : unit('day', Math.floor(minutes / 1440));
+}
 export const age = (v: string, now = wall()) => (daysTo(v, now) < 0 ? unit('day', -daysTo(v, now)) : relative().format(0, 'day'));
-export const quietDays = (v: string, now = wall()) => Math.max(0, -daysTo(v, now));
-export const stalled = (v: string | null | undefined, days = 14) => !!v && quietDays(v) > days;
 
 export const weekdayLetter = (d: number) => inLang('weekdayLetter', l => new Intl.DateTimeFormat(l, { weekday: 'narrow' })).format(new Date(2023, 0, 1 + d)) as string;
 export const monthName = (m: number, long = false) => inLang('monthName' + long, l => new Intl.DateTimeFormat(l, { month: long ? 'long' : 'short' })).format(new Date(2000, m - 1, 1)) as string;
 export const quarterStart = (d: Date, fiscal: number) => new Date(d.getFullYear(), d.getMonth() - ((d.getMonth() + 13 - fiscal) % 3), 1);
-
-export function money(minor: number, currency = 'USD', digits = 2, exact = false): string {
-  if (exact && minor % 10 ** digits) return inLang('moneyExact' + currency, l => new Intl.NumberFormat(l, { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits })).format(minor / 10 ** digits);
-  return inLang('money' + currency, l => new Intl.NumberFormat(l, { style: 'currency', currency, maximumFractionDigits: 0 })).format(Math.round(minor / 10 ** digits));
-}
-
-export function short(minor: number, currency = 'USD', digits = 2): string {
-  const v = minor / 10 ** digits;
-  return Math.abs(v) < 1000 ? money(minor, currency, digits) : inLang('short' + currency + (Math.abs(v) < 1e6), l => new Intl.NumberFormat(l, { style: 'currency', currency, notation: 'compact', maximumFractionDigits: Math.abs(v) < 1e6 ? 0 : 1, minimumFractionDigits: Math.abs(v) < 1e6 ? 0 : 1 })).format(v);
-}
 
 export const monthIn = (v: string, year = false) =>
   inLang('month' + year, l => new Intl.DateTimeFormat(l, year ? { month: 'short', year: 'numeric' } : { month: 'short' })).format(new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, 1));
@@ -142,7 +100,6 @@ export const flowNamed = (flow: string) => t('flow.named', '“{flow}”', { flo
 export const either = (items: string[]) => inLang('either', l => new Intl.ListFormat(l, { type: 'disjunction' })).format(items);
 export const collate = (a: string, b: string) => inLang('collate', l => new Intl.Collator(l, { numeric: true, sensitivity: 'base' })).compare(a, b);
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLocaleLowerCase(lang());
-export const weekStarts = (company?: number) => company ?? inLang('week', l => ((new Intl.Locale(l) as any).getWeekInfo?.() ?? (new Intl.Locale(l) as any).weekInfo)?.firstDay ?? 1);
 export const brief = (name: unknown) => { const n = String(name ?? ''); return n.length > 28 ? n.slice(0, 27).trimEnd() + '…' : n; };
 export const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export const first = (name: string) => (/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(name) ? name.trim() : name.trim().split(/\s+/)[0] ?? '');

@@ -22,6 +22,9 @@ type Thing struct {
 	// Called is what one of the kind is. "Search or go to" then finds each by its name, with this glyph.
 	Called i18n.Msg
 	Glyph  string
+	// Of is the name of what a thing is part of, if of anything, and whether somebody may open that: shared with whoever may not, it
+	// shows them nothing.
+	Of func(ctx context.Context, id int64) (name string, opens func(*Viewer) (bool, error), err error)
 }
 
 type CalledThing struct {
@@ -39,6 +42,8 @@ type Share struct {
 	Whom string `json:"whom,omitempty"`
 	Edit bool   `json:"edit,omitempty"`
 	Name string `json:"name,omitempty"`
+	// Shut is how many of those it names can't open what the thing is part of.
+	Shut int `json:"shut,omitempty"`
 }
 
 type Standing struct {
@@ -48,6 +53,7 @@ type Standing struct {
 	Shared  []Share `json:"shared"`
 	Change  bool    `json:"may_change"`
 	Give    bool    `json:"may_give,omitempty"`
+	Of      string  `json:"of,omitempty"`
 	Alone   bool    `json:"-"`
 	fixed   bool
 }
@@ -254,6 +260,43 @@ func (e *Engine) thingIn(ctx context.Context, q Queryer, v *Viewer, kind string,
 		return s, nil
 	}
 	return nil, Refusing(404, t.None)
+}
+
+// ShutOut counts, for each a thing is shared with, those who can't open what it is part of, for whoever may do something about it.
+func (e *Engine) ShutOut(ctx context.Context, kind string, id int64, s *Standing) error {
+	of := e.things[kind].Of
+	if of == nil || !s.Change || len(s.Shared) == 0 {
+		return nil
+	}
+	name, opens, err := of(ctx, id)
+	if err != nil || opens == nil {
+		return err
+	}
+	s.Of = name
+	people, err := e.someone(ctx, e.db, `SELECT id, name FROM _user WHERE gone_at IS NULL`)
+	if err != nil {
+		return err
+	}
+	for _, one := range people {
+		them, err := e.People(ctx, WholeNum(one.Whom))
+		if err != nil {
+			return err
+		}
+		if may, err := opens(them); err != nil {
+			return err
+		} else if may {
+			continue
+		}
+		if err := e.Joins(ctx, them); err != nil {
+			return err
+		}
+		for i, share := range s.Shared {
+			if them.among(share) {
+				s.Shared[i].Shut++
+			}
+		}
+	}
+	return nil
 }
 
 func (e *Engine) Changing(ctx context.Context, v *Viewer, kind string, id int64) (*Standing, error) {

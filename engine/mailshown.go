@@ -37,19 +37,22 @@ func (e *Engine) mailOf(ctx context.Context, v *base.Viewer, items map[int64]map
 	}
 	mail := map[int64]map[string]any{}
 	if err := base.Each(ctx, e.DB(), fmt.Sprintf(`SELECT i.id, coalesce(i.delivery, ''), i.has_attachments, c.private_user_id IS NOT NULL, coalesce(m.kind = 'personal' AND m.user_id = ?, 0), coalesce(g.kind, ''),
-		coalesce(o.send_at, ''), coalesce(o.error, ''), coalesce(o.file_ids, '[]'), i.attached FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN mailbox m ON m.id = i.mailbox_id
+		coalesce(o.send_at, ''), coalesce(o.error, ''), coalesce(o.file_ids, '[]'), i.attached, CASE WHEN i.created_through LIKE '%%@%%' THEN i.created_through ELSE '' END FROM item i JOIN conversation c ON c.id = i.conversation_id LEFT JOIN mailbox m ON m.id = i.mailbox_id
 		LEFT JOIN connection n ON n.id = m.connection_id LEFT JOIN integration g ON g.id = n.integration_id LEFT JOIN outbox o ON o.item_id = i.id WHERE i.kind = 'email' AND i.id IN (%s)`, base.Ints(ids)),
 		[]any{me}, func(rows *sql.Rows) error {
 			var id int64
-			var delivery, system, sendAt, problem, files, arrived string
+			var delivery, system, sendAt, problem, files, arrived, form string
 			var has, private, mine bool
-			if err := rows.Scan(&id, &delivery, &has, &private, &mine, &system, &sendAt, &problem, &files, &arrived); err != nil {
+			if err := rows.Scan(&id, &delivery, &has, &private, &mine, &system, &sendAt, &problem, &files, &arrived, &form); err != nil {
 				return err
 			}
 			one := map[string]any{"delivery": delivery, "has_attachments": has, "is_private": private, "is_mine": mine, "system": system, "error": problem, "to": []any{}, "cc": []any{}, "bcc": []any{}, "files": []any{},
 				"attached": json.RawMessage(arrived)}
 			if delivery == "waiting" {
 				one["send_at"] = sendAt
+			}
+			if form != "" {
+				one["through"] = form
 			}
 			var attached []int64
 			json.Unmarshal([]byte(files), &attached)

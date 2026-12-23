@@ -219,7 +219,11 @@ func (s *Select) value(n *node, f *Field) string {
 	was := s.free
 	s.free = true
 	defer func() { s.free = was }()
-	x, err := f.parsed.SQL(func(ref Ref) string {
+	whole, read := f.Custom && s.e.traits[n.o.Name].Whole, f.parsed.SQL
+	if whole {
+		read = f.parsed.Whole
+	}
+	x, err := read(func(ref Ref) string {
 		m := n
 		for _, p := range ref.Path {
 			m = s.follow(m, m.o.byName[p])
@@ -227,7 +231,11 @@ func (s *Select) value(n *node, f *Field) string {
 		if ref.Field == "id" {
 			return m.rec + ".id"
 		}
-		return m.o.byName[ref.Field].plain(s.column(m, m.o.byName[ref.Field]))
+		to := m.o.byName[ref.Field]
+		if whole && to.Rollup != nil && to.Rollup.Fn == "count" {
+			return "coalesce(" + s.column(m, to) + ", 0)"
+		}
+		return to.plain(s.column(m, to))
 	})
 	// In SQL a formula's yes or no may come out as NULL, which is no, and its text as '', which is blank.
 	switch {

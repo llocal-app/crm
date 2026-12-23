@@ -19,6 +19,7 @@ func (e *Engine) noticeMail() {
 		"sla_breach":  i18n.T("notice.sla_breach", "A promise was broken"),
 		"mail_asked":  i18n.T("notice.mail_asked", "Someone asks for the CRM's mail to be set up"),
 		"booking":     i18n.T("notice.booking", "A meeting was booked with you"),
+		"wrote":       i18n.T("notice.wrote", "A lead or contact wrote to you"),
 	})
 	e.Untold("booking")
 	e.ByMail("mail_asked")

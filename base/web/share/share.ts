@@ -59,7 +59,7 @@ export class Star {
     <app-pop #pop look="pop sh-pop" role="dialog" [label]="t('share.share', 'Share')">
       @if (pop.open()) {
         <h2 class="sheet-t">{{ t('share.with', 'Shared with') }}</h2>
-        <app-shares [kind]="kind()" [shares]="held().shared" (sharesChange)="keep({ shared: $event })" />
+        <app-shares [kind]="kind()" [of]="held().of ?? ''" [shares]="held().shared" (sharesChange)="keep({ shared: $event })" />
         @if (held().may_give) {
           <div class="sh-owner"><span class="meta">{{ t('list.owner', 'Owner') }}</span>
             @if (giving()) {<app-lookup object="user" [autofocus]="true" (picked)="$event && keep({ owner_id: $event.id })" />}

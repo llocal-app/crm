@@ -20,6 +20,14 @@ import { Shell, Tab } from './shell';
 import type { Toasts } from '../../ui/toasts';
 import { ToastOutlet } from '../../ui/toasts';
 
+// Back goes to where the page was left, once what is on it has come again: until then it is too short.
+function returnTo(y: number) {
+  const seen = new ResizeObserver(() => { scrollTo(0, y); if (scrollY > y - 2) stop(); }), stop = () => { seen.disconnect(); clearTimeout(soon); removeEventListener('pointerdown', stop); removeEventListener('wheel', stop); }, soon = setTimeout(stop, 5000);
+  addEventListener('pointerdown', stop);
+  addEventListener('wheel', stop);
+  if (y) seen.observe(document.body); else stop();
+}
+
 @Component({
   selector: 'app-root',
   imports: [Banner, Bell, CallWith, Count, Dialers, Face, Glyph, Launcher, Leave, NgComponentOutlet, OtherApps, Pop, RecordForm, RouterLink, RouterOutlet, SampleIn, Sight, Tile, ToastOutlet],
@@ -157,10 +165,12 @@ export class App {
   constructor() {
     if (this.api.browser) app.beside?.().then(c => this.beside.set(c));
     let back = false;
+    const left = new Map<string, number>();
     this.router.events.subscribe(e => {
-      if (e instanceof NavigationStart) back = e.navigationTrigger === 'popstate';
+      if (e instanceof NavigationStart) { back = e.navigationTrigger === 'popstate'; if (this.url()) left.set(this.url(), scrollY); }
       if (!(e instanceof NavigationEnd)) return;
-      if (!back && this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
+      if (back) returnTo(left.get(e.urlAfterRedirects) ?? 0);
+      else if (this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
       this.from = this.url();
       this.url.set(e.urlAfterRedirects);
     });

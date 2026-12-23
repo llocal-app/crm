@@ -178,6 +178,7 @@ export class Several {
   }
 }
 
+const ending = /(^|_)(close|due|expiration|end)_date$/;
 const pad = (n: number) => String(n).padStart(2, '0');
 const toLocal = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z';
@@ -226,7 +227,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       @case ('checkbox') { <input type="checkbox" [id]="for()" [checked]="!!v" #c (change)="emit(c.checked); done.emit()" /> }
       @case ('long') { <textarea #t [id]="for()" rows="3" [value]="v ?? ''" [class.invalid]="invalid()" (input)="emit(t.value || null)"></textarea> }
       @case ('rich') { <app-editor [value]="v" [label]="f.label" [hint]="t('editor.hint', 'Write, or type / to insert')" [invalid]="invalid()" (changed)="emit(blank($event) ? null : $event)" /> }
-      @case ('date') { <app-day [for]="for()" [value]="v" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
+      @case ('date') { <app-day [for]="for()" [value]="v" [ends]="ending.test(f.name)" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
       @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [value]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
       @case ('rating') { <app-rating [may]="true" [label]="f.label" [value]="v" (changed)="emit($event); done.emit()" /> }
       @case ('slider') { <app-slider [may]="true" [for]="for()" [label]="f.label" [value]="v" (changed)="emit($event)" /> }
@@ -242,6 +243,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
   `,
 })
 export class InputOf {
+  protected readonly ending = ending;
   readonly object = input.required<string>();
   readonly field = input.required<Field>();
   readonly rec = input.required<Rec>();
