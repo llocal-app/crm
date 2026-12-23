@@ -48,6 +48,7 @@ type everyone struct{}
 func (everyone) Reach(*base.Viewer, *base.Object, bool) base.Reach { return base.Reach{All: true} }
 func (everyone) May(*base.Viewer, *base.Object, string) bool       { return true }
 func (everyone) Field(*base.Viewer, *base.Field) string            { return "" }
+func (everyone) Place(*base.Viewer, int64) bool                    { return true }
 
 // sweep asks for everything a viewer can ask for, in every shape the builder makes: lists
 // in several orders and by words, counts, sums, groups, related lists, history, search,
