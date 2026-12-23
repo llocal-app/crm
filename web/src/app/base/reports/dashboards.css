@@ -57,6 +57,17 @@
 @media (hover:hover){.db-add:hover{border-color:var(--accent-ink);color:var(--accent-ink)}}
 .db-add:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 
+.db-tile.shut{align-self:start}
+.db-tile.shut .db-th{margin-bottom:0}
+.db-fold{flex:none;margin-inline-end:-10px;color:var(--ink-mute)}
+.db-wall .db-fold{display:none}
+@media (hover:hover){.db-tile:not(.shut) .db-fold:not(:focus-visible){opacity:0}.db-tile:hover .db-fold{opacity:1}}
+.db-about{margin:calc(-1 * var(--space-2)) 0 var(--space-3)}
+input.db-about{height:36px;margin:0 0 var(--space-3)}
+.db-tile.hero:has(.db-about){grid-template-rows:auto auto 1fr}
+.db-tile.hero .db-about{grid-column:1;grid-row:2}
+.db-tile.hero:has(.db-about) .db-hl{grid-row:3}
+.db-tile.hero:has(.db-about) app-chart{grid-row:1 / span 3}
 .db-tile.h2{min-height:360px}.db-tile.h3{min-height:480px}.db-tile.h4{min-height:600px}
 .db-gadget{flex:1;min-width:0;max-height:560px;overflow:auto}
 .db-tile.h1 .db-gadget{max-height:300px}.db-tile.h2 .db-gadget{max-height:360px}.db-tile.h3 .db-gadget{max-height:480px}

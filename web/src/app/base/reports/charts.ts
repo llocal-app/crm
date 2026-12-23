@@ -4,6 +4,7 @@ import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, n
 import { monthName, num, pct, toDate } from '../format';
 import { Delta, Glyph, Late } from '../marks/marks';
 import { Bands } from '../plots/bands';
+import { Bubbles } from '../plots/bubbles';
 import { Burn } from '../plots/burn';
 import { Days } from '../plots/days';
 import { Dots } from '../plots/dots';
@@ -54,7 +55,7 @@ let pen: CanvasRenderingContext2D | undefined;
 
 @Component({
   selector: 'app-chart',
-  imports: [Bands, Burn, Days, Delta, Dots, Glyph, Heat, Late, Pairs, Road, TipBox],
+  imports: [Bands, Bubbles, Burn, Days, Delta, Dots, Glyph, Heat, Late, Pairs, Road, TipBox],
   styleUrl: '../plots/plots.css',
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ch', '[class.sm]': 'compact()', '(pointerleave)': 'tip.set(undefined); at.set(0)' },
@@ -167,6 +168,7 @@ let pen: CanvasRenderingContext2D | undefined;
       }
       @case ('burn') {<app-burn [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
       @case ('bands') {<app-bands [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
+      @case ('bubbles') {<app-bubbles [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
       @case ('dots') {<app-dots [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
       @case ('pairs') {<app-pairs [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}
       @case ('heat') {<app-heat [answer]="a" [compact]="compact()" [tall]="tall()" (picked)="picked.emit($event)" />}

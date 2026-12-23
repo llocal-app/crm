@@ -185,6 +185,15 @@ func (e *Engine) offerings(ctx context.Context, v *Viewer, i Question) (out []Va
 			}
 		}
 		return out, nil
+	case "stage":
+		for _, p := range c.Pipelines {
+			for _, s := range p.Stages {
+				if one := strconv.FormatInt(s.ID, 10); p.Object == i.Lookup && s.Active && !slices.ContainsFunc(out, func(v Value) bool { return v.Value == one }) {
+					out = append(out, Value{Value: one, Label: s.Name, Active: true})
+				}
+			}
+		}
+		return out, nil
 	}
 	for _, o := range c.Objects {
 		if o.Kind != "record" || len(o.Views) == 0 {
@@ -237,17 +246,23 @@ func (e *Engine) gadgetInputs(kind, settings string, do func(Question, any) (any
 	return encoded(told), err
 }
 
-func swapped(inputs []Question, values any, do func(Question, any) (any, error)) error {
+func swapped(inputs []Question, values any, do func(Question, any) (any, error)) (err error) {
 	told, _ := values.(map[string]any)
 	for _, i := range inputs {
-		if told[i.Name] == nil || i.Type != "lookup" && i.saved() == "" {
+		if told[i.Name] == nil || i.Type != "lookup" && i.Type != "stage" && i.saved() == "" {
 			continue
 		}
-		to, err := do(i, told[i.Name])
-		if err != nil {
+		if some, is := told[i.Name].([]any); is {
+			for n := range some {
+				if some[n], err = do(i, some[n]); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if told[i.Name], err = do(i, told[i.Name]); err != nil {
 			return err
 		}
-		told[i.Name] = to
 	}
 	return nil
 }

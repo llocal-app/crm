@@ -113,7 +113,8 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
             @let a = value(l, it);
             @let k = kind(it, a);
             @let asks = asksOf(it);
-            <section class="card db-tile" [id]="'tile-' + it.k" [class]="'w' + it.width + ' h' + it.height" [class.hero]="hero(it, k) && !setting().has(it.k)" [class.lift]="moving()?.k === it.k" [attr.data-tile]="it.k" [attr.aria-label]="title(it)">
+            @let shut = !editing() && folded().has(it.id!);
+            <section class="card db-tile" [id]="'tile-' + it.k" [class]="shut ? 'w' + it.width + ' shut' : 'w' + it.width + ' h' + it.height" [class.hero]="hero(it, k) && !setting().has(it.k) && !shut" [class.lift]="moving()?.k === it.k" [attr.data-tile]="it.k" [attr.aria-label]="title(it)">
               <div class="db-th">
                 @if (editing()) {
                   <button type="button" class="db-grip hide-phone" [attr.aria-label]="t('dash.drag', 'Drag to move')" [title]="t('dash.drag', 'Drag to move')" (pointerdown)="grab($event, it)" (keydown)="walk($event, i)"><app-i m="drag" [s]="18" /></button>
@@ -130,10 +131,12 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
                   @let to = link(it, l);
                   <h2>@if (to) {<a [routerLink]="to.path" [queryParams]="to.query">{{ title(it) }}</a>} @else {{{ title(it) }}}@if (it.how; as how) {<app-info [text]="how" />}@if (when(it); as w) {<span class="db-when">{{ w }}</span>}</h2>
                   @if (a && a.count && !a.hidden?.length && k !== 'number' && !hero(it, k) && !multi(k, a) && !unadded(a)) {<b class="db-fig" [class.found]="a.says?.length" [class.behind]="a.kind && a.says?.[0]?.tone === 'late'">{{ headline(a, k) }}</b>}
+                  <button type="button" class="btn quiet icon sm db-fold" [attr.aria-expanded]="!shut" [attr.aria-label]="shut ? t('dash.unfold', 'Open {tile}', { tile: title(it) }) : t('dash.fold', 'Fold {tile}', { tile: title(it) })" [title]="shut ? t('dash.open_it', 'Open') : t('dash.fold_it', 'Fold')" (click)="turnOver(it.id!)"><app-i [m]="shut ? 'opens' : 'folds'" [s]="14" [b]="true" /></button>
                 }
               </div>
+              @if (editing()) {<input class="in db-about" maxlength="200" [attr.aria-label]="t('dash.about_of', 'Description of {tile}', { tile: title(it) })" [placeholder]="t('dash.about', 'Description')" [value]="it.chart.about ?? ''" #ab (input)="change(i, { chart: { ...it.chart, about: ab.value.trim() || undefined } })" />} @else if (it.chart.about && !shut) {<p class="db-about meta">{{ it.chart.about }}</p>}
               @if (editing() && setting().has(it.k)) {<app-asks class="db-asks" [asks]="asks" [told]="told(it)" (toldChange)="tell(i, $event)" />}
-              @else {<app-tile-body [tile]="it" [load]="l" [kind]="k" [period]="period() ? periodName() : ''" [mine]="editing()" (picked)="press(it, $event)" (again)="askOne(it)" (set)="set(it)" />}
+              @else if (!shut) {<app-tile-body [tile]="it" [load]="l" [kind]="k" [period]="period() ? periodName() : ''" [mine]="editing()" (picked)="press(it, $event)" (again)="askOne(it)" (set)="set(it)" />}
               @if (editing()) {<button type="button" class="db-size hide-phone" [attr.aria-label]="t('dash.size_of', 'Size of {tile}: {width}, {height} high', { tile: title(it), width: widths()[it.width], height: it.height })" [title]="t('dash.size', 'Drag to change its size')" (pointerdown)="hold($event, i)" (keydown)="grow($event, i)"></button>}
             </section>
             }
@@ -299,6 +302,14 @@ export class Dashboards {
     } catch (e) {
       set({ state: 'failed', said: refusal(e).lines.map(l => l.text).join(' '), status: refusal(e).status, field: refusal(e).lines.find(l => l.field)?.field });
     }
+  }
+
+  // What someone folds is their own, and there again when they come back.
+  private readonly foldedAt = `${app.id}.folded`;
+  protected readonly folded = signal(new Set<number>(this.api.browser ? JSON.parse(localStorage.getItem(this.foldedAt) ?? '[]') : []));
+  protected turnOver(id: number) {
+    this.folded.update(was => { const now = new Set(was); if (!now.delete(id)) now.add(id); return now; });
+    localStorage.setItem(this.foldedAt, JSON.stringify([...this.folded()]));
   }
 
   protected readonly hero = hero;
