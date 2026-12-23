@@ -343,6 +343,9 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 			if err := e.Queue(w.Ctx, w.Tx, "chase", fmt.Sprint(out.Item), at.AddDate(0, 0, d.Remind)); err != nil {
 				return err
 			}
+			if err := w.Exec(`UPDATE job SET progress = json_object('record', ?) WHERE kind = 'chase' AND about = ?`, d.Record, fmt.Sprint(out.Item)); err != nil {
+				return err
+			}
 		}
 		if err := w.wroteBack(v.ID, conversation); err != nil {
 			return err
@@ -357,7 +360,7 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 			}
 		}
 		bcc, _ := json.Marshal(got.Bcc)
-		return w.Exec(`UPDATE outbox SET bcc_addresses = ?, send_key = nullif(?, '') WHERE item_id = ?`, string(bcc), d.Key, out.Item)
+		return w.Exec(`UPDATE outbox SET bcc_addresses = ?, send_key = nullif(?, ''), record_id = ? WHERE item_id = ?`, string(bcc), d.Key, d.Record, out.Item)
 	})
 	if err != nil {
 		return nil, err
@@ -378,7 +381,7 @@ func (e *Engine) SendEmail(ctx context.Context, v *base.Viewer, d Draft) (*Sent,
 // item that logs it as waiting, the records it is put on and the people it is to with their
 // accounts, and its row in the outbox. From "" is what the mailbox writes from by itself.
 func (w *work) compose(from string, to, cc []string, subject, body string, files []int64, conversation int64, replyRef string, on []int64, at time.Time, purpose string, box int64) (int64, error) {
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT address FROM mailbox_address WHERE mailbox_id = ? ORDER BY address = ? DESC, is_default DESC LIMIT 1`, box, from).Scan(&from); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.address FROM mailbox_address a WHERE a.mailbox_id = ? ORDER BY a.address = ? DESC, `+base.MayWrite+` DESC, a.is_default DESC LIMIT 1`, box, from).Scan(&from); err != nil {
 		return 0, err
 	}
 	if conversation == 0 {
@@ -487,8 +490,9 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 		var ref sql.NullString
 		if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM outbox WHERE item_id = ? AND user_id = ? AND state = 'waiting' AND purpose = 'message'
 			RETURNING (SELECT conversation_id FROM item WHERE id = ?1), coalesce(from_address, ''), to_addresses, cc_addresses, coalesce(bcc_addresses, '[]'), subject, body, file_ids, reply_to_ref,
-			coalesce((SELECT CAST(round(julianday(run_at) - julianday(send_at)) AS INTEGER) FROM job WHERE kind = 'chase' AND about = CAST(?1 AS TEXT)), 0)`,
-			item, v.ID).Scan(&conversation, &d.From, &to, &cc, &bcc, &d.Subject, &d.Body, &files, &ref, &d.Remind); err != nil {
+			coalesce((SELECT CAST(round(julianday(run_at) - julianday(send_at)) AS INTEGER) FROM job WHERE kind = 'chase' AND about = CAST(?1 AS TEXT)), 0),
+			coalesce(record_id, (SELECT l.record_id FROM conversation_link l JOIN item i ON i.conversation_id = l.conversation_id WHERE i.id = ?1 AND l.reason = 'put' ORDER BY l.created_at DESC, l.record_id LIMIT 1))`,
+			item, v.ID).Scan(&conversation, &d.From, &to, &cc, &bcc, &d.Subject, &d.Body, &files, &ref, &d.Remind, &d.Record); err != nil {
 			return base.CmpErr(base.Ignore(err, sql.ErrNoRows), refuse(409, "Only your own mail that hasn't gone yet can be taken back."))
 		}
 		for _, kept := range []struct {
@@ -499,8 +503,7 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 				return err
 			}
 		}
-		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT l.record_id, o.name FROM conversation_link l JOIN record r ON r.id = l.record_id JOIN _object o ON o.id = r.object_id
-			WHERE l.conversation_id = ? AND l.reason = 'put' ORDER BY l.created_at DESC, l.record_id LIMIT 1`, conversation).Scan(&d.Record, &back.Object); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `SELECT o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, d.Record).Scan(&back.Object); err != nil {
 			return err
 		}
 		if ref.Valid {
@@ -521,6 +524,42 @@ func (e *Engine) CancelSend(ctx context.Context, v *base.Viewer, item int64) (*T
 		return nil, err
 	}
 	return back, nil
+}
+
+// SendAgain sends a letter of the person's own that could not go: what stopped it may be put right.
+func (e *Engine) SendAgain(ctx context.Context, v *base.Viewer, item int64) error {
+	if v == nil || v.ID == 0 {
+		return refuse(403, "Sign in to change your mail.")
+	}
+	if err := e.write(ctx, v, func(w *work) error {
+		// Tried once already: it is looked for in Sent before it goes again.
+		res, err := w.Tx.ExecContext(w.Ctx, `UPDATE outbox SET state = 'waiting', tries = 1, error = '', send_at = ? WHERE item_id = ? AND user_id = ? AND state = 'failed' AND purpose = 'message'`, w.Now, item, v.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return base.Refusing(409, i18n.T("mail.not_unsent", "Only your own mail that could not be sent is sent again."))
+		}
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: item}, base.Event{Object: "notification", ID: v.ID})
+		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'unsent' AND read_at IS NULL AND once LIKE 'unsent:' || (SELECT id FROM outbox WHERE item_id = ?) || ':%'`, w.Now, v.ID, item); err != nil {
+			return err
+		}
+		return w.Exec(`UPDATE item SET delivery = 'waiting' WHERE id = ?`, item)
+	}); err != nil {
+		return err
+	}
+	return e.soon(ctx, "send_mail", "")
+}
+
+// ForgetReminder takes back the reminder set beside Send.
+func (e *Engine) ForgetReminder(ctx context.Context, v *base.Viewer, item int64) error {
+	if v == nil || v.ID == 0 {
+		return refuse(403, "Sign in to change your mail.")
+	}
+	return e.write(ctx, v, func(w *work) error {
+		w.Events = append(w.Events, base.Event{Object: "activity", ID: item})
+		return w.Exec(`DELETE FROM job WHERE kind = 'chase' AND about = ? AND EXISTS (SELECT 1 FROM item WHERE id = ? AND created_by = ?)`, fmt.Sprint(item), item, v.ID)
+	})
 }
 
 // Templates ---------------------------------------------------------------------------------
@@ -875,6 +914,8 @@ type Connections struct {
 	Systems []string `json:"systems"`
 	// Passwords is whether a mailbox may be connected with its address and a password.
 	Passwords bool `json:"passwords"`
+	// Shared is whether everyone who may read a record reads the mail on it from a person's own mailbox; else its person alone, until they share it.
+	Shared bool `json:"shared"`
 	// DailyLimit is how many sequence mails a mailbox sends in a day, unless it has a number of its own.
 	DailyLimit int `json:"sequence_daily_limit"`
 	// Sends is when a new sequence sends: the company's working days and hours.
@@ -902,7 +943,7 @@ func (e *Engine) ConnectionsOf(ctx context.Context, v *base.Viewer) (*Connection
 	if out.Passwords, err = e.Passwords(ctx); err != nil {
 		return nil, err
 	}
-	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit FROM company`).Scan(&out.DailyLimit); err != nil {
+	if err := e.DB().QueryRowContext(ctx, `SELECT sequence_daily_limit, personal_mail IS 'shared' FROM company`).Scan(&out.DailyLimit, &out.Shared); err != nil {
 		return nil, err
 	}
 	if out.Sends, err = e.Sends(ctx); err != nil {

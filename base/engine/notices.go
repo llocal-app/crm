@@ -23,17 +23,20 @@ type notices struct {
 }
 
 var noticeWords = map[string]i18n.Msg{
-	"assigned":   i18n.T("notice.assigned", "Given to you"),
-	"mentioned":  i18n.T("notice.mentioned", "You were mentioned"),
-	"followed":   i18n.T("notice.followed", "A record you follow changed"),
-	"approval":   i18n.T("notice.approval", "An approval waits for you"),
-	"ask":        i18n.T("notice.ask", "Someone asks an Admin"),
-	"allowed":    i18n.T("notice.allowed", "An Admin allowed what you asked for"),
-	"flow":       i18n.T("notice.flow", "A flow tells you"),
-	"import":     i18n.T("notice.import", "An import finished"),
-	"failed_job": i18n.T("notice.failed_job", "Work in {app} failed"),
-	"mailbox":    i18n.T("notice.mailbox", "Your mailbox must be connected again"),
-	"merged":     i18n.T("notice.merged", "Records were merged"),
+	"assigned":      i18n.T("notice.assigned", "Given to you"),
+	"mentioned":     i18n.T("notice.mentioned", "You were mentioned"),
+	"followed":      i18n.T("notice.followed", "A record you follow changed"),
+	"approval":      i18n.T("notice.approval", "An approval waits for you"),
+	"ask":           i18n.T("notice.ask", "Someone asks an Admin"),
+	"allowed":       i18n.T("notice.allowed", "An Admin allowed what you asked for"),
+	"flow":          i18n.T("notice.flow", "A flow tells you"),
+	"import":        i18n.T("notice.import", "An import finished"),
+	"failed_job":    i18n.T("notice.failed_job", "Work in {app} failed"),
+	"mailbox":       i18n.T("notice.mailbox", "Your mailbox must be connected again"),
+	"passwords_off": i18n.T("notice.passwords_off", "An Admin stopped your mailbox"),
+	"from_another":  i18n.T("notice.from_another", "Gmail put another address on your letter"),
+	"unsent":        i18n.T("notice.unsent", "A letter of yours was not sent"),
+	"merged":        i18n.T("notice.merged", "Records were merged"),
 }
 
 func (e *Engine) Notices(words map[string]i18n.Msg) { maps.Copy(e.notices.words, words) }
