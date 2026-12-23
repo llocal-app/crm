@@ -19,6 +19,7 @@ import { t } from '../i18n';
         <div><dt>{{ t('about.built_on', 'Built on') }}</dt><dd><a href="https://github.com/llocal-app/kit" target="_blank" rel="noopener">{{ t('about.kit', 'llocal’s kit') }}@if (about()?.kit; as k) { {{ k }}}<app-i m="out" [s]="12" [b]="true" /></a></dd></div>
         <div><dt>{{ t('setup.page.company', 'Company') }}</dt><dd>{{ api.cat()?.company?.name || t('company.no_name', 'No name yet') }}</dd></div>
         <div><dt>{{ t('about.data', 'Data') }}</dt><dd>{{ t('about.stored', 'Stored at llocal, in this app’s own file') }}</dd></div>
+        <div><dt>{{ t('about.licenses', 'Licenses') }}</dt><dd><a href="/3rdpartylicenses.txt" target="_blank">{{ t('about.licenses_of', 'What it is built with') }}</a><span class="meta"> · </span><a href="/OFL.txt" target="_blank">{{ t('about.typeface', 'Figtree, its typeface') }}</a></dd></div>
       </dl>
     </section>
   `,

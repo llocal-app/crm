@@ -1,7 +1,9 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, ElementRef, ViewEncapsulation, afterRenderEffect, computed, inject, input, output, signal } from '@angular/core';
 import { Api } from '../api';
 import { Answer, At, Cell, ChartKind, Key, ReportsApi, counted, hundred, none, nouns, plotted, ringable, unadded, unfinished } from './api';
 import { monthName, num, pct, toDate } from '../format';
+import { drawn } from '../list/value';
 import { Delta, Glyph, Late } from '../marks/marks';
 import { Bands } from '../plots/bands';
 import { Bubbles } from '../plots/bubbles';
@@ -9,7 +11,7 @@ import { Burn } from '../plots/burn';
 import { Days } from '../plots/days';
 import { Dots } from '../plots/dots';
 import { Heat } from '../plots/heat';
-import { blue, paint, ticks } from '../plots/paint';
+import { blue, mute, paint, ticks } from '../plots/paint';
 import { Pairs } from '../plots/pairs';
 import { Picked, Tip, TipBox } from '../plots/plot';
 import { Road } from '../plots/road';
@@ -17,7 +19,7 @@ import { againstPace } from './pace';
 import { t } from '../i18n';
 
 interface Part { label: string; value: number; color: string; cell: Cell; at: At[]; tone?: string }
-interface Mark { label: string; value: number; color: string; cell: Cell; at: At[]; parts: Part[]; second?: string; none: boolean; partial: boolean; tone?: string }
+interface Mark { label: string; value: number; color: string; cell: Cell; at: At[]; parts: Part[]; second?: string; none: boolean; partial: boolean; tone?: string; rest?: boolean }
 interface Series { label: string; color: string }
 
 function reach(line: number[][], from: number, to: number): [number, number] | undefined {
@@ -51,11 +53,12 @@ function beside(p: number[], says: [string, number][], lines: number[][][], word
   return { anchor: 'end', x: px - 8, y: py - 10, said: says[0][0] };
 }
 
+const sliced = 7;
 let pen: CanvasRenderingContext2D | undefined;
 
 @Component({
   selector: 'app-chart',
-  imports: [Bands, Bubbles, Burn, Days, Delta, Dots, Glyph, Heat, Late, Pairs, Road, TipBox],
+  imports: [Bands, Bubbles, Burn, Days, Delta, Dots, Glyph, Heat, Late, NgComponentOutlet, Pairs, Road, TipBox],
   styleUrl: '../plots/plots.css',
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ch', '[class.sm]': 'compact()', '(pointerleave)': 'tip.set(undefined); at.set(0)' },
@@ -179,14 +182,14 @@ let pen: CanvasRenderingContext2D | undefined;
           <svg viewBox="0 0 120 120" role="group" [attr.aria-label]="m.name">
             @for (s of arcs(); track $index) {
               <circle class="ch-p" tabindex="0" role="button" [attr.aria-label]="s.mark.label + ': ' + say(s.mark.value)" cx="60" cy="60" r="46" fill="none" stroke-width="16" [attr.stroke]="s.mark.color" [attr.stroke-dasharray]="s.dash" [attr.stroke-dashoffset]="s.offset"
-                transform="rotate(-90 60 60)" (click)="pick(s.mark.at, s.mark.label, s.mark.cell)" (keydown.enter)="pick(s.mark.at, s.mark.label, s.mark.cell)" (pointermove)="hover($event, s.mark.label, [{ label: m.name, value: say(s.mark.value, true) }, { label: nouns(), value: count(s.mark.cell.count) }])" />
+                transform="rotate(-90 60 60)" (click)="cut(s.mark)" (keydown.enter)="cut(s.mark)" (pointermove)="hover($event, s.mark.label, [{ label: m.name, value: say(s.mark.value, true) }, { label: nouns(), value: count(s.mark.cell.count) }])" />
             }
             @if (good(); as g) {<text x="60" y="62" text-anchor="middle" class="ct">{{ portion(g) }}</text><text x="60" y="76" text-anchor="middle" class="cn">{{ t('chart.good', 'good') }}</text>}
             @else {<text x="60" y="64" text-anchor="middle" class="cn">{{ m.name }}</text>}
           </svg>
           <ul>
-            @for (k of m.marks; track $index) {
-              <li><button type="button" class="ch-arc" (click)="pick(k.at, k.label, k.cell)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === none()">{{ k.label }}</span><b>{{ say(k.value) }}</b><span class="meta">{{ portion(shares()[$index]) }}</span></button></li>
+            @for (k of listed(); track $index) {
+              <li><button type="button" class="ch-arc" (click)="cut(k)">@if (k.tone === 'bad') {<app-i m="unhappy" [s]="14" />} @else {<i [style.background]="k.color"></i>}<span class="ch-l" [class.nil]="k.label === none()">@if (choices()?.get(k); as rec) {<ng-container *ngComponentOutlet="choices()!.is; inputs: { rec }" />} @else {{{ k.label }}}</span><b>{{ say(k.value) }}</b><span class="meta">@if (slices().includes(k)) {{{ portion(shares()[$index]) }}}</span></button></li>
             }
           </ul>
         </div>
@@ -263,8 +266,21 @@ export class Chart {
   }
   protected wonShort(won: number) { return t('chart.won_short', '{won} so far', { won: this.say(won) }); }
   protected wonSoFar(won: number) { return t('chart.won_so_far', '{won} won so far', { won: this.say(won) }); }
-  protected readonly shares = computed(() => hundred(this.model().marks.map(k => k.value)));
-  protected readonly good = computed(() => { const i = this.model().marks.findIndex(k => k.tone === 'good'); return i < 0 ? undefined : this.shares()[i]; });
+  // A ring of many has the largest of them and the others as one, which lists them when it is pressed.
+  protected readonly slices = computed<Mark[]>(() => {
+    const marks = this.model().marks, rest = marks.slice(sliced), sum = (of: (k: Mark) => number) => rest.reduce((s, k) => s + of(k), 0);
+    if (rest.length < 2) return marks;
+    return [...marks.slice(0, sliced), { ...rest[0], label: t('chart.others', '{n, number} others', { n: rest.length }), value: sum(k => k.value), color: mute, cell: { values: [], count: sum(k => k.cell.count) }, tone: undefined, rest: true }];
+  });
+  /** A choice is drawn as lists draw it, with a mark of its own. */
+  protected readonly choices = computed(() => {
+    const { field, kind } = this.answer().levels[0], is = kind === 'picklist' ? drawn(this.answer().object, field)?.is : undefined;
+    return is && Object.assign(new Map(this.listed().filter(k => !k.rest && k.at[0]?.value != null).map(k => [k, { [field]: k.at[0]!.value }])), { is });
+  });
+  protected readonly listed = computed(() => (this.all() ? this.model().marks : this.slices()));
+  protected cut(k: Mark) { if (k.rest) this.all.update(all => !all); else this.pick(k.at, k.label, k.cell); }
+  protected readonly shares = computed(() => hundred(this.slices().map(k => k.value)));
+  protected readonly good = computed(() => { const i = this.slices().findIndex(k => k.tone === 'good'); return i < 0 ? undefined : this.shares()[i]; });
   protected readonly t = t;
   protected part(v: number, of: number) { return `${of > 0 ? Math.max(0, Math.min(100, (v / of) * 100)) : 0}%`; }
   protected readonly none = none;
@@ -279,14 +295,14 @@ export class Chart {
     const inner = a.columns ? undefined : [...new Map(a.rows.flatMap(r => r.children ?? []).map(c => [c.value, c as Key])).values()];
     const all = a.columns ?? inner ?? [], keys = [...all.filter(k => k.tone === 'won'), ...all.filter(k => k.tone !== 'won')], colors = paint(keys, true, this.tone());
     const series: Series[] = keys.map((k, i) => ({ label: this.reports.group(k, a.across ?? a.levels[1]), color: colors[i] }));
-    const own = paint(a.rows, this.kind() === 'ring', this.tone());
+    const own = paint(this.drawn() === 'ring' && a.rows.length > sliced + 1 ? a.rows.slice(0, sliced) : a.rows, this.kind() === 'ring', this.tone());
     const second = this.figure() === 0 ? a.values[1] : undefined;
     const marks: Mark[] = a.rows.map((r, i) => {
       const at: At[] = [{ value: r.value }], label = this.reports.group(r, level);
       let parts: Part[] = [];
       if (a.columns) parts = keys.flatMap((c, j) => { const i = a.columns!.indexOf(c), cell = r.cells?.[i]; return cell ? [{ label: series[j].label, value: this.num(cell), color: series[j].color, cell, at: [{ value: r.value }, null, { value: c.value }], tone: c.tone }] : []; });
       else if (inner?.length) parts = (r.children ?? []).map(c => { const j = inner.findIndex(k => k.value === c.value); return { label: series[j].label, value: this.num(c), color: series[j].color, cell: c, at: [{ value: r.value }, { value: c.value }] }; });
-      return { label, value: this.num(r), color: own[i], cell: r, at, parts, second: second?.kind === 'percent' && r.values[1] != null ? this.reports.figure(r.values[1], 'percent') : undefined, none: this.missing(r), partial: unfinished(r, level), tone: r.tone };
+      return { label, value: this.num(r), color: own[i] ?? mute, cell: r, at, parts, second: second?.kind === 'percent' && r.values[1] != null ? this.reports.figure(r.values[1], 'percent') : undefined, none: this.missing(r), partial: unfinished(r, level), tone: r.tone };
     });
     const stacked = this.drawn() === 'stacked' || this.drawn() === 'columns';
     const most = Math.max(0, ...marks.map(k => (stacked ? k.parts.reduce((s, p) => s + Math.max(0, p.value), 0) : k.value)));
@@ -299,7 +315,7 @@ export class Chart {
   protected readonly drawn = computed(() => {
     const a = this.answer(), k = this.kind();
     if (!a.rows.length || k === 'number' || k === 'table') return 'number';
-    if (k === 'ring' && !(a.kind ? a.rows.length <= 8 : ringable(a, this.figure()))) return 'bars';
+    if (k === 'ring' && !a.kind && !ringable(a, this.figure())) return 'bars';
     if (k === 'funnel' && a.levels[0]?.by !== 'reached') return 'bars';
     if (k === 'stacked') return a.levels[0]?.kind === 'date' && a.levels[0].by !== 'age' ? 'columns' : a.columns || a.rows.some(r => r.children?.length) ? 'stacked' : 'bars';
     return k;
@@ -329,9 +345,9 @@ export class Chart {
   protected readonly steps = computed(() => this.model().marks.filter(k => (k.cell as any).value != null).map(mark => ({ mark, reached: mark.value })));
 
   protected readonly arcs = computed(() => {
-    const m = this.model(), round = 2 * Math.PI * 46, sum = m.marks.reduce((s, k) => s + Math.max(0, k.value), 0);
+    const all = this.slices(), round = 2 * Math.PI * 46, sum = all.reduce((s, k) => s + Math.max(0, k.value), 0);
     let before = 0;
-    return m.marks.filter(k => k.value > 0).map(mark => {
+    return all.filter(k => k.value > 0).map(mark => {
       const len = (mark.value / sum) * round, offset = -before;
       before += len;
       return { mark, dash: `${Math.max(0, len - 1.5)} ${round}`, offset };
@@ -353,7 +369,7 @@ export class Chart {
     const out = { w, h, top, bottom, left, right, ticks: tk.map((v, i) => ({ y: y(v), label: labels[i] })), columns: [] as any[], lines: [] as any[], xs: [] as any[], points: [] as any[], area: '', pace: undefined as undefined | { d: string; x: number; y: number }, after: undefined as undefined | { x: number; y: number; anchor: string; said: string } };
     const n = m.marks.length, room = w - left - right;
     if (!line) {
-      const slot = room / Math.max(1, n), cw = Math.min(56, slot * 0.68), initials = a.levels[0]?.by === 'month' && slot < 32, every = initials ? 1 : Math.ceil((a.levels[0]?.by === 'month' ? 32 : 52) / slot);
+      const slot = room / Math.max(1, n), cw = Math.min(56, slot * 0.68), initials = a.levels[0]?.by === 'month' && slot < 32, every = initials ? 1 : Math.ceil((a.levels[0]?.by === 'month' ? 32 : Math.max(52, ...m.marks.map(k => this.wide(k.label) + 10))) / slot);
       out.columns = m.marks.map((mark, i) => {
         let from = 0;
         const parts = mark.parts.filter(p => p.value > 0).map(part => { const y1 = y(from + part.value), ph = y(from) - y1; from += part.value; return { part, y: y1, h: Math.max(0, ph - 1) }; });
@@ -408,7 +424,7 @@ export class Chart {
       }
     }
     if (!out.xs.length) {
-      const every = Math.max(1, Math.ceil(64 / (room / Math.max(1, n - 1))));
+      const every = Math.max(1, Math.ceil(Math.max(64, ...m.marks.map(k => this.wide(k.label) + 10)) / (room / Math.max(1, n - 1))));
       out.xs = m.marks.flatMap((k, i) => ((n - 1 - i) % every === 0 ? [{ x: x(i), anchor: i === 0 && n > 1 ? 'start' : i === n - 1 && n > 1 ? 'end' : 'middle', label: k.label }] : []));
     }
     return out;

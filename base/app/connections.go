@@ -2,7 +2,6 @@ package app
 
 import (
 	"net/http"
-	"net/url"
 	"strconv"
 
 	"github.com/llocal-app/crm/base/engine"
@@ -95,6 +94,7 @@ func (a *App) connectionRoutes(on shared) {
 		return map[string]string{"url": address}, err
 	}))
 	on.Get("/api/connect/return", a.connected)
+	on.Get("/api/refused/{code}", a.As(a.refused))
 	on.Get("/api/setup/mail", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.MailState(r.Context(), v) }))
 	on.Post("/api/setup/mail/practice", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		if _, err := a.E.Practice(r.Context(), v, "support", "practice@example.com"); err != nil {
@@ -149,7 +149,7 @@ func (a *App) connected(w http.ResponseWriter, r *http.Request) {
 	// Back only to the app's own page, whatever the request names.
 	to := "/connections?connected=" + strconv.FormatInt(id, 10)
 	if refusal, ok := err.(*engine.Error); ok {
-		to = "/connections?refused=" + url.QueryEscape(refusal.Error())
+		to = "/connections?refused=" + a.Refused(v, refusal)
 	} else if err != nil {
 		Failed(w, r, err, v != nil && v.Admin)
 		return

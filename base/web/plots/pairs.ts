@@ -20,6 +20,7 @@ function apartOf(names: string[], room: number) {
   template: `
     @let g = drawn();
     <svg class="pl-svg" [attr.width]="w()" [attr.height]="h()" role="group" [attr.aria-label]="g.names.join(', ')">
+      @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" />}
       @for (p of g.pairs; track $index) {
         <g (pointermove)="over($event, p.row, p.bars)">
           <rect class="slot" [attr.x]="p.x" y="0" [attr.width]="g.slot" [attr.height]="g.floor" />
@@ -31,7 +32,6 @@ function apartOf(names: string[], room: number) {
         </g>
       }
       <path class="floor" [attr.d]="'M0 ' + g.floor + 'H' + w()" />
-      @if (g.usual; as u) {<path class="guide" [attr.d]="'M0 ' + u.y + 'H' + w()" />}
     </svg>
     <p class="ch-keys" aria-hidden="true">@for (n of g.names; track $index) {<span><i [style.background]="g.colors[$index]"></i>{{ n }}</span>}@if (g.usual; as u) {<span><i class="usual"></i>{{ u.said }}</span>}</p>
     @if (tip(); as p) {<app-tip [of]="p" />}

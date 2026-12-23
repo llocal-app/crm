@@ -405,10 +405,15 @@ What a page of an app's own is made of:
   field changed where it stands: saved when left, and a change made meanwhile shown beside one's own. `among` gives a
   lookup its choices. `<app-input>` alone draws every kind of field, several records, a length of time and an exact number too;
 - `<app-present object="visit" [id]="id" />` (`record/present.ts`) is who else has the record open;
-- `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days.
+- `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days;
+- a box that is read as one types in it (a length of time, an amount, a whole number) takes `[typed]` (`form/typed.ts`), never
+  `[value]`: what is typed stands until the box is left. Its journey types key by key, since `fill` never shows it.
 
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.
+
+A handler in a template that gives back `false` stops the key or the press it heard, so none is written `when() && act()`:
+Tab on such a button goes nowhere. It is `when() ? act() : undefined`.
 
 A page that would lose something unsaved says so with `Leaving.hold` (`web/leaving.ts`) and has `canDeactivate: [leaves]` on its
 route; the frame asks.

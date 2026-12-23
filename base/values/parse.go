@@ -45,9 +45,16 @@ const (
 type parser struct {
 	rest   string
 	unread []Unread
+	deep   int
 }
 
 func (p *parser) nodes(within string) (list []node) {
+	if p.deep++; p.deep > deepest {
+		p.refuse(within, TooLong, "")
+		p.rest = ""
+		return nil
+	}
+	defer func() { p.deep-- }()
 	for {
 		at := strings.Index(p.rest, "{{")
 		if at < 0 {
@@ -123,6 +130,8 @@ var (
 func expressed(text string) *expression {
 	if text == "." {
 		return &expression{}
+	} else if strings.Count(text, "(") > 4*deepest {
+		return nil
 	}
 	e, rest := path(text)
 	if e == nil {

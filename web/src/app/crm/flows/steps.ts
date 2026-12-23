@@ -1,6 +1,7 @@
 import { Component, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Api } from '../../base/api';
+import { Typed } from '../../base/form/typed';
 import type { FlowStep } from '../../base/flows/step';
 import { t } from '../../base/i18n';
 import { Glyph, Info, Late } from '../../base/marks/marks';
@@ -64,7 +65,7 @@ export class EnrolStep {
 
 @Component({
   selector: 'app-task-step',
-  imports: [Glyph, Info, Late],
+  imports: [Glyph, Info, Late, Typed],
   host: { style: 'display:contents' },
   template: `
     @let f = at();
@@ -76,7 +77,7 @@ export class EnrolStep {
       <optgroup [label]="t('flow.step.one_person', 'One person')">@for (p of f.people(); track p.id) {<option [value]="'user:' + p.id" [selected]="s.user === p.id">{{ p.name }}</option>}</optgroup>
       <optgroup [label]="t('flow.step.members_turn', 'A team’s members, in turn')">@for (g of f.picks().access?.teams ?? []; track g.id) {<option [value]="'round:' + g.id" [selected]="s.round === g.id">{{ t('flow.step.team_turn', '{team}, in turn', { team: g.name }) }}</option>}</optgroup>
     </select>@if (s.manager) {<span class="meta">{{ t('flow.step.manager_about', 'A Manager who shares a team with the owner; the owner, if none does.') }}</span>}</div>
-    <div class="field"><label [for]="f.id + 'd'">{{ t('flow.step.due', 'Due, days after it is made') }}</label><input [id]="f.id + 'd'" type="number" min="0" max="366" step="1" class="fs-n" [value]="s.days ?? 0" [class.invalid]="!!f.bad('days')" (input)="f.patch({ days: +$any($event.target).value || undefined })" />@if (f.bad('days'); as e) {<app-late>{{ e.text }}</app-late>}</div>
+    <div class="field"><label [for]="f.id + 'd'">{{ t('flow.step.due', 'Due, days after it is made') }}</label><input [id]="f.id + 'd'" type="number" min="0" max="366" step="1" class="fs-n" [typed]="s.days ?? 0" [class.invalid]="!!f.bad('days')" (input)="f.patch({ days: +$any($event.target).value || undefined })" />@if (f.bad('days'); as e) {<app-late>{{ e.text }}</app-late>}</div>
     <p class="fs-tie"><app-i m="link" [s]="16" />{{ t('flow.step.tied', 'Tied to the {object} that started the flow: it shows on its page.', { object: api.object(f.spec().object ?? '')?.label?.toLowerCase() ?? '' }) }}</p>
   `,
 })

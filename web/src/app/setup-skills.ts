@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { Api, refusal } from './base/api';
+import { Typed } from './base/form/typed';
 import { Face, Glyph, Info, Late, SkillMark } from './base/marks/marks';
 import { Pop } from './base/marks/pop';
 import { Skill, SkillType, Support } from './crm/support';
@@ -21,7 +22,7 @@ import { Toasts } from './ui';
  */
 @Component({
   selector: 'app-setup-skills',
-  imports: [Condition, Face, Glyph, Info, Late, NgTemplateOutlet, Pop, SkillMark, Words],
+  imports: [Condition, Face, Glyph, Info, Late, NgTemplateOutlet, Pop, SkillMark, Typed, Words],
   styles: `
     .sk-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:var(--space-4);margin-bottom:var(--space-6)}
     .sk-k{display:grid;align-content:start;gap:4px;padding:var(--space-3) var(--pad) var(--space-4)}
@@ -143,7 +144,7 @@ import { Toasts } from './ui';
                   <button type="button" role="radio" [class.on]="!n.minutes" [attr.aria-checked]="!n.minutes" (click)="need(i, 0)">{{ t('skillset.required', 'Required') }}</button>
                   <button type="button" role="radio" [class.on]="!!n.minutes" [attr.aria-checked]="!!n.minutes" (click)="need(i, n.minutes || 30)">{{ t('skillset.optional', 'For a while') }}</button>
                 </div>
-                @if (n.minutes) {<label class="meta sk-mins"><input type="number" class="sk-min" min="1" max="10080" [value]="n.minutes" [attr.aria-label]="t('skillset.minutes', 'Minutes')" (input)="need(i, +$any($event.target).value || 1)" /> {{ t('skillset.minutes_then', 'minutes, then dropped while nobody has the case') }}</label>}
+                @if (n.minutes) {<label class="meta sk-mins"><input type="number" class="sk-min" min="1" max="10080" [typed]="n.minutes" [attr.aria-label]="t('skillset.minutes', 'Minutes')" (input)="need(i, +$any($event.target).value || 1)" /> {{ t('skillset.minutes_then', 'minutes, then dropped while nobody has the case') }}</label>}
               </li>
             }
             <li><select [attr.aria-label]="t('skillset.add_need', 'Add a skill it needs')" (change)="addNeed(+$any($event.target).value); $any($event.target).value = ''"><option value="">{{ t('skillset.add_need', 'Add a skill it needs') }}</option>

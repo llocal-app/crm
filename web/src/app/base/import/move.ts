@@ -80,13 +80,13 @@ import { Dialog, Toasts } from '../../ui';
             } @else {<p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.pull.describing', 'Reading what is there') }}</p>}
             @if (r.waiting) {<p class="mv-wait"><app-i m="wait" [s]="16" />{{ r.waiting }}</p>}
             @if (cut()) {<p class="mv-wait"><app-i m="wait" [s]="16" />{{ t('move.cut', 'No answer just now. This page asks again by itself.') }}</p>}
-            <p class="meta mv-leave">@if (!r.waiting && r.pulled.length) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ leave(p) }} {{ t('move.pull.next', 'When it ends, the mapping is here to look over: nothing moves before that.') }}</p>
+            <p class="meta mv-leave">@if (!r.waiting && r.pulled.length) {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ leave() }} {{ t('move.pull.next', 'When it ends, the mapping is here to look over: nothing moves before that.') }}</p>
           </section>
         } @else if (r.state === 'receiving') {
           <section class="card mv-now" role="status" aria-live="polite">
             @if (r.is_reading) {
               <h2>{{ t('move.reading', 'Reading the file') }}<span class="meta">{{ t('move.reading.rows', '{n, plural, one {# row so far} other {# rows so far}}', { n: r.progress?.rows ?? 0 }) }}</span></h2>
-              <p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ leave(p) }}</p>
+              <p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ leave() }}</p>
             } @else {
               <h2>{{ t('move.paused', 'The upload is paused') }}<span class="meta">{{ t('move.paused.sent', '{pct} of {size} is in', { pct: pct(r.received_bytes, r.total_bytes) + '%', size: bytes(r.total_bytes) }) }}</span></h2>
               <span class="mv-bar"><i [style.width.%]="pct(r.received_bytes, r.total_bytes)"></i></span>
@@ -97,7 +97,7 @@ import { Dialog, Toasts } from '../../ui';
         } @else if (r.is_undoing) {
           <section class="card mv-now" role="status" aria-live="polite">
             <h2>{{ t('move.undoing', 'Undoing the move') }}</h2>
-            <p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.undoing.what', 'Removing what it made, the newest first.') }} {{ leave(p) }}</p>
+            <p class="meta mv-leave"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ t('move.undoing.what', 'Removing what it made, the newest first.') }} {{ leave() }}</p>
           </section>
         } @else if (r.state === 'loading' || r.state === 'checking') {
           @let pr = r.progress;
@@ -107,7 +107,7 @@ import { Dialog, Toasts } from '../../ui';
             <ol class="mv-phases" [attr.aria-label]="t('move.phases', 'What it is doing')">
               @for (f of phases(r, p); track f.id) {<li [class]="f.tone">@if (f.tone === 'ok') {<app-i m="done" [s]="12" [b]="true" />} @else if (f.tone === 'now') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>}{{ f.name }}</li>}
             </ol>
-            <p class="meta mv-leave">@if (r.is_dry_run) {{{ t('move.load.trial', 'A trial: every step is done, and no record is kept.') }} } @else if (!r.has_flows_on) {{{ t('move.load.quiet', 'Flows and notifications are off until it ends.') }} }{{ leave(p) }}</p>
+            <p class="meta mv-leave">@if (r.is_dry_run) {{{ t('move.load.trial', 'A trial: every step is done, and no record is kept.') }} } @else if (!r.has_flows_on) {{{ t('move.load.quiet', 'Flows and notifications are off until it ends.') }} }{{ leave() }}</p>
           </section>
         } @else if (r.state === 'mapping') {
           <section class="card mv-now" [attr.aria-label]="t('move.ready', 'Ready to try')">
@@ -384,10 +384,7 @@ export class SetupMove {
 
   protected pct(a: number, b: number) { return b ? Math.min(100, Math.round((a / b) * 100)) : 0; }
   protected label(object: string) { return this.api.object(object)?.plural_label ?? (object === 'activity' ? t('move.activities', 'Activities') : object === 'file' ? t('move.files', 'Files') : object); }
-  protected leave(p: ImportPlan) {
-    return p.runs_by_itself ? t('move.leave.yes', 'It works without stopping while this page is open. You can leave: it carries on by itself, a few minutes in every fifteen, and will be here when you come back.')
-      : t('move.leave.no', 'Keep this page open: it carries on only while this app is open in a browser.');
-  }
+  protected leave() { return t('move.leave', 'You can leave: it goes on by itself.'); }
   protected phase(r: ImportRun) { return r.state === 'checking' ? 'checking' : (r.phase ?? 'records'); }
   protected doing(r: ImportRun) {
     switch (this.phase(r)) {

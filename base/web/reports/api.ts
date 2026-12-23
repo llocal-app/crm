@@ -15,8 +15,8 @@ declare module '../parts' {
 const dayCount = (n: number, long = false) => inLang('days' + long, l => new Intl.NumberFormat(l, { style: 'unit', unit: 'day', unitDisplay: long ? 'long' : 'narrow', maximumFractionDigits: 1 })).format(n);
 
 export interface Point { of: number | Definition; def: Definition; answer: Answer; at: At[]; count: number; period?: string; whose?: string }
-// `query` is the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.
-export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; period?: string; query?: Type<unknown>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
+// `boarded` is what making a dashboard and putting something on it are called, `query` the bar an app's own query language is written in, and `opens` its own way to the records behind a point, which may say something of them.
+export interface ReportKind { quota?: string; hours?: Said; boards?: Record<string, string>; boarded?: { create: Said; add: Said }; period?: string; query?: Type<unknown>; pictures?: Record<string, string>; opens?: (router: Router, reports: ReportsApi, point: Point) => Promise<string | undefined> }
 export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
@@ -173,7 +173,7 @@ export class ReportsApi {
     if (key.value == null) return none();
     const v = String(/^\d{4}-/.test(String(key.value)) ? key.value : key.on ?? key.value);
     if (level?.kind === 'datetime') return key.label ? t('report.what_when', '{what} · {when}', { what: key.label, when: moment(v) }) : moment(v);
-    if (level?.kind === 'date' && key.label) return t('report.what_when', '{what} · {when}', { what: key.label, when: dayIn(v) });
+    if (level?.kind === 'date' && key.label && key.label !== key.value) return t('report.what_when', '{what} · {when}', { what: key.label, when: dayIn(v) });
     if (level?.kind === 'date' && level.by !== 'age') {
       const thisYear = v.slice(0, 4) === today().slice(0, 4);
       switch (level.by) {

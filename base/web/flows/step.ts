@@ -1,6 +1,7 @@
 import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, inject, input, output } from '@angular/core';
 import { Api, Refusal } from '../api';
+import { Typed } from '../form/typed';
 import { t } from '../i18n';
 import { Glyph, Info, Late } from '../marks/marks';
 import { Asks, Refused } from '../marks/refused';
@@ -23,7 +24,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
 
 @Component({
   selector: 'app-flow-step',
-  imports: [CallHeaders, FlowAct, FlowBeyond, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused],
+  imports: [CallHeaders, FlowAct, FlowBeyond, FlowIf, FlowSets, FlowValues, FlowWhom, FormulaBox, Glyph, Info, Late, NgComponentOutlet, Refused, Typed],
   host: { class: 'fs' },
   template: `
     <ng-content />
@@ -100,7 +101,7 @@ export type Said = Record<string, { text: string; pos?: number; asks?: Asks }>;
         @if (s.until === undefined) {
           <div class="fs-row fs-many">
             @if (s.holds !== undefined) {<span class="meta">{{ t('flow.at_most', 'at most') }}</span>}
-            <input type="number" min="0" step="1" class="fs-n" [attr.aria-label]="t('composer.how_long', 'How long')" [value]="s.days || s.hours || ''" (input)="patch(s.hours ? { hours: +$any($event.target).value } : { days: +$any($event.target).value })" />
+            <input type="number" min="0" step="1" class="fs-n" [attr.aria-label]="t('composer.how_long', 'How long')" [typed]="s.days || s.hours || ''" (input)="patch(s.hours ? { hours: +$any($event.target).value } : { days: +$any($event.target).value })" />
             <div class="seg" role="radiogroup" [attr.aria-label]="t('flow.step.unit', 'Unit')">@for (u of ['days', 'hours']; track u) {<button type="button" role="radio" [attr.aria-checked]="!!s.hours === (u === 'hours')" [class.on]="!!s.hours === (u === 'hours')" (click)="patch(u === 'hours' ? { hours: s.hours || s.days || 1, days: undefined } : { days: s.days || s.hours || 1, hours: undefined })">{{ u === 'days' ? t('flow.step.days', 'days') : t('flow.step.hours', 'hours') }}</button>}</div>
           </div>
           <label class="fs-chk"><input type="checkbox" [checked]="!!s.open_hours" (change)="patch({ open_hours: $any($event.target).checked || undefined })" />{{ t('flow.open_hours', 'Count only open hours') }}<app-info [text]="like.hours()" /></label>

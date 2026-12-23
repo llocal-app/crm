@@ -18,7 +18,8 @@
             "browser": "src/main.ts",
             "server": "src/main.server.ts",
             "outputMode": "static",
-            "outputPath": "dist",
+            "outputPath": { "base": "dist/browser", "browser": "" },
+            "assets": [{ "glob": "OFL.txt", "input": "src/styles/fonts", "output": "/" }],
             "tsConfig": "tsconfig.json",
             "styles": ["src/styles.css"]
           },

@@ -2,6 +2,8 @@ module github.com/llocal-app/crm
 
 go 1.25.0
 
+toolchain go1.27.5
+
 require (
 	github.com/llocal-app/crm/base v0.0.0
 	llocal.app/kit v0.6.0

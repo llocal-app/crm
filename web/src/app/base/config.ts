@@ -1,4 +1,4 @@
-import { provideHttpClient, withFetch } from '@angular/common/http';
+import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, Injectable, effect, inject, provideBrowserGlobalErrorListeners, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, RouterStateSnapshot, Routes, TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
@@ -25,6 +25,13 @@ class ScreenTitle extends TitleStrategy {
   private show() { this.title.setTitle(this.screen ? `${this.screen()} · ${app.name}` : app.name); }
 }
 
+// A name from a link or a record stays one part of the address it is put in: with one that climbs out of it, like
+// ../../_llocal/logout, nothing is asked.
+const inPlace: HttpInterceptorFn = (req, next) => {
+  if (!new URL(req.url, location.origin).pathname.startsWith(req.url.split('?')[0].split('/', 3).join('/'))) throw new HttpErrorResponse({ status: 404 });
+  return next(req);
+};
+
 export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
   defineApp(manifest);
   return {
@@ -32,7 +39,7 @@ export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
       provideBrowserGlobalErrorListeners(),
       provideRouter([...own, ...shared], withComponentInputBinding()),
       { provide: TitleStrategy, useClass: ScreenTitle },
-      provideHttpClient(withFetch()),
+      provideHttpClient(withInterceptors([inPlace])),
     ],
   };
 }

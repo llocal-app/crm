@@ -31,7 +31,7 @@ func TestTheReturnAddressCantBeTurned(t *testing.T) {
 	}
 	// Another person brings Ana's state: refused, and Ana's sign-in still finishes.
 	state = c.started(ana, "google", "personal")
-	if to := c.finish(ben, state, "good-code"); !strings.Contains(to, "refused=") || !strings.Contains(to, "Someone+else") {
+	if to := c.finish(ben, state, "good-code"); !strings.Contains(to, "refused=") || !strings.Contains(c.refused(ben, to), "Someone else") {
 		t.Errorf("Ben finishing Ana's sign-in went to %s", to)
 	}
 	if to := c.finish(ana, state, "good-code"); strings.Contains(to, "refused=") {
@@ -52,7 +52,7 @@ func TestTheReturnAddressCantBeTurned(t *testing.T) {
 	// Too slow, refused at Google, made up, or with a code Google won't take.
 	state = c.started(ana, "google", "personal")
 	c.DB.Exec(`UPDATE connect_state SET created_at = ? WHERE used_at IS NULL`, time.Now().Add(-11*time.Minute).UTC().Format(time.RFC3339))
-	if to := c.finish(ana, state, "good-code"); !strings.Contains(to, "ten+minutes") {
+	if to := c.finish(ana, state, "good-code"); !strings.Contains(c.refused(ana, to), "ten minutes") {
 		t.Errorf("a sign-in of eleven minutes went to %s", to)
 	}
 	state = c.started(ana, "google", "personal")

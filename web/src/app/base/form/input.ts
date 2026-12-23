@@ -1,9 +1,12 @@
+import { HttpClient } from '@angular/common/http';
 import { Component, ViewEncapsulation, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Hit, Rec } from '../api';
+import { namesLike } from '../names';
 import { blank } from '../editor/doc';
 import { Editor } from '../editor/editor';
 import { Day } from './day';
 import { Rating, Slider, scale } from './scale';
+import { Typed, numberIn, written } from './typed';
 import { Add, Glyph, Key, Tile } from '../marks/marks';
 import { Match } from '../marks/match';
 import { Pop } from '../marks/pop';
@@ -24,7 +27,7 @@ import { t } from '../i18n';
         <button type="button" class="lk-x" [attr.aria-label]="t('common.clear', 'Clear')" (click)="pick(null); inp.focus()"><app-i m="remove" [s]="12" [b]="true" /></button>
       }
     </div>
-    <app-pop #pop look="pop lk-pop" role="listbox" [hold]="true" [under]="true">
+    <app-pop #pop look="pop lk-pop" role="listbox" [label]="target()?.plural_label ?? ''" [hold]="true" [under]="true">
       @for (hit of hits(); track hit.id; let i = $index) {
         <button type="button" class="opt" role="option" [class.on]="i === at()" [attr.aria-selected]="i === at()" (pointerdown)="$event.preventDefault()" (click)="pick(hit)">
           <app-tile [object]="hit.object" /><span><span class="t"><app-match [text]="hit.name" [q]="text()" /></span></span>
@@ -58,6 +61,7 @@ export class Lookup {
   readonly picked = output<Hit | null>();
   readonly make = output<string>();
   protected readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   protected readonly text = signal('');
   protected readonly hits = signal<Hit[]>([]);
   protected readonly at = signal(0);
@@ -90,7 +94,7 @@ export class Lookup {
   protected async typed(q: string, box: HTMLElement, said = true) {
     if (said) this.text.set(q);
     const mine = ++this.asked, all = this.everyone(), words = q.trim().toLowerCase();
-    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await this.api.names(this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
+    const hits = all ? all.filter(h => h.name.toLowerCase().includes(words)) : words ? (await namesLike(this.http, this.object(), q.trim())).filter(h => !this.without().includes(h.id)).slice(0, 6) : this.lately();
     if (mine !== this.asked) return;
     this.hits.set(hits);
     this.at.set(0);
@@ -187,7 +191,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
   selector: 'app-input',
   styleUrl: './input.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Day, Editor, Lookup, Rating, Several, Slider],
+  imports: [Day, Editor, Lookup, Rating, Several, Slider, Typed],
   template: `
     @let f = field();
     @let v = rec()[f.name];
@@ -200,7 +204,7 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
         <app-several [object]="f.lookup!" [for]="for()" [ids]="v ?? []" [names]="rec()[f.name + '.name'] ?? []" [invalid]="invalid()" [makes]="true" [among]="among()" (changed)="several($event)" />
       }
       @case ('duration') {
-        <input #l [id]="for()" autocomplete="off" placeholder="2h 30m" [value]="v == null ? '' : typeof v === 'number' ? api.spelled(v, true) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
+        <input #l [id]="for()" autocomplete="off" placeholder="2h 30m" [typed]="v == null ? '' : typeof v === 'number' ? api.spelled(v, true) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
           (input)="emit(l.value.trim() ? (api.seconds(l.value) ?? l.value) : null)" (keydown.enter)="done.emit()" />
       }
       @case ('select') {
@@ -228,11 +232,11 @@ const toUTC = (local: string) => new Date(local).toISOString().slice(0, 19) + 'Z
       @case ('long') { <textarea #t [id]="for()" rows="3" [value]="v ?? ''" [class.invalid]="invalid()" (input)="emit(t.value || null)"></textarea> }
       @case ('rich') { <app-editor [value]="v" [label]="f.label" [hint]="t('editor.hint', 'Write, or type / to insert')" [invalid]="invalid()" (changed)="emit(blank($event) ? null : $event)" /> }
       @case ('date') { <app-day [for]="for()" [value]="v" [ends]="ending.test(f.name)" [invalid]="invalid()" (changed)="emit($event)" (done)="done.emit()" /> }
-      @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [value]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
+      @case ('datetime') { <input #dt type="datetime-local" [id]="for()" [typed]="v ? local(v) : ''" [class.invalid]="invalid()" (input)="emit(dt.value ? utc(dt.value) : null)" (change)="picked()" (keydown)="key($event)" (pointerdown)="pointed()" /> }
       @case ('rating') { <app-rating [may]="true" [label]="f.label" [value]="v" (changed)="emit($event); done.emit()" /> }
       @case ('slider') { <app-slider [may]="true" [for]="for()" [label]="f.label" [value]="v" (changed)="emit($event)" /> }
       @case ('number') {
-        <input #n [id]="for()" inputmode="decimal" autocomplete="off" [value]="v == null ? '' : kind() === 'currency' ? api.fromMinor(v) : v" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
+        <input #n [id]="for()" inputmode="decimal" autocomplete="off" [typed]="v == null ? '' : typeof v !== 'number' ? v : written(kind() === 'currency' ? api.fromMinor(v) : v)" [class.invalid]="invalid()" [attr.aria-invalid]="invalid() || null"
           (input)="emit(number(n.value))" (keydown.enter)="done.emit()" />
       }
       @default {
@@ -259,6 +263,7 @@ export class InputOf {
   protected readonly blank = blank;
   protected readonly local = toLocal;
   protected readonly utc = toUTC;
+  protected readonly written = written;
   protected readonly kind = computed(() => this.api.kind(this.field()));
 
   protected readonly control = computed(() => {
@@ -301,7 +306,7 @@ export class InputOf {
   }
 
   protected number(text: string) {
-    const n = Number(text.replace(/[$,%\s]/g, ''));
+    const n = numberIn(text);
     return text.trim() === '' ? null : Number.isNaN(n) ? text : this.kind() === 'currency' ? this.api.toMinor(n) : n;
   }
 
