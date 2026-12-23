@@ -404,10 +404,10 @@ What a page of an app's own is made of:
 - `<app-change object="visit" [rec]="r" [field]="f" (saved)="show($event)" (closed)="shut()" />` (`form/change.ts`) is one
   field changed where it stands: saved when left, and a change made meanwhile shown beside one's own. `among` gives a
   lookup its choices. `<app-input>` alone draws every kind of field, several records, a length of time and an exact number too;
-- A box that is read as one types in it (a length of time, an amount, a whole number) takes `[typed]` (`form/typed.ts`) in place of
-  `[value]`: what is typed stands as it was typed until the box is left. Its journey types key by key, since `fill` never shows it.
 - `<app-present object="visit" [id]="id" />` (`record/present.ts`) is who else has the record open;
-- `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days.
+- `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days;
+- a box that is read as one types in it (a length of time, an amount, a whole number) takes `[typed]` (`form/typed.ts`), never
+  `[value]`: what is typed stands until the box is left. Its journey types key by key, since `fill` never shows it.
 
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.
