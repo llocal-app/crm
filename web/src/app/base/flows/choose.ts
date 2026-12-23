@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, input, linkedSignal, output, untracked, viewChild } from '@angular/core';
-import { Api, Field, Obj } from '../api';
+import { Api, Field, Filter, Obj } from '../api';
 import { either, list } from '../format';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
@@ -75,7 +75,9 @@ export class Choose {
     const o = this.api.object(object), kept = own().kept, within = this.draft?.spec()?.within ?? [], title = o?.title_field;
     const place = !kept ? undefined : object === kept.object ? 'id' : o?.fields.find(f => f.lookup === kept.object && f.name === kept.object + '_id')?.name;
     if (q && !(place && within.length)) return (await this.api.names(object, q)).map(h => ({ value: h.id, label: h.name, of: h.title }));
-    const page = await this.api.list(object, { fields: ['name', ...(title ? [title] : []), ...(place ? [place] : [])], sort: title ? ['-id'] : ['name'], limit: 50, q: q || undefined, filters: place && within.length ? [{ field: place, op: 'in', value: within }] : [] });
+    // What belongs to no place is there for every one of them.
+    const filters = place && within.length ? [{ field: place, op: 'or', value: [{ field: place, op: 'in', value: within }, { field: place, op: 'blank' }] } as Filter] : [];
+    const page = await this.api.list(object, { fields: ['name', ...(title ? [title] : []), ...(place ? [place] : [])], sort: title ? ['-id'] : ['name'], limit: 50, q: q || undefined, filters });
     return page.records.map(r => ({ value: r['id'], label: String(r['name'] ?? ''), of: title ? r[title] : within.length !== 1 ? r[place + '.name'] : undefined }));
   }
 

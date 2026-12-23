@@ -45,6 +45,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
   imports: [State, Age, Approvals, Clock, Delta, FirstRun, Glyph, Hidden, Late, OutsideLink, Priority, RouterLink, Share, StageMark, Status, TaskMark, Tile],
   template: `
     @if (empty()) {
+      @defer (on idle) {<app-outside-link />}
       <app-first-run (lead)="shell.new('lead')" />
     } @else if (api.cat()) {
       <app-approvals (pending)="asked.set($event)" />

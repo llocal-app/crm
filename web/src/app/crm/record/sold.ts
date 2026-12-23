@@ -1,3 +1,4 @@
+import { MailApi } from '../../mail-api';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Rec } from '../../base/api';
 import { daysTo, first, when } from '../../base/format';
@@ -21,6 +22,7 @@ class OpenTasks {
 
 export class Sold extends RecordKind {
   protected readonly sales = inject(SalesApi);
+  protected readonly mail = inject(MailApi);
   override readonly talk: SalesTalk = new SalesTalk(this.page, this);
   override readonly along = OpenTasks;
   readonly open = signal<number[]>([]);
@@ -55,7 +57,7 @@ export class Sold extends RecordKind {
     const r = this.page.rec()!, phone = r['phone'] || r['mobile'], call = t('record.call', 'Call {name}', { name }), mail = t('record.email', 'Email {name}', { name });
     return [
       ...(phone ? [{ href: `tel:${phone}`, glyph: 'call' as const, word: t('record.call_word', 'Call'), label: call, long: ring, short: call, title: String(phone) }] : []),
-      ...(r['email'] ? [{ href: `mailto:${r['email']}`, glyph: 'mail' as const, word: t('record.email_word', 'Email'), label: mail, long: mail, short: mail, title: String(r['email']), run: this.page.may() ? () => this.page.writing.set('mail') : undefined }] : []),
+      ...(r['email'] ? [{ href: `mailto:${r['email']}`, glyph: 'mail' as const, ...(this.page.writing() !== 'mail' && this.mail.unfinished(r['id']) ? { word: t('record.unfinished', 'Unfinished letter'), label: t('record.unfinished', 'Unfinished letter'), long: t('record.unfinished', 'Unfinished letter'), short: t('record.unfinished_short', 'Unfinished') } : { word: t('record.email_word', 'Email'), label: mail, long: mail, short: mail }), title: String(r['email']), run: this.page.may() ? () => this.page.writing.set('mail') : undefined }] : []),
     ];
   }
 

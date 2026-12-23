@@ -6,7 +6,7 @@ import { NotSales, goneSaid } from './capture';
 import { t } from '../base/i18n';
 import { linked, unlinked } from '../base/talk/linked';
 import { Toasts, quote } from '../ui';
-import { first as firstOf, span } from '../base/format';
+import { first as firstOf, span, when } from '../base/format';
 import { MailComposer, ReplyTo } from './mail';
 import { Count, Face, FileMark, Glyph, Info, Late, Tile } from '../base/marks/marks';
 import { RouterLink } from '@angular/router';
@@ -79,9 +79,10 @@ export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!l
                   @case ('sent') {<span class="th-ok"><app-i m="done" [s]="14" [b]="true" />Sent</span>}
                   @case ('practice') {<span class="th-prac"><span class="chip ml-prac">{{ practiceWord() }}</span>{{ keptNobody() }}</span>}
                   @case ('sending') {<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Sending</span>@if (m.mail.error) {<span class="meta">{{ m.mail.error }}</span>}}
-                  @case ('failed') {<app-late [title]="m.mail.error">Not sent</app-late>@if (m.mail.error) {<span class="meta">{{ m.mail.error }}</span>}}
+                  @case ('failed') {<app-late [title]="m.mail.error">Not sent</app-late>@if (m.mail.error) {<span class="meta">{{ m.mail.error }}</span>}@if (m.mail.again) {<button type="button" class="btn sm" (click)="again(m)">{{ againWord() }}</button>}}
                   @case ('bounced') {<app-late>Bounced</app-late><span class="meta">Check the address</span>}
                 }
+                @if (m.mail.remind_at; as at) {<span class="chip th-remind"><app-i m="wait" [s]="14" />{{ reminds(at) }}<button type="button" class="x" [attr.aria-label]="forgetWord()" [title]="forgetWord()" (click)="forget(m)"><app-i m="close" [s]="12" /></button></span>}
               </p>
             }
           </article>
@@ -170,6 +171,9 @@ export class Thread {
     return d === 'waiting' ? 'sending' : (d || 'sent') === 'sent' && m.mail.system === 'standin' ? 'practice' : d || 'sent';
   }
   protected readonly linked = linked;
+  protected againWord() { return t('mail.send_again', 'Send again'); }
+  protected reminds(at: string) { return t('mail.reminds', 'Reminder {when}', { when: when(at) }); }
+  protected forgetWord() { return t('mail.forget_reminder', 'Take the reminder back'); }
   protected readonly unlinked = unlinked;
   protected opens(m: Msg) { return ({ google: 'Open in Gmail', imap: 'Open in Gmail', microsoft: 'Open in Outlook' } as Record<string, string>)[m.mail.system] ?? ''; }
 
@@ -218,6 +222,8 @@ export class Thread {
       this.toasts.show(refusal(e).lines.map(l => l.text).join(' '));
     }
   }
+  protected again(m: Msg) { this.act(() => this.mail.sendOnceMore(m.id)); }
+  protected forget(m: Msg) { this.act(() => this.mail.forgetReminder(m.id), t('mail.reminder_gone', 'No reminder comes')); }
   protected setPrivate(on: boolean) { this.act(() => this.mail.private(this.thread().items[0].id, on), on ? 'Only you read this thread now' : 'Your team reads this thread now'); }
   protected ignore(from: Who) { this.act(() => this.mail.ignore(from.address), `Mail from ${from.address} is no longer kept`); }
   protected async save(m: Msg) {

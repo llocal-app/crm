@@ -306,7 +306,7 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 		}
 	}
 	// Internal, never, noise: nothing is written, not even an address.
-	if len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || bulk(m) || slices.ContainsFunc(all, k.noisy) {
+	if len(outside) == 0 || slices.ContainsFunc(outside, k.shut) || bulk(m) && visitor == nil || slices.ContainsFunc(all, k.noisy) {
 		return nil
 	}
 	people := map[string]known{}
@@ -431,6 +431,10 @@ func (e *Engine) keepMail(ctx context.Context, b *supportBox, box base.Mailbox, 
 			}
 		} else if p, ok := people[m.From]; ok && fresh {
 			if err := w.wrote(b.User.Int64, conversation, p.id, subject); err != nil {
+				return err
+			}
+		} else if strangers && fresh && !twoWay && b.only != nil {
+			if err := w.strangerWrote(b.User.Int64, conversation, cmp.Or(m.Name, m.From), subject); err != nil {
 				return err
 			}
 		}
