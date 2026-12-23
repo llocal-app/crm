@@ -2,6 +2,8 @@ package values
 
 import (
 	"encoding/json"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -99,5 +101,55 @@ func TestValues(t *testing.T) {
 		if got != want {
 			t.Errorf("%s\n got %s\nwant %s", text, got, want)
 		}
+	}
+}
+
+// However little a text takes to write, what comes of it has an end, in memory and in time.
+func TestATextHasAnEnd(t *testing.T) {
+	defer debug.SetMemoryLimit(debug.SetMemoryLimit(128 << 20))
+	long := strings.Repeat("a", 90_000)
+	many := make([]any, 5_000)
+	for i := range many {
+		many[i] = strings.Repeat("b", 100)
+	}
+	from := record{"name": "x", "a": "a", "long": long, "many": many, "body": strings.Repeat("c", 3*Most), "n": 5.0, "now": time.Date(2026, 3, 31, 0, 0, 0, 0, time.UTC)}
+	times := func(n int, one string) string { return strings.Repeat(one, n) }
+	for what, x := range map[string]struct{ text, want string }{
+		"replaces of replaces":           {"{{a" + times(11, `.replace("a", "aaaaaaaaaa")`) + ".length}}", " !too_long"},
+		"a long one in a long one":       {`{{long.replace("a", long).length}}`, " !too_long"},
+		"by a pattern":                   {`{{long.replaceAll("a", long).length}}`, " !too_long"},
+		"by its own groups":              {`{{long.replaceAll("(a+)", "` + times(500, "$1") + `").length}}`, " !too_long"},
+		"put after itself":               {"{{long" + times(12, ".concat(long)") + ".length}}", " !too_long"},
+		"written for the web, again":     {`{{long.replace("aaaa", "<").` + strings.TrimSuffix(times(9, "htmlEncode()."), ".") + ".length}}", " !too_long"},
+		"padded with a long one":         {`{{a.leftPad(1000, long).length}} {{a.rightPad(1000000000, "xy").length}}`, "1000 1000"},
+		"a list taken apart":             {`{{long.split("").size}} {{body.split("").size}}`, "90000  !too_long"},
+		"each of a list":                 {`{{many.replace("b", "` + times(5, "b") + `").size}}`, " !too_long"},
+		"a list with a long one between": {"{{many.join(long).length}}", " !too_long"},
+		"every match":                    {`{{long.match("(` + times(20, "()") + `a)").size}}`, " !too_long"},
+		"a pattern without an end":       {`{{long.match("` + times(400, "a?a?") + `")}}`, " !no_function"},
+		"a number's pattern":             {`{{n.format("` + times(60_000, "0") + `,0")}}`, " !no_function"},
+		"business days one by one":       {"{{now.plusBusinessDays(2000000000).isAfter(now)}}", "true"},
+		"what is written":                {"{{#many}}{{long}}{{/}}", times(11, long) + " !too_long"},
+		"what stands between":            {"{{#many}}" + times(1_000, "x") + "{{/}}", times(TextMost, "x") + " !too_long"},
+		"much work and little to show":   {"{{#many}}{{long.reverse.length}}{{/}}", times(74, "90000") + " !too_long"},
+		"calls in one another":           {"{{a" + times(3_000_000, ".x(a") + "}}", " !malformed"},
+		"blocks in one another":          {times(100_000, "{{#a}}"), " !too_long"},
+
+		"a long one as it is":         {"{{body.length}} {{body.trim.length}} {{body.left(3)}}", "300000 300000 ccc"},
+		"a long one with other words": {`{{body.replace("c", "d").length}}`, "300000"},
+		"a list of much":              {`{{many.join(", ").length}} {{many.distinct}}`, "509998 " + times(100, "b")},
+		"no pattern's match":          {`{{a.replaceAll("x*", "-")}} {{a.match("(b)|a").length}}`, "-a- 0"},
+	} {
+		got, unread := New(days.New(time.UTC, time.Monday, []time.Weekday{1, 2, 3, 4, 5}, nil), strings.ToLower).Fill(x.text, from)
+		if len(unread) > 0 {
+			got += " !" + string(unread[0].Why)
+		}
+		if got != x.want {
+			t.Errorf("%s: %d characters, %.80q ... %.40q; want %.80q", what, len(got), got, got[max(0, len(got)-40):], x.want)
+		}
+	}
+	var made runtime.MemStats
+	if runtime.ReadMemStats(&made); made.Sys > 1<<30 {
+		t.Errorf("it took %d MB of the machine", made.Sys>>20)
 	}
 }

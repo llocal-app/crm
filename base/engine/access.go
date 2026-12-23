@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"slices"
+	"strings"
 )
 
 type Rights struct {
@@ -21,6 +22,16 @@ func (o *Object) rights(roles []string) Rights {
 		r = Rights{r.Create || x.Create, r.Read || x.Read, r.Edit || x.Edit, r.Delete || x.Delete, r.ViewAll || x.ViewAll, r.ModifyAll || x.ModifyAll}
 	}
 	return r
+}
+
+// RightsBy names what else decides what somebody may do, in SQL that answers one value which changes with it.
+func (e *Engine) RightsBy(sql string) { e.rights = append(e.rights, sql) }
+
+// Rights is one line that changes with what anybody here may do.
+func (e *Engine) Rights(ctx context.Context) (at string, err error) {
+	parts := append([]string{`SELECT json_group_array(id || iif(is_owner, ' owner', '')) FROM _user WHERE gone_at IS NULL`, `SELECT json_group_array(user_id || ' ' || role) FROM _user_role`,
+		`SELECT json_group_array(user_id || ' ' || group_id) FROM _user_group`}, e.rights...)
+	return at, e.db.QueryRowContext(ctx, `SELECT json_array((`+strings.Join(parts, `), (`)+`))`).Scan(&at)
 }
 
 var rank = map[string]int{"": 0, "read_only": 1, "hidden": 2}

@@ -3,6 +3,7 @@ import { parts, slot, t } from '../i18n';
 import { Api, Field, Filter, Obj, Rec } from '../api';
 import { collate, fullDay, num } from '../format';
 import { InputOf } from '../form/input';
+import { Typed, numberIn, written } from '../form/typed';
 import { Glyph } from '../marks/marks';
 
 const spanWords: Record<string, () => string> = {
@@ -72,7 +73,7 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
 
 @Component({
   selector: 'app-filter-add',
-  imports: [Glyph, InputOf],
+  imports: [Glyph, InputOf, Typed],
   template: `
     @if (field(); as f) {
       <div class="fadd">
@@ -109,8 +110,8 @@ export function filterable(api: Api, o: Obj, columns: string[]): Field[] {
               }
             </div>
             <div class="fadd-two">
-              <div class="field"><label [for]="'from' + f.name">{{ t('filters.on_or_after', 'On or after') }}</label><input [id]="'from' + f.name" type="date" #from [value]="least()" (input)="least.set(from.value); ago.set(undefined)" (change)="least.set(from.value)" /></div>
-              <div class="field"><label [for]="'to' + f.name">{{ t('filters.on_or_before', 'On or before') }}</label><input [id]="'to' + f.name" type="date" #to [value]="most()" (input)="most.set(to.value); ago.set(undefined)" (change)="most.set(to.value)" /></div>
+              <div class="field"><label [for]="'from' + f.name">{{ t('filters.on_or_after', 'On or after') }}</label><input [id]="'from' + f.name" type="date" #from [typed]="least()" (input)="least.set(from.value); ago.set(undefined)" (change)="least.set(from.value)" /></div>
+              <div class="field"><label [for]="'to' + f.name">{{ t('filters.on_or_before', 'On or before') }}</label><input [id]="'to' + f.name" type="date" #to [typed]="most()" (input)="most.set(to.value); ago.set(undefined)" (change)="most.set(to.value)" /></div>
             </div>
           }
           @case ('yes') {
@@ -229,7 +230,7 @@ export class FilterAdd implements OnInit {
     else if (f.op !== 'blank' && f.op !== 'not_blank' && !(this.way() === 'days' && f.op === '=')) this.least.set(this.typed1(field, v));
   }
 
-  private typed1(f: Field, v: any) { return String(this.api.kind(f) === 'currency' ? this.api.fromMinor(v) : v); }
+  private typed1(f: Field, v: any) { return typeof v !== 'number' ? String(v) : written(this.api.kind(f) === 'currency' ? this.api.fromMinor(v) : v); }
 
   protected tick(v: any) {
     this.picked.update(all => (all.includes(v) ? all.filter(x => x !== v) : [...all, v]));
@@ -238,7 +239,7 @@ export class FilterAdd implements OnInit {
   protected apply() {
     if (!this.ready()) return;
     const f = this.field()!, kind = this.api.kind(f);
-    const n = (text: string) => { const v = Number(text.replace(/[$,%\s]/g, '')); return kind === 'currency' ? this.api.toMinor(v) : v; };
+    const n = (text: string) => { const v = numberIn(text); return kind === 'currency' ? this.api.toMinor(v) : v; };
     switch (this.way()) {
       case 'pick': return this.add.emit([this.picked().length === 1 ? { field: this.named(f), op: f.type === 'multi_picklist' ? 'includes' : '=', value: this.picked()[0] } : { field: this.named(f), op: 'in', value: this.picked() }]);
       case 'range':

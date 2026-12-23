@@ -41,6 +41,7 @@ type App struct {
 	roles    []recipe.Role
 	fallback string
 	limits   *limits
+	turns    turns
 	registry
 }
 
@@ -95,11 +96,12 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(),
+	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, limits: newLimits(), turns: turns{of: map[string]*line{}},
 		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, long: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
+	a.Live.rights = e.Rights
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
 	e.Title, e.Hosts = s.Title, s.hosts()
 	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles

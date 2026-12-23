@@ -4,8 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
+	"maps"
 	"net/http"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -13,16 +16,39 @@ import (
 	"time"
 
 	"github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
+// Hub tells open pages what changed. It does so beside the write that changed it, which waits for nobody's page, and what
+// comes meanwhile is told together.
 type Hub struct {
-	mu    sync.Mutex
-	pages map[chan string]*http.Request
-	who   func(*http.Request) (*engine.Viewer, error)
-	sees  func(context.Context, *engine.Viewer, engine.Event) bool
-	stop  context.Context
-	here  map[engine.Event]map[int64]*Present
+	mu      sync.Mutex
+	pages   map[*page]bool
+	waiting []note
+	telling bool
+	known   map[string]*engine.Viewer // whose the pages are, by what they may do at `at`
+	at      string
+	who     func(*http.Request) (*engine.Viewer, error)
+	sees    func(context.Context, *engine.Viewer, engine.Event) bool
+	rights  func(context.Context) (string, error) // it changes with what anybody may do; without it, whose a page is is asked each time
+	stop    context.Context
+	here    map[engine.Event]map[int64]*Present
 }
+
+type page struct {
+	r      *http.Request
+	out    chan string
+	person int64
+	whose  string
+}
+
+type note struct {
+	on   engine.Event
+	word string
+}
+
+// pagesMost is how many open pages one person hears by at once.
+const pagesMost = 50
 
 type Present struct {
 	ID     int64  `json:"id"`
@@ -33,52 +59,116 @@ type Present struct {
 
 func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.Context, *engine.Viewer, engine.Event) bool) *Hub {
 	stop, _ := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	return &Hub{pages: map[chan string]*http.Request{}, who: who, sees: sees, stop: stop, here: map[engine.Event]map[int64]*Present{}}
+	return &Hub{pages: map[*page]bool{}, who: who, sees: sees, stop: stop, here: map[engine.Event]map[int64]*Present{}}
 }
 
-// A page too far behind has its stream ended: it opens it again and reads everything.
 func (h *Hub) publish(events ...engine.Event) {
-	if len(events) > 8 {
-		for i := range events {
-			if events[i].Object != "notification" {
-				events[i].ID = 0
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, on := range events {
+		h.say(note{on: on})
+	}
+}
+
+func (h *Hub) say(n note) {
+	if h.waiting = append(h.waiting, n); len(h.waiting) > 100 {
+		h.waiting = fewer(h.waiting)
+	}
+	if !h.telling {
+		h.telling = true
+		go h.tell()
+	}
+}
+
+// fewer is the same told once each, and of much at once only what kind of thing changed.
+func fewer(notes []note) []note {
+	if changed := slices.DeleteFunc(slices.Clone(notes), func(n note) bool { return n.word != "" }); len(changed) > 8 {
+		for i, n := range notes {
+			if n.word == "" && n.on.Object != "notification" {
+				notes[i].on.ID = 0
 			}
 		}
 	}
-	slices.SortFunc(events, func(a, b engine.Event) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
-	events = slices.Compact(events)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.send(events, "")
+	slices.SortFunc(notes, func(a, b note) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	return slices.Compact(notes)
 }
 
-func (h *Hub) send(events []engine.Event, word string) {
-pages:
-	for page, r := range h.pages {
-		viewer, err := h.who(r)
-		if err != nil || viewer == nil {
-			close(page)
-			delete(h.pages, page)
+func (h *Hub) tell() {
+	defer func() {
+		if crash := recover(); crash != nil {
+			log.Printf("telling pages: %v\n%s", crash, debug.Stack())
+			h.mu.Lock()
+			h.telling = false
+			h.mu.Unlock()
+		}
+	}()
+	for {
+		h.mu.Lock()
+		notes, open := fewer(h.waiting), map[string][]*page{}
+		if h.waiting = nil; len(notes) == 0 {
+			h.telling = false
+			h.mu.Unlock()
+			return
+		}
+		for p := range h.pages {
+			open[p.whose] = append(open[p.whose], p)
+		}
+		h.mu.Unlock()
+		if at, err := h.standing(); err != nil || at == "" || at != h.at {
+			h.at, h.known = at, map[string]*engine.Viewer{}
+		}
+		maps.DeleteFunc(h.known, func(whose string, _ *engine.Viewer) bool { return open[whose] == nil })
+		for whose, theirs := range open {
+			viewer := h.known[whose]
+			if viewer == nil {
+				viewer, _ = h.who(theirs[0].r)
+				h.known[whose] = viewer
+			}
+			h.hand(theirs, viewer != nil, h.heard(viewer, notes))
+		}
+	}
+}
+
+func (h *Hub) standing() (string, error) {
+	if h.rights == nil {
+		return "", nil
+	}
+	return h.rights(h.stop)
+}
+
+func (h *Hub) heard(viewer *engine.Viewer, notes []note) (lines []string) {
+	for _, n := range notes {
+		if viewer == nil || !h.sees(h.stop, viewer, n.on) {
 			continue
 		}
-		for _, event := range events {
-			if !h.sees(h.stop, viewer, event) {
-				continue
-			}
-			what := event.Object
-			if event.ID != 0 {
-				what = fmt.Sprint(event.Object, " ", event.ID)
-			}
-			if word != "" {
-				what = fmt.Sprint(word, " ", event.ID)
-			}
-			select {
-			case page <- what:
-			default:
-				close(page)
-				delete(h.pages, page)
-				continue pages
-			}
+		line := n.on.Object
+		if n.on.ID != 0 {
+			line = fmt.Sprint(n.on.Object, " ", n.on.ID)
+		}
+		if n.word != "" {
+			line = fmt.Sprint(n.word, " ", n.on.ID)
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
+// hand gives pages what they hear of. One that is nobody's any more, or too far behind, has its stream ended: it opens it
+// again and reads everything.
+func (h *Hub) hand(pages []*page, still bool, lines []string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, p := range pages {
+		if !h.pages[p] {
+			continue
+		}
+		if !still || len(p.out)+len(lines) > cap(p.out) {
+			close(p.out)
+			delete(h.pages, p)
+			continue
+		}
+		for _, line := range lines {
+			p.out <- line
 		}
 	}
 }
@@ -94,14 +184,19 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Sign in to hear what changes.", http.StatusUnauthorized)
 		return
 	}
-	page := make(chan string, 16)
-	h.mu.Lock()
-	h.pages[page] = r
-	h.mu.Unlock()
+	mine := &page{r: r.WithContext(context.WithoutCancel(r.Context())), out: make(chan string, 16), person: viewer.ID,
+		whose: fmt.Sprint(viewer.ID, " ", viewer.Through, " ", viewer.Machine, " ", r.URL.Query().Get("as_role"))}
+	if viewer.ID == 0 {
+		mine.whose = fmt.Sprintf("%p", mine)
+	}
+	if !h.opens(mine) {
+		http.Error(w, i18n.T("live.most", "You have {n} pages open, the most that hear of changes by themselves. Close some.", "n", pagesMost).String(), http.StatusTooManyRequests)
+		return
+	}
 	defer func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		delete(h.pages, page)
+		delete(h.pages, mine)
 		if h.listening(viewer.ID) {
 			return
 		}
@@ -120,7 +215,7 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		select {
-		case what, open := <-page:
+		case what, open := <-mine.out:
 			if !open {
 				return
 			}
@@ -135,6 +230,22 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (h *Hub) opens(p *page) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	held := 0
+	for other := range h.pages {
+		if other.person == p.person {
+			held++
+		}
+	}
+	if p.person != 0 && held >= pagesMost {
+		return false
+	}
+	h.pages[p] = true
+	return true
+}
+
 func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -144,7 +255,7 @@ func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 	was := h.here[on][v.ID]
 	h.here[on][v.ID] = &Present{ID: v.ID, Name: v.Name, Typing: typing, at: time.Now()}
 	if was == nil || was.Typing != typing {
-		h.send([]engine.Event{on}, "presence")
+		h.say(note{on, "presence"})
 	}
 	// A tab shut as it said it was here has no stream left to take it off again.
 	if !h.listening(v.ID) {
@@ -161,8 +272,8 @@ func (h *Hub) Arrive(on engine.Event, v *engine.Viewer, typing string) {
 var unheard = 3 * time.Second
 
 func (h *Hub) listening(user int64) bool {
-	for _, other := range h.pages {
-		if them, err := h.who(other); err == nil && them != nil && them.ID == user {
+	for p := range h.pages {
+		if p.person == user {
 			return true
 		}
 	}
@@ -183,7 +294,7 @@ func (h *Hub) gone(on engine.Event, user int64) {
 	if len(h.here[on]) == 0 {
 		delete(h.here, on)
 	}
-	h.send([]engine.Event{on}, "presence")
+	h.say(note{on, "presence"})
 }
 
 func (h *Hub) Present(on engine.Event, me int64) []Present {

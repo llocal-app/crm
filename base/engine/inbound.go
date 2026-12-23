@@ -370,6 +370,20 @@ type inbound struct {
 
 func (in *inbound) viewer() *Viewer { return asMachine("inbound", in.id, in.name, in.role, in.owner) }
 
+func nowhere() error {
+	return Refusing(404, i18n.T("inbound.nowhere", "There’s no address here."))
+}
+
+// Arrives refuses what is sent to an address that isn't there, before any of it is read.
+func (e *Engine) Arrives(ctx context.Context, token string) error {
+	err := e.Exists(ctx, e.db, `SELECT 1 FROM inbound WHERE token_hash = ?1 UNION ALL
+		SELECT 1 FROM flow f JOIN flow_version v ON v.id = f.version_id WHERE f.token_hash = ?1 AND f.is_active = 1 AND v.trigger_kind = 'called'`, hashed(token))
+	if err == sql.ErrNoRows {
+		return nowhere()
+	}
+	return err
+}
+
 func (e *Engine) Receive(ctx context.Context, token, kind string, header func(string) string, body []byte) ([]Took, error) {
 	in := &inbound{}
 	var object int64

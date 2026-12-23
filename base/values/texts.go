@@ -19,18 +19,23 @@ var texts = map[string][]any{
 	"startsWith":       {strings.HasPrefix},
 	"endsWith":         {strings.HasSuffix},
 	"equalsIgnoreCase": {strings.EqualFold},
-	"replace":          {strings.ReplaceAll},
-	"length":           {utf8.RuneCountInString},
-	"htmlEncode":       {html.EscapeString},
-	"urlEncode":        {url.QueryEscape},
-	"remove":           {func(s, old string) string { return strings.ReplaceAll(s, old, "") }},
-	"concat":           {func(s, more string) string { return s + more }},
-	"capitalize":       {func(s string) string { return strings.ToUpper(cut(s, 0, 1)) + cut(s, 1, math.MaxInt) }},
-	"charAt":           {func(s string, n int) string { return cut(s, n, n+1) }},
-	"left":             {func(s string, n int) string { return cut(s, 0, n) }},
-	"right":            {func(s string, n int) string { return cut(s, utf8.RuneCountInString(s)-n, math.MaxInt) }},
-	"leftPad":          {func(s string, n int, with string) string { return padding(s, n, with) + s }},
-	"rightPad":         {func(s string, n int, with string) string { return s + padding(s, n, with) }},
+	"replace": {func(s, old, with string) any {
+		if !room(len(s), len(s)+strings.Count(s, old)*(len(with)-len(old))) {
+			return endless{}
+		}
+		return strings.ReplaceAll(s, old, with)
+	}},
+	"length":     {utf8.RuneCountInString},
+	"htmlEncode": {html.EscapeString},
+	"urlEncode":  {url.QueryEscape},
+	"remove":     {func(s, old string) string { return strings.ReplaceAll(s, old, "") }},
+	"concat":     {func(s, more string) string { return s + more }},
+	"capitalize": {func(s string) string { return strings.ToUpper(cut(s, 0, 1)) + cut(s, 1, math.MaxInt) }},
+	"charAt":     {func(s string, n int) string { return cut(s, n, n+1) }},
+	"left":       {func(s string, n int) string { return cut(s, 0, n) }},
+	"right":      {func(s string, n int) string { return cut(s, utf8.RuneCountInString(s)-n, math.MaxInt) }},
+	"leftPad":    {func(s string, n int, with string) string { return padding(s, n, with) + s }},
+	"rightPad":   {func(s string, n int, with string) string { return s + padding(s, n, with) }},
 	"substring": {
 		func(s string, from int) string { return cut(s, from, math.MaxInt) },
 		cut,
@@ -84,13 +89,16 @@ var texts = map[string][]any{
 		return nil
 	}},
 	"match": {func(s, pattern string) any {
-		re, err := regexp.Compile(pattern)
-		if err != nil {
-			return unfit{}
+		_, all, wrong := matches(s, pattern)
+		if wrong != nil {
+			return wrong
 		}
 		found := []any{}
-		for _, m := range re.FindAllStringSubmatch(s, -1) {
-			found = append(found, m[min(1, len(m)-1)])
+		for _, m := range all {
+			if m = m[min(2, len(m)-2):]; m[0] < 0 {
+				m = []int{0, 0}
+			}
+			found = append(found, s[m[0]:m[1]])
 		}
 		if len(found) == 1 {
 			return found[0]
@@ -98,11 +106,21 @@ var texts = map[string][]any{
 		return found
 	}},
 	"replaceAll": {func(s, pattern, with string) any {
-		re, err := regexp.Compile(pattern)
-		if err != nil {
-			return unfit{}
+		re, all, wrong := matches(s, pattern)
+		if wrong != nil {
+			return wrong
 		}
-		return re.ReplaceAllString(s, group.ReplaceAllString(with, "$${$1}"))
+		var out []byte
+		at := 0
+		with = group.ReplaceAllString(with, "$${$1}")
+		for _, m := range all {
+			out = append(out, s[at:m[0]]...)
+			if !room(len(s), len(out)+len(with)+strings.Count(with, "$")*(m[1]-m[0])) {
+				return endless{}
+			}
+			out, at = re.ExpandString(out, with, s, m), m[1]
+		}
+		return string(append(out, s[at:]...))
 	}},
 }
 
@@ -115,7 +133,24 @@ func cut(s string, from, until int) string {
 }
 
 func padding(s string, n int, with string) string {
-	return cut(strings.Repeat(with, min(max(n, 0), 1000)), 0, min(n, 1000)-utf8.RuneCountInString(s))
+	with, n = cut(with, 0, 1000), min(n, 1000)-utf8.RuneCountInString(s)
+	if with == "" || n <= 0 {
+		return ""
+	}
+	return cut(strings.Repeat(with, n/utf8.RuneCountInString(with)+1), 0, n)
+}
+
+// matches are where a pattern matches, with its groups, or what the function says that has none to go by.
+func matches(s, pattern string) (re *regexp.Regexp, all [][]int, wrong any) {
+	re, err := regexp.Compile(pattern)
+	if err != nil || len(pattern) > 1000 {
+		return nil, nil, unfit{}
+	}
+	most := Most / (re.NumSubexp() + 1)
+	if all = re.FindAllStringSubmatchIndex(s, most+1); len(all) > most {
+		return nil, nil, endless{}
+	}
+	return re, all, nil
 }
 
 func last(s, mark string, none int) int {

@@ -3,6 +3,7 @@ import { Api, refusal } from '../api';
 import { Add, Glyph, Info, Likely, Needs, Phrase, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { SetupApi, SetupPipeline, SetupStage } from './api';
+import { Typed } from '../form/typed';
 import { Toasts } from '../../ui';
 import { brief } from '../format';
 import { bold, parts, t } from '../i18n';
@@ -13,7 +14,7 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
 
 @Component({
   selector: 'app-setup-pipelines',
-  imports: [Add, Glyph, Info, Likely, Needs, Phrase, Pop, Tile],
+  imports: [Add, Glyph, Info, Likely, Needs, Phrase, Pop, Tile, Typed],
   template: `
     <header class="su-head">
       <h1>{{ t('setup.page.pipelines', 'Pipelines') }}</h1><app-info [text]="t('pipelines.about', 'A stage’s colour and place say what it counts as, the band over it its forecast category, the disc how likely a deal there is. Under a stage is what it needs before a record moves in: with the bar it stops the move, with the dot it only reminds; press one to switch it. A stage’s menu has the rest.')" />
@@ -97,7 +98,7 @@ type At = { pi: number; si: number; kind: 'show' | 'need' | 'stage' | 'likely' |
     <app-pop #stall look="pop pp-lk" [label]="t('pipelines.stalls_after', 'Stalls after')">
       @if (at()?.kind === 'stall' && here(); as s) {
         <div class="field"><label for="pp-stall">{{ odds()!.stalls() }}</label>
-          <input id="pp-stall" type="number" inputmode="numeric" min="1" max="365" autofocus [value]="s.stall_days ?? 14" (input)="edit(at()!.pi, x => (x.stages[at()!.si].stall_days = +$any($event.target).value || undefined))" /></div>
+          <input id="pp-stall" type="number" inputmode="numeric" min="1" max="365" autofocus [typed]="s.stall_days ?? 14" (input)="edit(at()!.pi, x => (x.stages[at()!.si].stall_days = +$any($event.target).value || undefined))" /></div>
       }
     </app-pop>
     <app-pop #stage role="menu" [label]="t('board.stage', 'Stage')">

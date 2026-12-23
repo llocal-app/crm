@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Api, Field, Filter, Obj } from '../api';
+import { Typed } from '../form/typed';
 import { t } from '../i18n';
 import { Glyph, Late } from '../marks/marks';
 import { FormulaBox, exampleOf } from '../setup/formula';
@@ -14,7 +15,7 @@ export interface Asked { formula: string; match: Filter[] }
 /** What a flow or a step asks before it goes on: lines of fields first, then the other kinds, and a formula for the rest. */
 @Component({
   selector: 'app-flow-if',
-  imports: [Choose, FlowMatch, FormulaBox, Glyph, Late, NgTemplateOutlet],
+  imports: [Choose, FlowMatch, FormulaBox, Glyph, Late, NgTemplateOutlet, Typed],
   styleUrl: './condition.css',
   template: `
     @if (lines().length) {
@@ -35,7 +36,7 @@ export interface Asked { formula: string; match: Filter[] }
               </select>
               @if (asked(l.test)) {
                 @if (picks(api, f)) {<app-choose [object]="object()" [field]="f" [values]="l.value" [label]="t('flow.cond.compared', 'The value {field} is compared with', { field: f.label })" (changed)="edit(i, { value: $event })" />}
-                @else {<input class="chip" [class.need]="!l.value.length" [type]="inputType(f)" [attr.inputmode]="inputType(f) === 'number' ? 'decimal' : null" [value]="typed(api, f, l.value[0])" [placeholder]="api.kind(f) === 'duration' ? '1h 30m' : t('flow.need.value', 'a value')" [attr.aria-label]="t('flow.cond.compared', 'The value {field} is compared with', { field: f.label })" (input)="write(i, f, $any($event.target).value)" />}
+                @else {<input class="chip" [class.need]="!l.value.length" [type]="inputType(f)" [attr.inputmode]="inputType(f) === 'number' ? 'decimal' : null" [typed]="typed(api, f, l.value[0])" [placeholder]="api.kind(f) === 'duration' ? '1h 30m' : t('flow.need.value', 'a value')" [attr.aria-label]="t('flow.cond.compared', 'The value {field} is compared with', { field: f.label })" (input)="write(i, f, $any($event.target).value)" />}
               }
             }
             <button type="button" class="cd-x" [attr.aria-label]="t('flow.cond.take', 'Take line {n} away', { n: i + 1 })" (click)="drop(i)"><app-i m="close" [s]="14" [b]="true" /></button>

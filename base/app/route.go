@@ -23,6 +23,12 @@ func (a *App) As(do func(*engine.Viewer, *http.Request) (any, error)) http.Handl
 			as := *v
 			as.Documents, v = true, &as
 		}
+		if err == nil && v != nil && r.Method == http.MethodGet {
+			var over func()
+			if over, err = a.Turn(r.Context(), v); err == nil {
+				defer over()
+			}
+		}
 		var out any
 		switch {
 		case err == nil && v == nil:
