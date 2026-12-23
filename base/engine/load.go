@@ -126,6 +126,10 @@ func (e *Engine) thenTries(ctx context.Context, id int64) error {
 	if !e.triesItself || !e.hurries {
 		return nil
 	}
+	// What the app brings in at once goes on by its own hand: a try beside it would take its place.
+	if err := e.Exists(ctx, e.db, `SELECT 1 FROM import_run WHERE id = ? AND kind NOT IN ('sample', ?)`, id, asNew); err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
 	if err := e.Queue(ctx, e.db, "import_try", fmt.Sprint(id), e.Now()); err != nil {
 		return err
 	}
