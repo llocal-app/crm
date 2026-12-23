@@ -37,6 +37,7 @@ type sheet struct {
 	headers  []string
 	ids      []int // the columns of a row's own id, the one it is kept by first
 	dayFirst map[string]bool
+	comma    map[string]bool
 	rows     func(each func(row int64, cells []string) error) error
 }
 
@@ -48,6 +49,7 @@ type How struct {
 	IDs      []string       // the headers of a row's own id, in small letters, the best first
 	Picks    bool           // a column of a few words again and again is a choice of them
 	Mostly   bool           // a column that is mostly days is one of days, what else is in it as it was
+	Comma    bool           // 1,5 is a half more than one, as in a file split by semicolons
 }
 
 var UsualHow = How{IDs: []string{"id", "record id", "external id", "row id"}}
@@ -93,6 +95,9 @@ func (how How) Sheets(name, source string, r io.ReaderAt, size int64) (*Spreadsh
 	switch ext {
 	case ".csv", ".tsv", ".txt":
 		open := func() io.Reader { return io.NewSectionReader(r, 0, size) }
+		head := make([]byte, 4096)
+		n, _ := r.ReadAt(head, 0)
+		s.how.Comma = sniff(head[:n]) == ';'
 		if err := s.Add(sheetName(base), func(each func(int64, []string) error) error { return ReadCSV(open(), each) }); err != nil {
 			return nil, err
 		}
@@ -133,7 +138,7 @@ func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) erro
 	for s.sheets[name] != nil {
 		name += " 2"
 	}
-	sh := &sheet{rows: rows, dayFirst: map[string]bool{}}
+	sh := &sheet{rows: rows, dayFirst: map[string]bool{}, comma: map[string]bool{}}
 	guess := map[string]*judge{}
 	var fields []string
 	var count int64
@@ -187,6 +192,7 @@ func (s *Spreadsheet) Add(name string, rows func(each func(int64, []string) erro
 	for _, h := range fields {
 		f := Field{Name: h, Label: h, ID: slices.ContainsFunc(sh.ids, func(i int) bool { return sh.headers[i] == h })}
 		f.Type, sh.dayFirst[h], f.Unsure = guess[h].kind()
+		sh.comma[h] = guess[h].comma()
 		if f.Empty = guess[h].seen == 0; s.how.Picks && f.Type == "text" && guess[h].again() {
 			f.Type = "picklist"
 			if guess[h].several {
@@ -291,6 +297,10 @@ func (s *Spreadsheet) Lines(object string, from int64, each func(n int64, l Line
 			}
 			h := sh.headers[i]
 			switch types[h] {
+			case "number":
+				if sh.comma[h] {
+					c = unmarked.Replace(c)
+				}
 			case "date":
 				c = how(h).Day(c)
 			case "datetime":
@@ -384,6 +394,7 @@ type judge struct {
 	how                                        How
 	seen, days, moments                        int
 	notNumber, notBool, notEmail, notURL, long bool
+	notComma, hasComma                         bool
 	notMonthFirst, notDayFirst, two            bool
 	said                                       map[string]bool
 	several, wordy                             bool
@@ -403,6 +414,9 @@ var (
 	urlLike   = regexp.MustCompile(`^(https?://|www\.)\S+$`)
 	// numberLike is a number as a sheet writes one: a sign, a dollar, thousands set off by commas.
 	numberLike = regexp.MustCompile(`^[-+]?\$?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$`)
+	// commaLike is one where the comma is the decimal mark, and thousands are set off by points or spaces.
+	commaLike = regexp.MustCompile(`^[-+]?(\d{1,3}([. \x{a0}\x{202f}]\d{3})+|\d+)(,\d+)?$`)
+	unmarked  = strings.NewReplacer(".", "", " ", "", "\u00a0", "", "\u202f", "", ",", ".")
 )
 
 func (j *judge) see(c string) {
@@ -411,6 +425,7 @@ func (j *judge) see(c string) {
 	}
 	j.seen++
 	j.notNumber = j.notNumber || !numberLike.MatchString(c)
+	j.notComma, j.hasComma = j.notComma || !commaLike.MatchString(c), j.hasComma || strings.Contains(c, ",")
 	reads := func(as func(How, string) (string, bool)) bool {
 		month, day := j.how, j.how
 		month.DayFirst, day.DayFirst = false, true
@@ -441,6 +456,9 @@ func (j *judge) see(c string) {
 	j.wordy = j.wordy || len(c) > shortWord
 }
 
+// comma is whether the column's numbers have a comma for their decimal mark. Where none has one, 1.250 stays the number it always was.
+func (j *judge) comma() bool { return j.how.Comma && j.hasComma && !j.notComma }
+
 func (j *judge) kind() (kind string, dayFirst, unsure bool) {
 	days := !(j.notMonthFirst && j.notDayFirst)
 	dayFirst = j.notMonthFirst || !j.notDayFirst && j.how.DayFirst
@@ -449,7 +467,7 @@ func (j *judge) kind() (kind string, dayFirst, unsure bool) {
 	case j.seen == 0:
 	case !j.notBool:
 		return "checkbox", false, false
-	case !j.notNumber:
+	case !j.notNumber, j.comma():
 		return "number", false, false
 	case days && j.days == j.seen:
 		return "date", dayFirst, unsure

@@ -769,7 +769,7 @@ CREATE TABLE user_setting (
   home_app           TEXT NOT NULL DEFAULT '',        -- sales, service; '': not chosen
   home_dashboard_id  INTEGER REFERENCES dashboard(id) ON DELETE SET NULL,   -- the dashboard on Home; NULL: the app's ready-made one
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id)) STRICT;
+, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';'))) STRICT;
 ```
 
 The columns after `updated_at` came later, each by `ALTER TABLE`, so their line starts with a comma.
@@ -777,6 +777,8 @@ The columns after `updated_at` came later, each by `ALTER TABLE`, so their line 
 `most_open` is the most open cases the person is given at once by routing (NULL: no limit), set
 by an Admin on their page in Setup's People; `queue_team_id` is the team the person's queue last
 showed (NULL: every team), set from the switcher at the queue's head (`067_routing.sql`).
+`csv_separator` is what splits the CSV files the person takes out (NULL: a semicolon where their
+language's decimal mark is a comma, else a comma; `100_separator.sql`).
 
 ### user_seen
 

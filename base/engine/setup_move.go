@@ -203,6 +203,9 @@ func (e *Engine) inputs(name Naming) func(Question, any) (any, error) {
 		if kind := i.saved(); kind != "" {
 			return name(e.things[kind].Table, raw), nil
 		}
+		if i.Type == "stage" {
+			return name("stage", raw), nil
+		}
 		return name(cmp.Or(map[string]string{"user": "_user", "team": "_group"}[i.Lookup], "record"), raw), nil
 	}
 }

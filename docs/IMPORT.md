@@ -140,7 +140,8 @@ record. A column named `Id`, `Record Id` or `External Id` is the row's id; witho
 row's number is. Each column's type is judged from its values, days in the common forms are
 read as days, and a workbook's day cells as days. `5/12/2026` is read day first or month first by
 what else its column holds; where all of it fits either way the mapping says so, and
-`PUT /api/setup/imports/{id}/days` reads it the other way. A header that stands more than once
+`PUT /api/setup/imports/{id}/days` reads it the other way. In a file split by semicolons
+`1.250,50` is a number too, its comma the decimal mark. A header that stands more than once
 is one field with a value from each. A lookup column holds the name of what it
 points at (`Account: Brightwater Hotel Group`); an owner column holds a person's email or
 name. A row like a record already here (the same email for a person, the same name for

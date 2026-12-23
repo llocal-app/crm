@@ -31,14 +31,15 @@ export const useDates = (to = '') => (order = to);
 export const quietDays = (v: string, now = wall()) => Math.max(0, -daysTo(v, now));
 export const stalled = (v: string | null | undefined, days = 14) => !!v && quietDays(v) > days;
 
+// spelled is a length of time in the units lengths has, the last of which says what is left as a part of itself.
 export function spelled(seconds: number, lengths: Record<string, number>): string {
-  const said: string[] = [];
-  for (const [unit, length] of Object.entries(lengths)) {
-    const n = Math.floor(seconds / length);
-    if (n) said.push(n + unit);
-    seconds -= n * length;
+  const units = Object.keys(lengths), last = units.at(-1)!, said: string[] = [];
+  for (const unit of units) {
+    const n = unit === last ? Math.round((100 * seconds) / lengths[unit]) / 100 : Math.floor(seconds / lengths[unit]);
+    if (n) said.push(inLang('part', l => new Intl.NumberFormat(l, { useGrouping: false, maximumFractionDigits: 2 })).format(n) + unit);
+    seconds %= lengths[unit];
   }
-  return said.join(' ') || '0m';
+  return said.join(' ') || (last === 'h' ? '0h' : '0m');
 }
 
 export function seconds(text: string, lengths: Record<string, number>): number | undefined {

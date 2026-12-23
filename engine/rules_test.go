@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"encoding/csv"
 	"fmt"
 	"io"
 	"maps"
@@ -402,7 +403,7 @@ func TestSetupIsAnAdmins(t *testing.T) {
 			"ExportPortion":        e.ExportPortion(ctx, v, io.Discard, base.Portion{}),
 			"ImportReport":         second(e.ImportReport(ctx, v, 1)),
 			"CheckImport":          second(e.CheckImport(ctx, v, 1)),
-			"ImportRefused":        e.ImportRefused(ctx, v, 1, io.Discard),
+			"ImportRefused":        e.ImportRefused(ctx, v, 1, csv.NewWriter(io.Discard)),
 			"PreviewImportMapping": second(e.PreviewImportMapping(ctx, v, 1, base.Mapping{})),
 			"RetryImportRow":       second(e.RetryImportRow(ctx, v, 1, "a", "1", nil)),
 			"ImportOwned":          second(e.ImportOwned(ctx, v, 1, "u1")),
