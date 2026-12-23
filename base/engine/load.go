@@ -43,6 +43,9 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 		return nil, Refusing(400, i18n.T("import.needs_you", "{n, plural, one {# thing in the mapping needs} other {# things in the mapping need}} you first: {what}", "n", plan.Problems, "what", FirstProblem(&plan.Mapping)))
 	}
 	if !dry {
+		if err := e.movedNow(ctx, e.db, r.Source, `id <> ?2 AND state IN ('loading', 'checking') AND is_dry_run = 0`, id); err != nil {
+			return nil, err
+		}
 		if err := e.makeMapped(ctx, v, r, &plan.Mapping); err != nil {
 			return nil, err
 		}

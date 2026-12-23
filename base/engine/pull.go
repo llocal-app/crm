@@ -319,6 +319,9 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 	} else if err != sql.ErrNoRows {
 		return nil, err
 	}
+	if err := e.movedNow(ctx, tx, name+":"+account, `started_by IS NOT ?2 OR state IN ('loading', 'checking') AND is_dry_run = 0`, v.ID); err != nil {
+		return nil, err
+	}
 	if err := tx.QueryRowContext(ctx, `INSERT INTO import_run (kind, source, connection_id, file_name, started_at, started_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
 		name, name+":"+account, conn, label, e.Stamp(), NullID(v.ID)).Scan(&id); err != nil {
 		return nil, err
@@ -330,6 +333,17 @@ func (e *Engine) StartPull(ctx context.Context, v *Viewer, name string, c Creden
 		return nil, err
 	}
 	return e.RunOf(ctx, id)
+}
+
+// movedNow refuses a move of a source while another of it is on, since each would make what neither has found here yet.
+func (e *Engine) movedNow(ctx context.Context, q Queryer, source, where string, arg int64) error {
+	var kind, account, who string
+	err := q.QueryRowContext(ctx, `SELECT kind, file_name, coalesce((SELECT name FROM _user WHERE id = started_by), '') FROM import_run
+		WHERE source = ?1 AND source <> '' AND state IN ('receiving', 'mapping', 'ready', 'loading', 'checking') AND (`+where+`) ORDER BY id DESC LIMIT 1`, source, arg).Scan(&kind, &account, &who)
+	if err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
+	return Refusing(409, i18n.T("pull.by_another", "{who} is moving {account} from {system} already. Go on with that move under Import, or cancel it there.", "who", who, "account", account, "system", e.VendorName(kind)))
 }
 
 // carryOn has a pull that failed go on from the page it was at.

@@ -47,8 +47,8 @@ interface Kind { object: string; came: number; short: number; name: string }
           </section>
         } @else if (r.state === 'failed') {
           <section class="card mb-now" role="alert">
-            <h2><app-i m="failed" [s]="20" />{{ t('brief.unread', 'It can’t be read') }}</h2>
-            <p>{{ r.error }}</p>
+            <h2><app-i m="failed" [s]="20" />{{ r.is_pull ? t('move.failed.pull', 'The pull stopped') : t('brief.unread', 'It can’t be read') }}</h2>
+            <p>{{ r.error }}@if (r.is_key_refused) {&ngsp;{{ t('brief.goes_on', 'What it has read is kept: with a new key it goes on from there.') }}}</p>
             <div class="mv-act">
               @if (!r.is_pull) {<a class="btn primary" routerLink="/setup/import">{{ t('move.failed.another', 'Send another file') }}</a>}
               @else if (r.has_token && !r.is_key_refused) {<button type="button" class="btn primary" [disabled]="saving()" (click)="again()">{{ t('common.try_again', 'Try again') }}</button>}
@@ -101,7 +101,7 @@ interface Kind { object: string; came: number; short: number; name: string }
                 <span class="mb-room" [class.over]="p.need_bytes > p.free_bytes"><i><i [style.width.%]="pct(p.need_bytes, p.free_bytes)"></i></i><span class="meta">{{ t('brief.room', '{need} of {free} free', { need: bytes(p.need_bytes), free: bytes(p.free_bytes) }) }}</span></span>
               </div>
               @if (startFailed()) {<p class="form-error" role="alert">{{ startFailed() }}</p>}
-              <p class="meta mb-calm">{{ t('brief.import.calm', 'You can undo it for 14 days. Nobody is told that it happened.') }} <button type="button" class="btn quiet small" [disabled]="saving()" (click)="discard()">{{ r.has_token && !later() ? t('brief.cancel_token', 'Cancel, and remove the token') : t('common.cancel', 'Cancel') }}</button></p>
+              <p class="meta mb-calm">{{ t('brief.import.calm', 'You can undo it for 14 days. Nobody is told that it happened.') }} <button type="button" class="btn quiet small" [disabled]="saving()" (click)="discard()">{{ r.has_token && !later() && !keyless() ? t('brief.cancel_token', 'Cancel, and remove the token') : t('common.cancel', 'Cancel') }}</button></p>
             } @else if (seen(); as s) {
               <div class="mv-act"><a class="btn primary" [routerLink]="s.link">{{ s.label }}<app-i m="go" [s]="16" /></a></div>
             }
@@ -139,7 +139,7 @@ interface Kind { object: string; came: number; short: number; name: string }
             <section class="card" [attr.aria-label]="t('brief.still', 'From now on, work here')">
               <h2>{{ t('brief.still', 'From now on, work here') }}</h2>
               <p>{{ t('brief.still.what', 'For what somebody still wrote there, pull again. It brings what is new or changed there, and leaves whatever was changed here too. What was deleted there stays here, and new boards, filters and settings don’t come.') }}</p>
-              <div class="mv-act"><button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="16" />{{ t('move.pull_again', 'Pull again') }}</button><button type="button" class="btn quiet" [disabled]="saving()" (click)="finish()">{{ t('brief.remove_token', 'Remove the token') }}</button></div>
+              <div class="mv-act"><button type="button" class="btn" [disabled]="saving()" (click)="again()"><app-i m="refresh" [s]="16" />{{ t('move.pull_again', 'Pull again') }}</button><button type="button" class="btn quiet" [disabled]="saving()" (click)="finish()">{{ keyless() ? t('brief.finish', 'Nothing more to pull') : t('brief.remove_token', 'Remove the token') }}</button></div>
             </section>
           }
 
@@ -195,6 +195,7 @@ export class MoveBrief extends SetupMove {
   protected override readonly asksSame = false;
   protected readonly open = own().open;
   protected readonly joins = joins;
+  protected readonly keyless = computed(() => !vendor(this.run()?.kind ?? '')?.ways.some(w => w.boxes.length));
   protected readonly canUndo = computed(() => {
     const r = this.run();
     return !!r && !r.is_undoing && (r.state === 'done' && (r.undo_until ?? '') >= today() || !!r.stuck_job && !r.is_dry_run);

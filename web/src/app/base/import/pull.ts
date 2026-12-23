@@ -21,7 +21,7 @@ import { SampleNote } from './sample-note';
     <div class="mv">
       @if (api.cat()?.sample) {<app-sample-note />}
       @if (!v || !w) {
-        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', 'The {app} doesn’t pull from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
+        <div class="state" role="alert"><span class="lg"><app-i m="failed" [s]="24" /></span><h2>{{ t('pull.unknown', 'Nothing is pulled from there') }}</h2><a class="btn primary" routerLink="/setup/import">{{ t('move.back', 'Back to Import') }}</a></div>
       } @else if (sealing() === undefined) {
         <div class="card" role="status" [attr.aria-label]="t('common.loading', 'Loading')">@for (b of [0, 1, 2]; track b) {<span class="skel" [style.width.%]="40 + b * 15"></span>}</div>
       } @else if (!sealing()) {
