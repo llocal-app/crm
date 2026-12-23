@@ -49,7 +49,11 @@ func (e *Engine) Sending(step func(context.Context, *Outgoing) (refused string, 
 	e.sending = append(e.sending, step)
 }
 
+// Post has a letter leave as soon as what it is written in is done.
 func (e *Engine) Post(ctx context.Context, q Queryer, purpose string, l Letter) error {
+	if _, err := q.ExecContext(ctx, `UPDATE job SET run_at = min(run_at, ?) WHERE kind = 'send_mail'`, e.Stamp()); err != nil {
+		return err
+	}
 	_, err := q.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, body_html, notification_id, record_id, flow_id, created_at, send_at) VALUES (?, ?, json_array(?), ?, ?, ?, ?, ?, ?, ?10, ?10)`,
 		purpose, NullID(l.From), l.To, l.Subject, l.Body, l.HTML, NullID(l.Notice), NullID(l.About), NullID(l.Flow), e.Stamp())
 	return err

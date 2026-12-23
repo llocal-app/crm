@@ -190,7 +190,7 @@ func (a *hsAccount) serve(f *fake, w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, map[string]any{"status": "COMPLETE", "results": results})
 	case p == "files/v3/files/901" || p == "files/v3/files/902":
-		size := map[string]int{"901": 12, "902": 99999999}[parts[3]]
+		size := map[string]int{"901": 12, "902": 999999999}[parts[3]]
 		writeJSON(w, map[string]any{"id": parts[3], "name": map[string]string{"901": "brochure", "902": "drone footage"}[parts[3]], "extension": map[string]string{"901": "pdf", "902": "mov"}[parts[3]], "size": size})
 	case strings.HasSuffix(p, "/signed-url"):
 		writeJSON(w, map[string]any{"url": a.cdn + "/" + parts[3], "expiresAt": "2030-01-01T00:00:00Z"})
@@ -450,7 +450,7 @@ func zdFake() *zdAccount {
 		{"id": 503, "subject": "Seed order", "description": "Late.", "status": "solved", "organization_id": 9002, "updated_at": at, "created_at": at},
 	}
 	z.comments["501"] = []map[string]any{{"id": 1, "public": true, "author_id": 7001, "plain_body": "The belt slips.", "created_at": at,
-		"attachments": []map[string]any{{"id": 801, "file_name": "belt.jpg", "content_url": "/attachments/token/abc/?name=belt.jpg", "size": 9}, {"id": 802, "file_name": "video.mp4", "content_url": "/attachments/token/big/?name=video.mp4", "size": 30 << 20}}},
+		"attachments": []map[string]any{{"id": 801, "file_name": "belt.jpg", "content_url": "/attachments/token/abc/?name=belt.jpg", "size": 9}, {"id": 802, "file_name": "video.mp4", "content_url": "/attachments/token/big/?name=video.mp4", "size": 300 << 20}}},
 		{"id": 2, "public": false, "author_id": 7100, "plain_body": "Known issue with model X.", "created_at": at}, {"id": 3, "public": true, "author_id": 7100, "plain_body": "A new belt is on its way.", "created_at": at}}
 	return z
 }
@@ -623,7 +623,7 @@ func TestSalesforceAndZendeskBecomeOne(t *testing.T) {
 		t.Fatalf("Zendesk: the attachment over the limit should be the one listed: %s %+v", ch.Line, ch.Refused)
 	}
 	// It is listed by its own name, with why it didn't come and where it still is.
-	if big := ch.Refused[0]; big.Name != "video.mp4" || !strings.Contains(big.Note, "over 25 MB") || !strings.Contains(big.Note, "still in Zendesk") {
+	if big := ch.Refused[0]; big.Name != "video.mp4" || !strings.Contains(big.Note, "over 250 MB") || !strings.Contains(big.Note, "still in Zendesk") {
 		t.Errorf("the attachment over the limit is listed as %q: %s", big.Name, big.Note)
 	}
 	ch.Look, ch.Refused = 0, nil

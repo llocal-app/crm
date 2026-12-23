@@ -43,6 +43,15 @@ func joined(a, b json.RawMessage) json.RawMessage {
 	return raw
 }
 
+// whole is joined for a tool that is handed what another answered, with more in it than the tool reads.
+func whole(a, b json.RawMessage) json.RawMessage {
+	var s schema
+	json.Unmarshal(joined(a, b), &s)
+	s.Additional = true
+	raw, _ := json.Marshal(s)
+	return raw
+}
+
 const (
 	Object = "object string: the object's name, from describe_{name}: {objects}, or a custom one like project__c"
 	Record = "id integer: the record's id, from find_records or search"

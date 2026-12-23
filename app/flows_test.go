@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -84,6 +85,14 @@ func TestFlowsThroughTheAPI(t *testing.T) {
 	tried := c.get(ana, "POST", "/api/setup/flows/try", map[string]any{"name": "Discounts", "object": "opportunity", "trigger": "changed", "steps": spec["steps"], "record_id": deal["id"]})["list"].([]any)
 	if len(tried) != 2 || tried[0].(map[string]any)["did"] != "Would ask Ana Ortiz to approve, and wait" {
 		t.Errorf("tried: %v", tried)
+	}
+	answer := maps.Clone(flow)
+	answer["record_id"] = deal["id"]
+	if saved := c.get(ana, "POST", "/api/setup/flows/try", answer)["list"].([]any); len(saved) != 1 || saved[0].(map[string]any)["step"] != float64(-1) {
+		t.Errorf("what saving it answered, tried as it is, asks what it asks: %v", saved)
+	}
+	if status, _, _ := c.ask(ana, "POST", "/api/setup/flows/try", map[string]any{"id": id, "record_id": deal["id"], "name": "Discounts", "object": "opportunity", "trigger": "changed", "steps": []any{}}); status != 400 {
+		t.Errorf("one left with no steps, tried as it stands: %d", status)
 	}
 	if on := c.get(ana, "POST", fmt.Sprintf("/api/setup/flows/%.0f/switch", id), map[string]any{"on": true}); on["is_active"] != true || on["live_version"] != float64(1) {
 		t.Fatalf("switched on: %v", on)

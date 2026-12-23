@@ -70,6 +70,31 @@ func TestALetterToldAtOnceLeavesByItself(t *testing.T) {
 	}
 }
 
+// Nor does the letter a flow writes wait for the sender's next round.
+func TestAFlowsLetterLeavesAtOnce(t *testing.T) {
+	y := newQuay(t)
+	y.Roads("flow", ByHost)
+	to := make(chan string, 1)
+	y.Host = byHand(func(m Message) { to <- m.To[0] + " " + m.Subject })
+	y.on(FlowSpec{Name: "Tell her", Object: "boat", Trigger: "changed", Steps: []Step{{Do: "mail", Address: "ada@harbor.example", Subject: "{{Name}} is {{length}}", Message: "Look"}}})
+	y.drain()
+	y.AtOnce()
+	if err := y.Update(t.Context(), y.ada, "boat", y.tern, map[string]any{"length": 9}, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-to:
+		if got != "ada@harbor.example Tern is 9" {
+			t.Error(got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("it waits for a minute that never comes")
+	}
+	for y.hurried.Load() > 0 {
+		runtime.Gosched()
+	}
+}
+
 func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 	ctx := t.Context()
 	e := newApp(t)(harbor, func(e *Engine) {

@@ -16,7 +16,8 @@ export interface Choice { id: number; name: string; group?: string; object?: str
 export interface Telling { name(id: number): string; names: Names; api: Api; object?: Obj; brief?: boolean }
 interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Said; load?: () => Promise<Choice[]>; says(spec: S, at: Telling): Word[] }
 /** `app` is the linked app a step acts in, or a start is told of by: offered while that is linked, the start to a flow of the whole company. */
-export interface OwnStep extends Own<Step> { verb: Said; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
+/** `doing` is the verb of one step as it is set, where that is less than `verb` says of the kind. */
+export interface OwnStep extends Own<Step> { verb: Said; doing?: (s: Step) => string; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
 export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
 export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
@@ -45,6 +46,8 @@ export interface FlowKind {
   sends?: (message: string, spec: FlowSpec) => string | undefined;
   fewest?: { on: string[]; about: Said };
   activities?: () => [string, string][];
+  /** What flows may hear of that is no record, beside the company's settings. */
+  settles?: () => [string, string][];
   ties?: string[];
   channels?: () => Promise<Channels>;
   words: Record<'merge' | 'until' | 'hours' | 'counted', Said>;
@@ -90,11 +93,12 @@ export const kinds = (): StepKind[] => {
   }
   return all.filter(x => !own().without?.includes(x.do));
 };
+export const verbOf = (s: Step): string => ownStep(s.do)?.doing?.(s) ?? kind(s.do).verb;
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
 export const triggers = (object: string | undefined, kept = false): [string, string][] => {
   const clock: [string, string] = ['time_of_day', object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable')], called: [string, string] = ['called', object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called')];
-  if (!object) return [clock, called];
+  if (!object) return kept ? [clock, called] : [clock, called, ['set_up', t('flow.on.set_up', 'When a setting changes')]];
   const all: [string, string][] = [
     ['made', t('flow.on.made', 'is made')], ['changed', t('flow.on.changed', 'changes')], ['made_or_changed', t('flow.on.either', 'is made or changes')], ['field_becomes', t('flow.on.becomes', 'changes a field to a value')],
     ['date_near', t('flow.on.date', 'has a date coming or gone')], ['activity', t('flow.on_activity', 'has an activity logged')], ['by_hand', t('flow.on_hand', 'is run by hand')],
@@ -104,6 +108,7 @@ export const triggers = (object: string | undefined, kept = false): [string, str
   for (const [name, k] of Object.entries(own().triggers)) if ((!k.on || k.on.includes(object)) && (!k.app || !kept && linkedApps().some(a => a.slug === k.app))) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
   return all.filter(([name]) => !own().without?.includes('on ' + name));
 };
+export const settles = (): [string, string][] => [['company', t('flow.set.company', 'Company settings')], ...(own().settles?.() ?? [])];
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);
 export const activities = (): [string, string][] => own().activities?.() ?? [['email_in', t('flow.mail_in', 'Mail in')], ['email_out', t('flow.mail_out', 'Mail out')], ['call', t('flow.call', 'Call')], ['meeting', t('flow.meeting', 'Meeting')], ['note', t('flow.note', 'Note')], ['chat_in', t('flow.chat_in', 'Slack in')], ['chat_out', t('flow.chat_out', 'Slack out')]];
 export const oncePer = (): [string, string][] => [['', t('flow.once_each', 'Every time')], ['hour', t('flow.once_hour', 'An hour')], ['day', t('flow.once_day', 'A day')], ['week', t('flow.once_week', 'A week')]];

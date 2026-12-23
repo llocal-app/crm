@@ -23,6 +23,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -40,6 +41,7 @@ type Webhook struct {
 	Paused    string   `json:"paused_at,omitempty"`
 	Waiting   int      `json:"waiting"`
 	Sends     []string `json:"sends"`
+	Headers   []string `json:"headers"` // their names alone
 }
 
 var closed = func() []netip.Prefix {
@@ -82,7 +84,7 @@ func (e *Engine) client() *http.Client {
 			if len(via) >= 3 {
 				return Refusing(400, i18n.T("call.redirects", "It redirected more than three times."))
 			}
-			if req.URL.Host != via[0].URL.Host {
+			if req.URL.Host != via[0].URL.Host || via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
 				return Refusing(400, i18n.T("call.redirected", "It redirected to {host}: give the address it ends at.", "host", req.URL.Hostname()))
 			}
 			return nil
@@ -115,8 +117,9 @@ func (e *Engine) address(ctx context.Context, raw string) (*url.URL, error) {
 }
 
 type called struct {
-	URL string `json:"url"`
-	Key string `json:"key"`
+	URL     string       `json:"url"`
+	Key     string       `json:"key"`
+	Headers []CallHeader `json:"headers,omitempty"`
 }
 
 func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
@@ -127,15 +130,16 @@ func (e *Engine) Webhooks(ctx context.Context, v *Viewer) ([]Webhook, error) {
 	err := Each(ctx, e.db, `SELECT h.id, h.name, h.url, h.is_active, h.created_at, coalesce(h.failing_since, ''), coalesce(h.paused_at, ''),
 		(SELECT count(*) FROM delivery WHERE webhook_id = h.id AND state IN ('waiting', 'held')),
 		(SELECT json_group_array(o.name) FROM (SELECT DISTINCT o.name FROM flow f JOIN flow_version v ON v.id = f.version_id JOIN _object o ON o.id = f.object_id, json_tree(v.steps) s
-			WHERE f.is_active = 1 AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = h.id ORDER BY o.name) o)
+			WHERE f.is_active = 1 AND v.trigger_kind = 'any_change' AND s.key = 'webhook' AND s.atom = h.id ORDER BY o.name) o), h.headers
 		FROM webhook h WHERE h.kind = 'call' ORDER BY h.name COLLATE NOCASE`, nil, func(rows *sql.Rows) error {
 		var h Webhook
-		var sends string
-		if err := rows.Scan(&h.ID, &h.Name, &h.URL, &h.Active, &h.CreatedAt, &h.Failing, &h.Paused, &h.Waiting, &sends); err != nil {
+		var sends, headers string
+		if err := rows.Scan(&h.ID, &h.Name, &h.URL, &h.Active, &h.CreatedAt, &h.Failing, &h.Paused, &h.Waiting, &sends, &headers); err != nil {
 			return err
 		}
+		err := CmpErr(json.Unmarshal([]byte(sends), &h.Sends), json.Unmarshal([]byte(headers), &h.Headers))
 		out = append(out, h)
-		return json.Unmarshal([]byte(sends), &out[len(out)-1].Sends)
+		return err
 	})
 	for i := range out {
 		if err != nil {
@@ -168,7 +172,7 @@ func (e *Engine) SaveWebhook(ctx context.Context, v *Viewer, name, raw string) (
 	key := make([]byte, 32)
 	rand.Read(key)
 	secret = hex.EncodeToString(key)
-	kept, _ := json.Marshal(called{u.String(), secret})
+	kept, _ := json.Marshal(called{URL: u.String(), Key: secret})
 	sealed, err := e.Seal(kept, "webhook")
 	if err != nil {
 		return 0, "", err
@@ -192,7 +196,7 @@ func (e *Engine) RemoveWebhook(ctx context.Context, v *Viewer, id int64) error {
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		var name string
-		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'' WHERE id = ? AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
+		if err := w.Tx.QueryRowContext(w.Ctx, `UPDATE webhook SET is_active = 0, secret = x'', headers = '[]' WHERE id = ? AND is_active = 1 RETURNING name`, id).Scan(&name); err != nil {
 			return CmpErr(Ignore(err, sql.ErrNoRows), Refusing(404, i18n.T("call.no_address", "There’s no such address.")))
 		}
 		return w.Audit("webhook", "removed", name, map[string]any{})
@@ -219,12 +223,8 @@ func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery strin
 	} else if err != nil {
 		return t, err
 	}
-	plain, err := e.Unseal(sealed, "webhook")
+	to, err := e.opened(sealed)
 	if err != nil {
-		return t, err
-	}
-	var to called
-	if err := json.Unmarshal(plain, &to); err != nil {
 		return t, err
 	}
 	stamp := fmt.Sprint(e.Now().Unix())
@@ -241,10 +241,12 @@ func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery strin
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "llocal-"+e.App)
-	head := "X-" + strings.ToUpper(e.App) + "-"
-	req.Header.Set(head+"Delivery", delivery)
-	req.Header.Set(head+"Timestamp", stamp)
-	req.Header.Set(head+"Signature", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	for _, h := range to.Headers {
+		req.Header.Set(h.Name, h.Value)
+	}
+	req.Header.Set(e.signedAs("Delivery"), delivery)
+	req.Header.Set(e.signedAs("Timestamp"), stamp)
+	req.Header.Set(e.signedAs("Signature"), "sha256="+hex.EncodeToString(mac.Sum(nil)))
 	resp, err := e.client().Do(req)
 	var refusal *Error
 	switch {
@@ -257,11 +259,15 @@ func (e *Engine) try(ctx context.Context, hook int64, ask asking, delivery strin
 	}
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	resp.Body.Close()
+	answer = to.hushed(answer)
 	t.status = resp.StatusCode
-	t.answer = &answered{Status: t.status, Body: string(answer)}
+	t.answer = &answered{Status: t.status, Body: string(answer), size: len(answer), kind: map[bool]string{true: "text", false: "data"}[utf8.Valid(answer)]}
+	if len(to.Headers) > 0 {
+		t.answer.hushed = t.name
+	}
 	var read any
 	if json.Unmarshal(answer, &read) == nil {
-		t.answer.Body = read
+		t.answer.Body, t.answer.kind = read, "json"
 	}
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode <= 299:

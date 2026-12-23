@@ -172,5 +172,5 @@ func (w *Work) apply(approval, record, flowID, by, run int64, machine, held stri
 		}
 	}
 	line, _ := json.Marshal(Done{Step: 0, At: w.Now, Error: why})
-	return false, w.Exec(`UPDATE flow_run SET state = 'failed', error = ?, ended_at = ?, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ?`, why, w.Now, string(line), run)
+	return false, w.Exec(`UPDATE flow_run SET state = 'failed', error = ?, ended_at = ?, `+unsaid+`, steps_done = json_insert(steps_done, '$[#]', json(?)) WHERE id = ?`, why, w.Now, string(line), run)
 }

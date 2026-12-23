@@ -195,7 +195,7 @@ test('a pull, from its first page to its end: pulling, waiting, mapping, the tri
   await expect(counted.locator('li', { hasText: 'Files' })).toContainText('1 was refused: each is listed below with why.');
   await expect(counted.locator('li', { has: page.locator('b', { hasText: /^Accounts$/ }) })).toContainText('from Organizations');
   await expect(counted.locator('li', { has: page.locator('b', { hasText: /^Accounts$/ }) })).toContainText('3 joined');
-  await expect(page.getByRole('region', { name: 'Needs a look' }).locator('li', { hasText: 'video.mp4' })).toContainText('It is over 25 MB, the most a move brings, so it didn’t come. It is still in Zendesk.');
+  await expect(page.getByRole('region', { name: 'Needs a look' }).locator('li', { hasText: 'video.mp4' })).toContainText('It is over 250 MB, the most a move brings, so it didn’t come. It is still in Zendesk.');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('From Zendesk, Dec 6');
   // Until the switch: what to do meanwhile is said on the page; Finish waits its turn.
   const until = page.getByRole('region', { name: 'Until the day you switch' });

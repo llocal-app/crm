@@ -54,6 +54,21 @@ X-CRM-Signature: sha256=5d1f…
 - `record` is every field as stored: money in the currency's smallest unit (`1250` for 12.50),
   a lookup as the id it points at, a time as `2026-12-05T15:04:05Z`.
 
+### Headers of your own
+
+An address may be sent headers too, like an `Authorization` its other end asks for: Setup, API and webhooks, open the
+address, Headers; or in a flow's Call step. A value is typed once. It is sealed with the address, goes to that address and
+no other, and is never shown again: not in Setup, a log, an export or the audit trail, which say its name alone. An
+address's own `https` address can't be changed, so another one starts with none. What such an address answers isn't
+kept, as some say back what they were sent: later steps may use it while the run lasts, and the log has its status, its
+length and what kind of answer it was.
+
+### When a setting changes
+
+A flow about no record may start when a setting changes: the company's settings here. `{{setup.what}}`, `{{setup.did}}`,
+`{{setup.name}}` and `{{setup.changed}}`, the names of the settings, say what; a Call step that says nothing of its own sends them as `setup`.
+What a setting was or is isn't told.
+
 ### Checking the signature
 
 `X-CRM-Signature` is `sha256=` and the hex of HMAC-SHA256, keyed with the address's secret, of
@@ -184,6 +199,12 @@ curl 'https://crm.example.com/api/v1/records/lead?filter=status%20%3D%20Open&lim
 | `GET /api/v1/records/{object}/{id}/history`, `/related` | what happened to it; what looks up to it |
 | `GET /api/v1/search?q=` | records of any object by name |
 | `GET /api/v1/bin`, `POST /api/v1/bin/{id}/restore` | the Recycle Bin |
+| `GET`, `POST /api/v1/records/{object}/{id}/files` | a record's files; add one: the body is the file, `?name=` what it is called |
+| `GET`, `DELETE /api/v1/files/{id}` | the file itself, in ranges if asked; take it off |
+| `POST /api/v1/records/{object}/{id}/uploads`, `PUT`, `GET`, `DELETE /api/v1/uploads/{id}` | a large file, a piece at a time: below |
+| `GET /api/v1/records/{object}/{id}/followers`, `POST`, `DELETE …/followers/{person}` | who follows it |
+| `GET /api/v1/dashboards`, `/dashboards/{id}`, `/gadgets/{kind}`, `/reports`, `/reports/{id}`, `/reports/run` | those shared with everyone, or with a team or role of the key's |
+| `GET /api/v1/setup/audit` | the audit trail, for an Admin's key |
 | `GET /api/v1/openapi` | all of these as OpenAPI 3.1, for this CRM's objects and fields, custom ones too, as the key's role sees them |
 
 These are the routes the CRM's own screens use, so they do exactly what a person in that role
@@ -191,6 +212,17 @@ can. A refusal is `400`, `403`, `404` or `409` with a sentence a person can read
 line; `X-Fields` names the field each line is about. A field of rich text is read and written as Markdown;
 `rich_text=document` in the address reads it as the document it is kept as, which a write may give back. A record's answer carries `url`, its page
 in the CRM.
+
+### Large files
+
+One request carries 50 MB at most. A larger file, or any on a poor line, goes a piece at a time:
+
+1. `POST /api/v1/records/{object}/{id}/uploads` with `{"name": "demo.mov", "total_bytes": 180000000, "mark": "demo-1"}`.
+   A file that is too large, or that there is no room for, is refused here, before any of it is sent. The answer has the
+   upload's `id` and `received_bytes`. Begun again with the same `mark`, it goes on where it was.
+2. `PUT /api/v1/uploads/{id}?offset=0` with up to 32 MB of it, then the next from `received_bytes`. What came of a piece
+   that was cut off is kept: `GET /api/v1/uploads/{id}` says how far it is.
+3. The answer to the last piece has `file`. An upload nobody finishes is thrown away after a day.
 
 ## An app linked by the host
 

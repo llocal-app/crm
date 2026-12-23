@@ -25,7 +25,7 @@ export const salesforce: Vendor = {
     [() => t('pull.sf.campaigns.theirs', 'Campaign, CampaignMember'), () => t('pull.sf.campaigns', 'Campaigns and their members')],
     [() => t('pull.sf.cases.theirs', 'Case, CaseComment'), () => t('pull.sf.cases', 'Cases, with their comments; each status is matched to a status here')],
     [() => t('pull.sf.timeline.theirs', 'Task, Event, EmailMessage, Note'), () => t('pull.sf.timeline', 'Calls, meetings, mail and notes, on each record’s timeline')],
-    [() => t('pull.sf.files.theirs', 'ContentVersion'), () => t('pull.sf.files', 'Files, on the records they hang on, up to 25 MB each; a larger one is listed for you')],
+    [() => t('pull.sf.files.theirs', 'ContentVersion'), () => t('pull.sf.files', 'Files, on the records they hang on; one larger than Company lets a file be is listed for you')],
     [() => t('pull.sf.owners.theirs', 'User'), () => t('pull.sf.owners', 'Owners, matched to people here by email; someone not here yet keeps their records until they join')],
     [() => t('pull.sf.custom.theirs', 'Custom objects and fields (__c)'), () => t('pull.sf.custom', 'Your own objects and fields, made here as yours')],
   ],

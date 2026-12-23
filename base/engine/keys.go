@@ -92,5 +92,6 @@ func (e *Engine) Holder(ctx context.Context, key string) (*Viewer, int64, error)
 			return nil, 0, err
 		}
 	}
-	return asMachine("key", id, name, role, by), id, nil
+	v := asMachine("key", id, name, role, by)
+	return v, id, e.Joins(ctx, v)
 }

@@ -9,7 +9,7 @@ import { FlowInput, FlowSpec, SetupApi } from '../setup/api';
 import { ShownOnce } from '../setup/outside';
 import { Choose } from './choose';
 import { FlowDraft } from './draft';
-import { activities, own, ownTrigger, runsFor, triggers } from './kinds';
+import { activities, own, ownTrigger, runsFor, settles, triggers } from './kinds';
 import { kindOf, picks, valuesOf } from './lines';
 import { Every, Times, dayName, detailed, simple } from './times';
 
@@ -23,8 +23,7 @@ import { Every, Times, dayName, detailed, simple } from './times';
         <div class="fs-two">
           <div class="field"><label for="fw-o">{{ t('flow.page.about', 'About') }}</label><select id="fw-o" [disabled]="!!s.id" [title]="s.id ? t('flow.page.object_kept', 'A flow’s object can’t change: make a new flow') : ''" (change)="draft.edit({ object: $any($event.target).value || undefined, trigger: $any($event.target).value ? (s.trigger === 'time_of_day' ? 'made' : s.trigger) : 'time_of_day', trigger_detail: {}, steps: [] })"><option value="">{{ t('flow.page.no_record', 'No record') }}</option>@for (o of objects(); track o.name) {<option [value]="o.name" [selected]="s.object === o.name">{{ o.plural_label }}</option>}</select><ng-container *ngTemplateOutlet="bad; context: { $implicit: 'object' }" /></div>
         </div>
-        @if (s.object) {
-          <div class="field"><span class="field-label" id="fw-t">{{ t('flow.page.starts', 'Starts when it') }}</span>
+          <div class="field"><span class="field-label" id="fw-t">{{ s.object ? t('flow.page.starts', 'Starts when it') : t('flow.page.starts_alone', 'Starts') }}</span>
             @if (choosing()) {
               <div class="fs-starts" role="radiogroup" aria-labelledby="fw-t" [class.invalid]="draft.badAt('trigger')">
                 @for (x of triggerList(); track x[0]) {<button type="button" role="radio" class="chip" [class.on]="s.trigger === x[0]" [attr.aria-checked]="s.trigger === x[0]" (click)="start(x[0])">{{ x[1] }}</button>}
@@ -34,7 +33,6 @@ import { Every, Times, dayName, detailed, simple } from './times';
             }
             <ng-container *ngTemplateOutlet="bad; context: { $implicit: 'trigger' }" />
           </div>
-        }
         @switch (s.trigger) {
           @case ('field_becomes') {
             @let bf = becoming();
@@ -88,6 +86,10 @@ import { Every, Times, dayName, detailed, simple } from './times';
             @else if (s.id) {<button type="button" class="btn fs-self" (click)="makeAddress()"><app-i m="link" [s]="16" />{{ t('flow.address_new', 'Make a new address') }}</button><p class="meta fw-else-how">{{ t('flow.address_about', 'Whoever has it can start the flow by a POST of JSON. A new one takes the place of the last.') }}</p>}
             @else {<p class="meta fw-else-how">{{ t('flow.address_after', 'Its address is made once the flow is saved.') }}</p>}
           }
+          @case ('set_up') {
+            <div class="field"><span class="field-label" id="fw-su">{{ t('flow.set.which', 'Of these') }}<app-info [text]="t('flow.set.about', 'None chosen is any of them. What somebody keeps to themselves starts nothing.')" /></span>
+              <div class="fs-starts" role="group" aria-labelledby="fw-su" [class.invalid]="draft.badAt('trigger_detail.kinds')">@for (k of settles(); track k[0]) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.trigger_detail.kinds?.includes(k[0])" [attr.aria-checked]="!!s.trigger_detail.kinds?.includes(k[0])" (click)="toggleKind(k[0])">{{ k[1] }}</button>}</div></div>
+          }
           @case ('activity') {
             <div class="field"><span class="field-label" id="fw-k">{{ t('flow.kinds_label', 'Of these kinds') }}<app-info [text]="t('flow.kinds_about', 'None chosen is any of them. Mail kept to one person, and mail from a mailbox’s past brought in, starts nothing.')" /></span>
               <div class="fs-starts" role="group" aria-labelledby="fw-k" [class.invalid]="draft.badAt('trigger_detail.kinds')">@for (k of activities(); track k[0]) {<button type="button" role="checkbox" class="chip" [class.on]="!!s.trigger_detail.kinds?.includes(k[0])" [attr.aria-checked]="!!s.trigger_detail.kinds?.includes(k[0])" (click)="toggleKind(k[0])">{{ k[1] }}</button>}</div></div>
@@ -133,6 +135,7 @@ export class FlowStart {
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
   protected readonly activities = activities;
+  protected readonly settles = settles;
   protected readonly runsFor = runsFor;
   protected readonly dayName = dayName;
   protected readonly like = own().words;

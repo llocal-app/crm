@@ -394,7 +394,8 @@ func (x *exporter) records(o *Object) error {
 			}
 			for _, f := range fields {
 				if text, isRef := x.ref(o, f, r[f.Name], kinds); isRef {
-					if text != "" {
+					// One left out is let be where it is brought in again: an emptied one says so.
+					if emptied := r[f.Name] == nil && f.Of == nil && (x.part == nil || !x.part.Blank); text != "" || emptied {
 						l.Refs[f.Name] = text
 					}
 				} else if v := x.value(f, r[f.Name]); v != nil {

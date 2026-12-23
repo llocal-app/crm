@@ -26,6 +26,10 @@ func (e *Engine) Scope(of string, scope Scope) {
 	}
 }
 
+// PeopleFound says in SQL which people somebody finds who asks for people as such: in a list, a count, a report or by their
+// number. Whoever is named on what they may read is named to them all the same.
+func (e *Engine) PeopleFound(found func(s *Select, rec string) string) { e.people = found }
+
 // ofBoth asks something of a viewer, or of both where one does only what two may.
 func (s *Select) ofBoth(ask func() string) (said string) {
 	v := s.v

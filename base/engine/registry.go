@@ -52,6 +52,7 @@ type registry struct {
 	boxJoined    []func(*Work, *Box) error
 	roads        map[string][]Road
 	takeAnswer   func(*Work, Reply) (int64, error)
+	people       func(s *Select, rec string) string
 	sending      []func(context.Context, *Outgoing) (string, error)
 	roles        []define.Role
 	tabs         []define.Tabs

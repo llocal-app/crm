@@ -213,21 +213,24 @@ func (e *Engine) StageFile(ctx context.Context, name string, body io.Reader) (*F
 		return nil, "", err
 	}
 	part := path.Join(e.App, strings.ToLower(rand.Text())+".part")
-	f, err := e.Data.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
-	if err != nil {
-		return nil, "", err
+	var to io.Writer = io.Discard
+	done := func() error { return nil }
+	if from, here := body.(*os.File); here && os.Link(from.Name(), filepath.Join(e.Data.Name(), part)) == nil {
+		// One a move left on this disk takes no more of it.
+		room = e.mostFile()
+	} else {
+		f, err := e.Data.OpenFile(part, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			return nil, "", err
+		}
+		to, done = sparing{e, f}, func() error { return CmpErr(f.Sync(), f.Close()) }
 	}
 	in := bufio.NewReader(io.LimitReader(body, min(e.mostFile(), room)+1))
 	head, _ := in.Peek(512)
 	kind := mediaOf(head)
 	sum := sha256.New()
-	size, err := io.Copy(io.MultiWriter(sparing{e, f}, sum), in)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
+	size, err := io.Copy(io.MultiWriter(to, sum), in)
+	err = CmpErr(err, done())
 	switch {
 	case err != nil:
 		return nil, part, full(err)
@@ -432,7 +435,7 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 		if _, err = w.Readable(f.Record); err == nil {
 			err = w.scoped("file", id, ToDelete, i18n.T("file.cant_remove", "You can't remove this file."))
 		}
-	} else if f.By != nil && f.By == w.Me() {
+	} else if me := w.V.Self(); me != 0 && f.By == me {
 		_, err = w.Readable(f.Record)
 	} else {
 		_, _, err = w.Mine(object, f.Record)

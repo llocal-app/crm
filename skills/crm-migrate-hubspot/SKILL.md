@@ -3,13 +3,13 @@ name: crm-migrate-hubspot
 description: Move a company from HubSpot into llocal CRM: companies, contacts (leads or contacts by lifecycle stage), deals and tickets with their pipelines, products, line items, quotes, notes, calls, mail, meetings, tasks, custom objects and properties. A HubSpot service key is made by the agent in the person's browser and moved into the CRM by copy and paste unread; then the mapping, a trial, the move, the check read back in plain words, what to rebuild, and the day of the switch. Use when asked to move, migrate, import or switch from HubSpot to llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.10.0"
+  crm-version: "0.11.0"
   checked: "2026-12-11"
 ---
 
 # Move from HubSpot
 
-Written for llocal CRM 0.10.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.11.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. Once the pull has started, every move takes the same road: `crm-agent-setup`'s
 `references/moving.md`. `references/hubspot.md` has the click path and the scopes, as run for real
@@ -74,7 +74,7 @@ Undo: delete the key."
 - **HubSpot's own sample records** (two contacts marked "Sample Contact", the company HubSpot,
   and their calls, mail, meetings and tasks) are records like any other: they come unless the
   person deletes them in HubSpot first. Ask before the pull.
-- **Files** on notes, mail, calls and meetings come up to 25 MB each; larger ones are listed on
+- **Files** on notes, mail, calls and meetings come up to what Company lets a file be, 250 MB unless changed; larger ones are listed on
   the check by name.
 - **Another system already here**: accounts that look like ones it brought show as "Same
   accounts" while the mapping is looked over. Read each pair to the person before the trial

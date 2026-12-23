@@ -2809,6 +2809,7 @@ CREATE TABLE "flow" (
   created_by   INTEGER REFERENCES _user(id),
   day          TEXT,                        -- the last day a flow kept to a place made or sent something,
   day_did      INTEGER NOT NULL DEFAULT 0,  -- and how much
+  labels       TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(labels) AND json_type(labels) = 'array'),   -- JSON: what it is found by among many
   UNIQUE (within, name),
   UNIQUE (within, template)
 ) STRICT;
@@ -2848,7 +2849,7 @@ CREATE TABLE flow_run (
   ended_at         TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at))
 , changed          TEXT NOT NULL DEFAULT '{}',   -- JSON: the change that started it, {"next_step": ["Call them", "Offer 15% off"]}, a lookup by name: what an approval it asks for shows. The run_change migration adds it, so its line starts with a comma
   cause            TEXT NOT NULL DEFAULT '{}',   -- JSON: what else started it: {"hand": true}, {"item": 81, "kind": "email_in", "words": ["cancel"]}, {"metric": "first_reply", "warning": true}
-  kept             TEXT NOT NULL DEFAULT '{}',   -- JSON: what later steps read (found, made, answer, what was kept) and a For each's place
+  kept             TEXT NOT NULL DEFAULT '{}',   -- JSON: what later steps read (found, made, answer, what was kept) and a For each's place. What an address with headers of its own answered goes as the run ends
   turn             INTEGER NOT NULL DEFAULT 0,   -- how many steps it has done, those of a For each counted for every record
   worked_ms        INTEGER NOT NULL DEFAULT 0,   -- how long it worked
   outcome          TEXT NOT NULL DEFAULT '') STRICT;   -- done, unmet (its If turned the record away), nothing, errors, loop, held, failed, stopped
@@ -2999,11 +3000,12 @@ CREATE TABLE webhook (
   kind        TEXT NOT NULL,   -- call, teams
   name        TEXT NOT NULL UNIQUE,
   url         TEXT,                       -- call: where to, its scheme and host only. A public address only
-  secret      BLOB NOT NULL,              -- sealed. call: the whole address, and what its requests are signed with, shown once. teams: the channel's whole address
+  secret      BLOB NOT NULL,              -- sealed. call: the whole address, what its requests are signed with, shown once, and its headers. teams: the channel's whole address
   is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id), failing_since TEXT CHECK (failing_since IS strftime('%Y-%m-%dT%H:%M:%SZ', failing_since)),   -- call: when its calls began to fail, with no success since. The outside migration adds it and paused_at, which SQLite writes on this line
   paused_at   TEXT CHECK (paused_at IS strftime('%Y-%m-%dT%H:%M:%SZ', paused_at)),   -- call: when a day of failing paused it; nothing is sent until an Admin starts it again
+  headers     TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(headers) AND json_type(headers) = 'array'),   -- call: JSON, the names of the headers it is sent. Their values are sealed in secret and shown nowhere
   CHECK ((kind = 'call') = (url IS NOT NULL))
 ) STRICT;
 ```
@@ -3047,7 +3049,7 @@ CREATE TABLE delivery (
   flow_run_id  INTEGER REFERENCES flow_run(id) ON DELETE SET NULL,   -- the run whose step made it
   record_id    INTEGER REFERENCES record(id) ON DELETE SET NULL,     -- the record it carries
   about        TEXT NOT NULL DEFAULT '',            -- the flow that sent it, by name, as the log says it
-  body         TEXT NOT NULL,                       -- the JSON it sends, the same on every try
+  body         TEXT NOT NULL,                       -- the JSON it sends, the same on every try. Empty once it is sent or given up where it says what an address with headers of its own answered
   state        TEXT NOT NULL CHECK (state IN ('sent', 'waiting', 'held', 'failed')),   -- answered with a success; to be tried again; its address is paused; refused for good or given up
   tries        INTEGER NOT NULL DEFAULT 0,
   status       INTEGER,                             -- the last answer's HTTP status; NULL when none came

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -21,19 +20,6 @@ var unsafeName = regexp.MustCompile(`[^A-Za-z0-9_.-]`)
 
 func pulledFile(run int64, name string) string {
 	return path.Join("import", fmt.Sprintf("%d.files", run), unsafeName.ReplaceAllString(name, "_"))
-}
-
-func (p *Pulling) KeepFile(name string, body []byte) (string, error) {
-	dir := path.Dir(pulledFile(p.r.ID, name))
-	if err := p.e.Data.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
-		return "", err
-	}
-	f, err := p.e.Data.OpenFile(pulledFile(p.r.ID, name), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
-	if err != nil {
-		return "", err
-	}
-	_, err = f.Write(body)
-	return path.Base(pulledFile(p.r.ID, name)), CmpErr(err, f.Close())
 }
 
 type pulled struct {
@@ -72,6 +58,7 @@ func (e *Engine) dropPulled(id int64) {
 // goes on from there instead of asking it all again.
 func (p *Pulling) answered(ctx context.Context) error {
 	p.answers = map[string][]byte{}
+	defer func() { p.kept = len(p.answers) > 0 }()
 	return Each(ctx, p.Staged, `SELECT asked, answer FROM import_answer`, nil, func(rows *sql.Rows) error {
 		var asked string
 		var answer []byte
@@ -82,6 +69,9 @@ func (p *Pulling) answered(ctx context.Context) error {
 }
 
 func (p *Pulling) keepAnswers(ctx context.Context) error {
+	if p.old.Load() {
+		return p.forgetAnswers(ctx)
+	}
 	tx, err := p.Staged.BeginTx(ctx, nil)
 	if err != nil {
 		return err

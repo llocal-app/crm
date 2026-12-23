@@ -27,6 +27,7 @@ type FlowSpec struct {
 	Within   []int64  `json:"within,omitempty"`
 	Ready    string   `json:"ready,omitempty"` // the ready-made one it starts as, which its place then has
 	Terms
+	brought bool // from a file: kept with what is wrong with it, for whoever brought it to put right
 }
 
 type Terms struct {
@@ -163,7 +164,9 @@ func changes(trigger string) bool {
 
 func clocked(trigger string) bool { return trigger == "date_near" || trigger == "time_of_day" }
 
-func aboutNone(trigger string) bool { return trigger == "time_of_day" || trigger == "called" }
+func aboutNone(trigger string) bool {
+	return trigger == "time_of_day" || trigger == "called" || trigger == setUp
+}
 
 func (e *Engine) Compile(ctx context.Context, q Queryer, c *Catalog, spec FlowSpec) (*flow, []FieldError) {
 	f := &flow{name: strings.TrimSpace(spec.Name), trigger: spec.Trigger, detail: spec.Detail, spec: spec}
@@ -279,6 +282,8 @@ func (k *Checking) trigger() {
 		if d.Since && f.object == nil {
 			bad("trigger_detail.since", Refusing(400, i18n.T("flow.since_what", "Say which records: only those changed since are taken.")))
 		}
+	case setUp:
+		k.settles()
 	case "called":
 		if f.object != nil && len(f.spec.Match) == 0 && f.spec.Criteria == "" {
 			bad("match", Refusing(400, i18n.T("flow.called_which", "Say which {plural, lower} a call is about.", "plural", f.object.Plural)))
