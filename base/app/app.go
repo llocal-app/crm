@@ -41,6 +41,7 @@ type App struct {
 	roles    []recipe.Role
 	fallback string
 	limits   *limits
+	refusals refusals
 	registry
 }
 
@@ -105,6 +106,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles
 	e.SetKey(key)
 	a.Use(policy(rec.Static))
+	a.refusals.by = map[string]refused{}
 	for _, part := range s.Parts {
 		part(a)
 	}

@@ -221,6 +221,8 @@ export class Api {
     this.heardUnread = mine;
     this.unread.set(unread);
   }
+  /** What was refused on the way back from another site, by the code its link carries. */
+  refused(code: string) { return firstValueFrom(this.http.get(`/api/refused/${encodeURIComponent(code)}`)).then(() => '', e => refusal(e).lines.map(l => l.text).join(' ')); }
   read(id?: number) { return firstValueFrom(this.http.post(id ? `/api/notifications/${id}/read` : '/api/notifications/read', {})); }
 
   seen(object: string, id: number, name: string) {

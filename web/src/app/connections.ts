@@ -385,7 +385,7 @@ export class Connections extends Page {
       const back = sessionStorage.getItem(backKey), start = q.get('connect') === '1';
       sessionStorage.removeItem(backKey);
       // Back from Google or Microsoft: what happened is said, and the person is back where they started.
-      if (q.get('refused')) (back && back !== '/connections' ? this.toasts.show(q.get('refused')!) : this.said.set(q.get('refused')!));
+      if (q.get('refused')) this.api.refused(q.get('refused')!).then(why => (back && back !== '/connections' ? this.toasts.show(why) : this.said.set(why)));
       else if (q.get('connected')) this.toasts.show(q.get('connected') === '0' ? 'The test passed' : 'Mailbox connected');
       if (!q.get('refused') && !q.get('connected')) this.from.set(back ?? '');
       if (back && back !== '/connections' && (q.get('refused') || q.get('connected'))) return void this.router.navigateByUrl(back, { replaceUrl: true });
