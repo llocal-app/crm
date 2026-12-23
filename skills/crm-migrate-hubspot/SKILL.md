@@ -74,7 +74,7 @@ Undo: delete the key."
 - **HubSpot's own sample records** (two contacts marked "Sample Contact", the company HubSpot,
   and their calls, mail, meetings and tasks) are records like any other: they come unless the
   person deletes them in HubSpot first. Ask before the pull.
-- **Files** on notes, mail, calls and meetings come up to 25 MB each; larger ones are listed on
+- **Files** on notes, mail, calls and meetings come up to what Company lets a file be, 250 MB unless changed; larger ones are listed on
   the check by name.
 - **Another system already here**: accounts that look like ones it brought show as "Same
   accounts" while the mapping is looked over. Read each pair to the person before the trial

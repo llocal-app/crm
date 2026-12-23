@@ -172,7 +172,7 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
     case 'assigned': return [txt(t('flow.on.assigned', 'is assigned'))];
     case 'linked': case 'unlinked': return [txt(spec.trigger === 'linked' ? t('flow.on.linked', 'is linked') : t('flow.on.unlinked', 'is unlinked')), ...(d.value ? [txt(t('flow.as', 'as')), chip(String(d.value))] : [])];
     case 'called': return [txt(spec.object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called'))];
-    case 'set_up': return told({ what: d.kinds?.length ? settles().filter(k => d.kinds!.includes(k[0])).flatMap((k, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(k[1])]) : [txt(t('flow.set.any', 'a setting'))] }, at => parts('flow.says.set_up', 'When {what} changes', at));
+    case 'set_up': return d.kinds?.length ? told({ what: settles().filter(k => d.kinds!.includes(k[0])).flatMap((k, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(k[1])]) }, at => parts('flow.says.set_up', 'When something changes in {what}', at)) : [txt(t('flow.on.set_up', 'When a setting changes'))];
     case 'made_or_changed': return [txt(t('flow.on.either', 'is made or changes'))];
     case 'field_becomes': {
       if (!named) return told({ field: lacks(t('flow.need.field', 'a field')) }, at => parts('flow.says.becomes_any', 'changes {field} to a value', at));

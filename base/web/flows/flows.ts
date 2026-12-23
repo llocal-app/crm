@@ -20,7 +20,7 @@ import { Word, Words, line, sentence } from './words';
   imports: [FlowsNav, Glyph, Info, Late, RouterLink, RunMark, Tile, Words],
   template: `
     <header class="su-head"><h1>{{ own().kept ? t('flows.automation', 'Automation') : t('move.setup.flow', 'Flows') }}</h1><app-info [text]="t('flows.about', 'A flow does things by itself: when something happens, if a condition holds, then its steps in order. It runs while it is on; a change to it is a new version, which waits until you switch to it.')" /><span class="grow"></span>
-      <button type="button" class="btn quiet" [title]="t('flows.bring', 'Bring in a flow from its file')" [disabled]="!!busy()" (click)="pick.click()">{{ t('setup.page.import', 'Import') }}</button><input #pick type="file" hidden accept=".json,application/json" (change)="bring(pick)" />
+      <button type="button" class="btn quiet hide-phone" [title]="t('flows.bring', 'Bring in a flow from its file')" [disabled]="!!busy()" (click)="pick.click()">{{ t('setup.page.import', 'Import') }}</button><input #pick type="file" hidden accept=".json,application/json" (change)="bring(pick)" />
       <a class="btn primary" [routerLink]="place.to('new')"><app-i m="add" [s]="18" />{{ t('flows.new', 'New flow') }}</a></header>
     <app-flows-nav [gaveUp]="work()?.gave_up ?? 0" />
     @if (failed()) {

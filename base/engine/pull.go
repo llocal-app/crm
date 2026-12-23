@@ -14,10 +14,12 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -43,11 +45,86 @@ type PullStep struct {
 	Done    bool   `json:"is_done"`
 }
 
-const PulledFileMost = 25 << 20
+// A pull goes on with a file in slices, where the system gives it from any place, and takes the rest of it another time. One
+// that is given whole alone has as long as a job may take.
+const (
+	fileSlice = 20 * time.Second
+	fileWhole = 4 * time.Minute
+)
 
-var errLarge = errors.New("over the most a file may be")
+var (
+	errLarge = errors.New("over the most a file may be")
+	// errSlice ends a slice of a pull with a file still on its way: nothing is wrong, and nobody is told.
+	errSlice = &Wait{}
+)
 
-func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) {
+// FileMost is the most a file it brings may be: as much as the company lets one be.
+func (p *Pulling) FileMost() int64 { return p.e.mostFile() }
+
+// Has says whether a line's file came in an earlier slice of the page it is on.
+func (p *Pulling) Has(l *bundle.Line) bool {
+	_, err := p.e.Data.Stat(pulledFile(p.r.ID, l.ID))
+	if err == nil {
+		l.File = path.Base(pulledFile(p.r.ID, l.ID))
+	}
+	return err == nil
+}
+
+func (p *Pulling) download(ctx context.Context, address, name string) error {
+	whole := pulledFile(p.r.ID, name)
+	if err := p.e.Data.Mkdir(path.Dir(whole), 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	f, err := p.e.Data.OpenFile(whole+".part", os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	resp, err := p.askFile(ctx, address, info.Size())
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	here, again := info.Size(), resp.StatusCode == http.StatusPartialContent || resp.Header.Get("Accept-Ranges") == "bytes" && info.Size() == 0
+	if resp.StatusCode != http.StatusPartialContent && here > 0 {
+		if here, err = 0, f.Truncate(0); err != nil {
+			return err
+		}
+	}
+	if most := p.e.mostFile(); resp.ContentLength > most-here {
+		return errLarge
+	} else if err := p.e.roomFor(max(resp.ContentLength, 0)+256<<20, "pull"); err != nil {
+		return err
+	}
+	from, to, some := here, sparing{p.e, f}, make([]byte, 256<<10)
+	for {
+		n, err := resp.Body.Read(some)
+		if _, full := to.Write(some[:n]); full != nil {
+			return full
+		}
+		switch here += int64(n); {
+		case here > p.e.mostFile():
+			return errLarge
+		case err == io.EOF:
+			return CmpErr(f.Sync(), os.Rename(filepath.Join(p.e.Data.Name(), whole+".part"), filepath.Join(p.e.Data.Name(), whole)))
+		case err != nil && again && here > from:
+			return &Wait{time.Minute, i18n.T("pull.file_cut", "{system}’s file was cut off. The pull goes on with it in a minute.", "system", p.Label).String()}
+		case err != nil:
+			return &Answered{http.StatusGatewayTimeout, fmt.Sprintf("%s’s file was cut off.", p.Label)}
+		case again && here-from >= int64(len(some)) && time.Since(p.began) > p.slice:
+			return CmpErr(f.Sync(), errSlice)
+		}
+	}
+}
+
+// askFile asks for a file from a place in it, at the system itself or where it sends the pull once.
+func (p *Pulling) askFile(ctx context.Context, address string, from int64) (*http.Response, error) {
+	client := *p.client
+	client.Timeout = fileWhole
 	for hop := 0; hop < 2; hop++ {
 		if strings.HasPrefix(address, "/") {
 			address = p.base + address
@@ -61,42 +138,42 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 			return nil, err
 		}
 		req.Header.Set("User-Agent", "llocal-"+p.e.App)
+		// Squeezed on its way, a file has other places in it than its own.
+		req.Header.Set("Accept-Encoding", "identity")
+		if from > 0 {
+			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+		}
 		if u.Host == p.Host {
 			if err := p.v.Authorise(ctx, p, req); err != nil {
 				return nil, err
 			}
 		}
-		resp, err := p.client.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			return nil, &Answered{http.StatusGatewayTimeout, fmt.Sprintf("%s didn’t send a file.", p.Label)}
 		}
-		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent && strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", from)) {
+			return resp, nil
+		}
+		resp.Body.Close()
+		switch code := resp.StatusCode; {
+		case code >= 300 && code < 400:
 			next, err := u.Parse(resp.Header.Get("Location"))
-			resp.Body.Close()
 			if err != nil {
 				return nil, Refusing(400, i18n.T("pull.file_address", "{system} sent a file’s address {app} can’t read.", "system", p.Label))
 			}
 			address = next.String()
-			continue
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode == 429 || resp.StatusCode == 503 {
+		case code == 429 || code == 503:
 			return nil, p.slowed(resp)
+		case from > 0 && (code == http.StatusPartialContent || code == http.StatusRequestedRangeNotSatisfiable):
+			// It isn't the file it was: begun again, it is asked for whole.
+			from = 0
+			hop--
+		case code == 401 && u.Host == p.Host && p.Token != "":
+			p.Token = ""
+		default:
+			return nil, &Answered{code, fmt.Sprintf("%s answered %d for a file.", p.Label, code)}
 		}
-		if resp.StatusCode != 200 {
-			return nil, &Answered{resp.StatusCode, fmt.Sprintf("%s answered %d for a file.", p.Label, resp.StatusCode)}
-		}
-		if resp.ContentLength > PulledFileMost {
-			return nil, errLarge
-		}
-		body, err := io.ReadAll(io.LimitReader(resp.Body, PulledFileMost+1))
-		if err != nil {
-			return nil, &Answered{http.StatusGatewayTimeout, fmt.Sprintf("%s’s file was cut off.", p.Label)}
-		}
-		if len(body) > PulledFileMost {
-			return nil, errLarge
-		}
-		return body, nil
 	}
 	return nil, Refusing(400, i18n.T("pull.file_redirects", "{system} redirected a file more than once.", "system", p.Label))
 }
@@ -104,37 +181,42 @@ func (p *Pulling) download(ctx context.Context, address string) ([]byte, error) 
 // Attach fetches a file, or says why it stays where it is. One that never comes, from a system that answers all else, is not
 // waited for.
 func (p *Pulling) Attach(ctx context.Context, l *bundle.Line, address string, size int64) error {
-	if size > PulledFileMost {
+	if size > p.e.mostFile() {
 		l.Fields["_missing"] = "large"
 		return nil
+	} else if p.Has(l) {
+		return nil
+	} else if p.begun.Swap(true) && time.Since(p.began) > p.slice {
+		return errSlice
 	}
-	body, err := p.download(ctx, address)
+	err := p.download(ctx, address, l.ID)
 	var st *Answered
 	switch {
+	case err == nil:
+		p.Has(l)
+		return nil
 	case err == errLarge:
 		l.Fields["_missing"] = "large"
-		return nil
 	case errors.As(err, &st) && (st.Code == 404 || st.Code == 410):
 		l.Fields["_missing"] = "gone"
-		return nil
+	case errors.As(err, &st) && st.Code < 500 && p.kept:
+		// What it said of the file in an earlier slice may be too old to fetch it by.
+		p.old.Store(true)
+		return errSlice
 	case errors.As(err, &st) && st.Code < 500:
 		l.Fields["_missing"] = "kept"
-		return nil
 	case errors.As(err, &st) && p.failures >= 2:
 		if _, _, elsewhere := p.v.Who(ctx, p); elsewhere != nil {
 			return err
 		}
 		l.Fields["_missing"] = "kept"
-		return nil
-	case err != nil:
+	default:
 		return err
 	}
-	// Some systems never say how large their files are, and a full disk stops the app for everybody.
-	if err := p.e.roomFor(int64(len(body))+256<<20, "pull"); err != nil {
+	if err := p.e.Data.Remove(pulledFile(p.r.ID, l.ID) + ".part"); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	l.File, err = p.KeepFile(l.ID, body)
-	return err
+	return nil
 }
 
 type Pulling struct {
@@ -151,6 +233,9 @@ type Pulling struct {
 	Token       string
 	Since       string
 	client      *http.Client
+	began       time.Time
+	slice       time.Duration
+	begun       atomic.Bool
 	Staged      *sql.DB
 	Manifest    *bundle.Manifest
 	steps       []pullStep
@@ -160,9 +245,12 @@ type Pulling struct {
 	extra       []extraLine
 	setup       []setupRow
 	answers     map[string][]byte
-	failures    int64
-	calls       int64
-	mu          sync.Mutex
+	// kept says that answers are left of an earlier slice, and old that they have to be asked for again.
+	kept     bool
+	old      atomic.Bool
+	failures int64
+	calls    int64
+	mu       sync.Mutex
 	// Seen is how much of its total a step has gone through, where it brings nothing to count.
 	Seen int64
 	// Own is the puller's, kept as long as this slice of the pull.
@@ -236,7 +324,7 @@ func (e *Engine) newPull(name string, c Credentials) (*Pulling, error) {
 	if err != nil || u.Scheme != "https" || !e.PullHosts(name, u.Host) {
 		return nil, RefusingOn("address", i18n.T("pull.address", "That isn’t {system}’s own address.", "system", v.Name))
 	}
-	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, busy: v.Busy, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), answers: map[string][]byte{}}, nil
+	return &Pulling{e: e, name: name, Label: v.Name, v: v.Pull, limits: v.Limits, busy: v.Busy, Credentials: c, Host: u.Host, base: base, client: e.pullClient(), began: time.Now(), slice: fileSlice, answers: map[string][]byte{}}, nil
 }
 
 // unmet says why a pull doesn't begin, by the field that is wrong.

@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
@@ -320,7 +321,9 @@ func (e *Engine) fetched(ctx context.Context, address string) (io.ReadCloser, er
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "llocal-"+e.App)
-	resp, err := e.client().Do(req)
+	client := e.client()
+	client.Timeout = 2 * time.Minute
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, Refusing(502, i18n.T("import.no_answer", "{host} didn’t send it.", "host", u.Host))
 	}

@@ -168,8 +168,10 @@ A pull may wait. It tells what it found (`Pulling.Tell`) and stops at `Hold` unt
 `POST /api/setup/imports/{id}/people` takes a CSV of user ids and emails for a system that hides them. A pull
 brings Setup as `setup/` of a bundle has it (`Pulling.Setup`), but for one pulled again: that brings only records that
 changed. Cut off in the middle of a page, by a limit or a restart, it goes on with what it was answered; one that failed
-goes on from the page it was at when it is tried again, with another key too. A file the system won't give, or one over
-25 MB, ends nothing: it becomes a link to it there and a line in the check, naming it.
+goes on from the page it was at when it is tried again, with another key too. A file goes to the disk as it comes, up to what
+Company lets one be and never past the room there is; a large one comes a slice at a time where the system gives it from any
+place in it, and goes on from where it was cut. One the system won't give, or one too large, ends nothing: it becomes a link
+to it there and a line in the check, naming it.
 
 An activity on a case joins the case's own conversation: mail as replies the customer saw,
 and the rest (internal comments, notes) as notes for colleagues. A field mapped to an
