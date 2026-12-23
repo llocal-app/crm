@@ -4,6 +4,7 @@ import { Api, Field, refusal } from '../api';
 import { dayTime, since, when } from '../format';
 import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { LinkMark } from '../marks/marks-setup';
+import { Secret } from '../marks/secret';
 import { parts, slot, t } from '../i18n';
 import { app } from '../manifest';
 import { own, startOn } from './kind';
@@ -306,7 +307,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   selector: 'app-setup-in',
   styleUrl: './outside.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [Glyph, Info, Late, OutsideNav, OutsidePic, RouterLink, ShownOnce, Tile],
+  imports: [Glyph, Info, Late, OutsideNav, OutsidePic, RouterLink, Secret, ShownOnce, Tile],
   template: `
     <app-outside-nav>@if (!editing() && !made() && list()?.length) {<button type="button" class="btn primary" (click)="edit()"><app-i m="add" [s]="18" />{{ t('in.new', 'New address') }}</button>}</app-outside-nav>
     @if (made(); as m) {
@@ -357,7 +358,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
           <p class="meta">{{ t('in.signature_about', 'When the sender signs what it posts with a secret you both hold: a header holding HMAC-SHA256 of the body, in hex or base64, with or without sha256= before it.') }}</p>
           <div class="ox-two">
             <div class="field"><label for="in-h">{{ t('in.header', 'Header') }}</label><input id="in-h" class="mono" [value]="s.signature_header" [placeholder]="'X-Signature'" [class.invalid]="!!bad('signature_header')" (input)="patch({ signature_header: $any($event.target).value })" />@if (bad('signature_header'); as b) {<app-late>{{ b }}</app-late>}</div>
-            <div class="field"><label for="in-k2">{{ t('in.secret', 'Secret') }}</label><input id="in-k2" type="password" autocomplete="off" [value]="s.secret ?? ''" [placeholder]="editingId() && s.signature_header ? t('in.kept', 'Kept, sealed') : ''" [class.invalid]="!!bad('secret')" (input)="patch({ secret: $any($event.target).value })" />@if (bad('secret'); as b) {<app-late>{{ b }}</app-late>}</div>
+            <div class="field"><label for="in-k2">{{ t('in.secret', 'Secret') }}</label><input id="in-k2" [placeholder]="editingId() && s.signature_header ? t('in.kept', 'Kept, sealed') : ''" [class.invalid]="!!bad('secret')" (appSecret)="patch({ secret: $event })" />@if (bad('secret'); as b) {<app-late>{{ b }}</app-late>}</div>
           </div>
         </details>
         @if (trial(); as tr) {

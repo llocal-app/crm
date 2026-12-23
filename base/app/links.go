@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -33,7 +34,9 @@ var seen = []Seen{
 	{Method: "POST", Route: "/api/views/{object}", Page: "/o/{object}?view={out.id}"},
 	{Route: "/api/views", Page: "/"},
 	{Route: "/api/notifications/{id}/read", Page: "/"},
+	{Route: "/api/activities/{id}/reactions", Page: "{item:id}"},
 	{Method: "POST", Route: "/api/reports", Page: "/reports/{out.id}"},
+	{Method: "DELETE", Route: "/api/reports/{id}", Page: "/reports"},
 	{Route: "/api/reports/{id}", Page: "/reports/{id}"},
 	{Route: "/api/reports", Page: "/reports"},
 	{Method: "POST", Route: "/api/dashboards", Page: "/dashboards/{out.id}"},
@@ -84,12 +87,24 @@ var seen = []Seen{
 	{Route: "/api/work", Page: "/"},
 }
 
+// settle puts the most of a route first, and of two alike the one for a method.
+func settle(all []Seen) {
+	slices.SortStableFunc(all, func(a, b Seen) int {
+		return cmp.Or(len(b.Route)-len(a.Route), strings.Compare(b.Method, a.Method))
+	})
+}
+
 func (p Seen) fits(method, route string) bool {
 	return (p.Method == "" || p.Method == method) && (route == p.Route || strings.HasPrefix(route, p.Route+"/"))
 }
 
-func (a *App) Shows(method, route string) bool {
-	return slices.ContainsFunc(a.seen, func(p Seen) bool { return p.fits(method, route) })
+// Shows is the page where a person sees what a route did, its parts still to be filled in, or "" where none is said.
+func (a *App) Shows(method, route string) string {
+	i := slices.IndexFunc(a.seen, func(p Seen) bool { return p.fits(method, route) })
+	if i < 0 {
+		return ""
+	}
+	return a.seen[i].Page
 }
 
 var hole = regexp.MustCompile(`\{([a-z_.:]+)\}`)
@@ -147,6 +162,10 @@ func plain(v any) string {
 		return v
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
+	case []any:
+		if len(v) > 0 {
+			return plain(v[0])
+		}
 	}
 	return ""
 }
@@ -157,7 +176,8 @@ func (a *App) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any
 		return nil, err
 	}
 	var answer map[string]any
-	if out != nil && json.Unmarshal(raw, &answer) != nil {
+	isList := out != nil && json.Unmarshal(raw, &answer) != nil
+	if isList && (r.Method == http.MethodGet || v.Machine != "") {
 		return out, nil
 	}
 	if _, has := answer["url"]; has {
@@ -166,6 +186,9 @@ func (a *App) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any
 	page, err := a.pageFor(r, v, chi.RouteContext(r.Context()).RoutePattern(), sent, answer)
 	if err != nil || page == "" {
 		return out, err
+	}
+	if isList {
+		return map[string]any{"answer": out, "url": page}, nil
 	}
 	return with(json.RawMessage(raw), map[string]any{"url": page}), nil
 }
