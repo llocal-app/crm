@@ -361,7 +361,7 @@ func (x *exporter) portion(part SetupTable) string {
 	case x.part.Setup != nil && !slices.Contains(x.part.Setup, part.Table):
 		return ""
 	case part.Of != "":
-		return fmt.Sprintf("%s IN (%s)", Ident(part.Of), Ints(x.chosen))
+		return fmt.Sprintf("%s IN (%s) AND (%s)", Ident(part.Of), Ints(x.chosen), cmp.Or(x.part.Only[part.Table], "1"))
 	case part.Table == "flow":
 		return fmt.Sprintf("within <> '[]' AND NOT EXISTS (SELECT 1 FROM json_each(within) WHERE value NOT IN (%s))", Ints(x.chosen))
 	case part.Table == "flow_version":
