@@ -80,7 +80,7 @@ own, by name:
 
 - an object that behaves unlike any other: `Making`, `Before`, `After` and `Deleting` for its
   writes, `Trait` (what it asks for beyond that, which a `define.Object` may say too: `History` of every field, `Spans`,
-  `Near`, `Words`, `Title` beside its name, `AnyTeam`, `Aside`), and `Absent`, when a record has no such field: it is
+  `Near`, `Counts` and `Always` for what an index answers by itself, `Words`, `Title` beside its name, `AnyTeam`, `Aside`), and `Absent`, when a record has no such field: it is
   blank then in every list, filter, total, history and search, and keeps what it held; `ch.Refuse` adds what is wrong
   with a write to what else is;
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
