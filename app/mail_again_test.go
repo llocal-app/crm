@@ -146,4 +146,21 @@ func TestAfterALetterIsSent(t *testing.T) {
 	if from := letters[len(letters)-1].Header("From"); !strings.Contains(from, own) {
 		t.Errorf("connected again, letters go from %s", from)
 	}
+
+	// One that waited more than a day asks before it goes.
+	host.Change("a third")
+	c.get(ada, "POST", "/api/mail/send", map[string]any{"record_id": carol, "subject": "Oak", "body": "Too late"})
+	c.sync()
+	c.DB.Exec(`UPDATE outbox SET send_at = ? WHERE state = 'waiting'`, time.Now().Add(-25*time.Hour).UTC().Format(base.Stamp))
+	form["password"] = "a third"
+	c.get(ada, "POST", "/api/connections/password", form)
+	c.sync()
+	if m := mail(carol, "Too late"); m["delivery"] != "failed" || m["again"] != true || rung("unsent") != 1 {
+		t.Errorf("a letter a day late: %v, rung %d", m, rung("unsent"))
+	}
+	c.ask(ada, "POST", fmt.Sprintf("/api/mail/%d/again", c.count(`SELECT id FROM item WHERE body = 'Too late'`)), nil)
+	c.sync()
+	if m := mail(carol, "Too late"); m["delivery"] != "sent" {
+		t.Errorf("sent after all, it is %v", m)
+	}
 }
