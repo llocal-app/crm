@@ -98,7 +98,7 @@ func (a *App) skillRoutes(on shared) {
 	on.Get("/api/setup/agent", a.As(a.checklist))
 	on.Get("/api/skills", a.As(a.readSkill))
 	on.Tool("GET /api/setup/agent", kit.Tool{Name: "setup_checklist", Title: "Read the setup checklist",
-		Description: "For an Admin: Setup's Bring your agent as it stands. The version and address, where the skills are (skills, to fetch, and zip), whether keys can be kept yet (sealing), and each step " +
+		Description: "For an Admin: Setup's Bring your agent as it stands. The version and address, where the skills are (skills, to fetch, and zip), whether keys can be kept yet (sealing, by the secret named key), and each step " +
 			"with whether it is done, what did it (by), when, and the skills that do it. Each step ticks itself from what {app} knows: read it again after a step to see it ticked."})
 	on.Tool("GET /api/skills", kit.Tool{Name: "read_skill", Title: "Read a setup skill",
 		Description: "The skills that set {app} up, each written for its version. With no name: each skill's name and what it does. With a name: its SKILL.md and its other files, by path. " +
@@ -192,7 +192,7 @@ func (a *App) checklist(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	at := a.E.Address("")
-	return map[string]any{"version": a.Version, "address": at, "skills": at + "/skills", "zip": at + "/skills/" + a.prefix() + "skills.zip", "sealing": a.E.Sealing(), "steps": steps}, nil
+	return map[string]any{"version": a.Version, "address": at, "skills": at + "/skills", "zip": at + "/skills/" + a.prefix() + "skills.zip", "sealing": a.E.Sealing(), "key": strings.ToUpper(a.E.App) + "_SEAL_KEY", "steps": steps}, nil
 }
 
 func (a *App) steps(ctx context.Context, v *engine.Viewer) ([]Step, error) {

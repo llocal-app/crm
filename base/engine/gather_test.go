@@ -85,6 +85,8 @@ func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 				kinds = append(kinds, n.Kind)
 			}
 			return &Letter{Subject: all[0].Name, Body: fmt.Sprint(v.Name, " ", strings.Join(kinds, " "), " ", answers), HTML: "<p>" + v.Name}, nil
+		}, Shown: func(context.Context, *Viewer) (*Letter, error) {
+			return &Letter{Subject: "A boat, as a letter says it", Body: "x"}, nil
 		}})
 	})
 	must := func(err error) {
@@ -166,6 +168,10 @@ func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 		t.Errorf("Bo's bell: %+v apart, %+v for Bo, %d unread apart, %v", apart, direct, n, err)
 	}
 
+	must(e.TestMail(ctx, ada))
+	if state, err := e.MailState(ctx, ada); err != nil || state.Sent != 0 || state.Kept[0].Subject != "A boat, as a letter says it" {
+		t.Errorf("a test letter: %+v, %v", state, err)
+	}
 	e.StandIn.Unhealthy = errors.New("down")
 	if err := e.TestMail(ctx, ada); err == nil || !strings.Contains(err.Error(), "down") {
 		t.Errorf("a test letter that could not be sent: %v", err)
