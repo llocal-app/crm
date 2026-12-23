@@ -22,7 +22,17 @@ const dayFirst = () => inLang('dayFirst' + dated(lang()), l => new Intl.DateTime
 // A day without its year is the next to come, or one not a month gone. This year's would be taken for next year's, unseen.
 const yearOf = (m: number, d: number, now: Date) => [-1, 0, 1].map(n => now.getFullYear() + n).find(y => new Date(y, m, d) > now)!;
 
-export function dayOf(text: string, now = wall()): string | null | undefined {
+// A month or a quarter is the one that is not over yet, and comes to its first day, or to its last where something ends.
+function dayInside(t: string, now: Date, ends: boolean) {
+  const q = /^(?:(\d{4})[ -]?)?q([1-4])(?:[ /-]?(\d{4}))?$/.exec(t), on = /^(\d{4})-(\d{1,2})$/.exec(t), named = /^(\p{L}{3,})\.?(?: (\d{4}))?$/u.exec(t);
+  const word = named && [...monthWords()].find(([k]) => k.startsWith(named[1]))?.[1];
+  const [year, m, span] = q ? [q[1] ?? q[3], 3 * +q[2] - 2, 3] : on ? [on[1], +on[2], 1] : word ? [named[2], word, 1] : [undefined, 0, 1];
+  if (m < 1 || m > 12) return undefined;
+  const last = (y: number) => new Date(y, m - 1 + span, 0), y = year ? +year : now.getFullYear() + +(last(now.getFullYear()) < new Date(now.getFullYear(), now.getMonth(), now.getDate()));
+  return isoDay(ends ? last(y) : new Date(y, m - 1, 1));
+}
+
+export function dayOf(text: string, ends = false, now = wall()): string | null | undefined {
   const t = text.trim().toLocaleLowerCase(lang()).replace(/,/g, ' ').replace(/\s+/g, ' ');
   if (!t) return null;
   const shift = [-1, 0, 1].find(n => t === relative().format(n, 'day').toLocaleLowerCase(lang()) || t === ['yesterday', 'today', 'tomorrow'][n + 1]);
@@ -37,7 +47,7 @@ export function dayOf(text: string, now = wall()): string | null | undefined {
   else if ((x = /^(\d{1,2})[/.](\d{1,2})(?:[/.](\d{2}|\d{4}))?$/.exec(t))) [m, d, y] = dayFirst() ? [+x[2], +x[1], x[3]] : [+x[1], +x[2], x[3]];
   else if ((x = /^(\p{L}{3,})\.? (\d{1,2})(?: (\d{4}))?$/u.exec(t))) [m, d, y] = [month(x[1]), +x[2], x[3]];
   else if ((x = /^(\d{1,2})\.? (\p{L}{3,})\.?(?: (\d{4}))?$/u.exec(t))) [d, m, y] = [+x[1], month(x[2]), x[3]];
-  else return undefined;
+  else return dayInside(t, now, ends);
   const at = new Date(y ? +y + (y.length === 2 ? 2000 : 0) : yearOf(m, d, now), m - 1, d);
   return m >= 1 && at.getMonth() === m - 1 && at.getDate() === d ? isoDay(at) : undefined;
 }

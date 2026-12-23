@@ -14,7 +14,7 @@ import { Offers, SharingApi } from './api';
   template: `
     @if (!shares().length) {<span class="chip sh-one"><app-i m="internal" [s]="16" />{{ t('list.only_me', 'Only me') }}</span>}
     @for (s of shares(); track s.with + s.whom) {
-      <span class="chip sh-one">
+      <span class="chip sh-one" [class.shut]="!!s.shut">
         @switch (s.with) {@case ('everyone') {<app-i m="everyone" [s]="16" />} @case ('user') {<app-face [name]="name(s)" size="sm" />} @default {<app-face [name]="name(s)" size="sm" [team]="true" />}}
         <span>{{ name(s) }}</span>
         <button type="button" class="sh-pen" [attr.aria-pressed]="!!s.edit" [attr.aria-label]="t('share.may_change', '{who} may change it', { who: name(s) })" [title]="s.edit ? t('share.changes', 'May change it') : t('share.opens', 'May only open it')" (click)="edit(s)"><app-i m="edit" [s]="14" [b]="true" /></button>
@@ -38,10 +38,13 @@ import { Offers, SharingApi } from './api';
         </div>
       </div>
     </app-pop>
+    @for (s of shares(); track s.with + s.whom) {@if (s.shut) {<p class="sh-out"><app-i m="late" [s]="16" />{{ s.with === 'user' ? t('share.shut', '{who} can’t open {of}', { who: name(s), of: of() }) : t('share.shut_some', '{who}: {n, plural, one {# person can’t open {of}} other {# people can’t open {of}}}', { who: name(s), n: s.shut, of: of() }) }}</p>}}
   `,
 })
 export class Shares {
   readonly kind = input.required<string>();
+  /** What the thing is part of, which some it is shared with can't open. */
+  readonly of = input('');
   readonly shares = model.required<Share[]>();
   protected readonly t = t;
   private readonly api = inject(Api);

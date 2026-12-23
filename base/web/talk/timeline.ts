@@ -284,13 +284,13 @@ export class TimelineOf {
   private change(r: Rec): Item {
     const f = this.api.field(this.object(), r['field']), stage = f?.type === 'stage', path = stage && this.api.isPath(this.api.pipeline(this.object())), event = r['event'] as string;
     const through = r['through'] as string | null, by = who(r['changed_by.name'], r['changed_by'], this.api.me()?.id), changed = event === 'changed', answer = event === 'approval';
-    const said: Record<string, string> = { created: t('timeline.created', 'Created'), deleted: t('timeline.deleted', 'Deleted'), restored: t('timeline.restored', 'Restored'), merged: t('timeline.merged', 'Merged'), unmerged: t('timeline.unmerged', 'Unmerged'), converted: t('timeline.converted', 'Converted') };
+    const said: Record<string, string> = { created: t('timeline.created', 'Created'), deleted: t('timeline.deleted', 'Deleted'), restored: t('timeline.restored', 'Restored'), merged: r['new_value'] ? t('timeline.merged_into', 'Merged into') : t('timeline.merged', 'Merged'), unmerged: t('timeline.unmerged', 'Unmerged'), converted: t('timeline.converted', 'Converted') };
     const word = changed ? (f?.label ?? r['label'] ?? t('timeline.changed', 'Changed')) : answer ? (r['old_value'] === 'approved' ? t('timeline.approved', 'Approved') : t('timeline.declined', 'Declined')) : (said[event] ?? event);
     return {
       key: keyOf(r), id: r['id'], kind: 'change', face: this.talk().faces ? r['changed_by.name'] : undefined, agent: !!through, time: moment(r['at']), title: word, undo: !!r['can_undo'],
       glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : 'undo',
       stages: path && r['old_value'] != null && r['new_value'] != null ? [+r['old_value'], +r['new_value']] : undefined,
-      label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
+      label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : event === 'merged' ? String(r['new_value'] ?? r['old_value']).replace(/^\d+ ?/, '') : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
       by: through ? t('timeline.through', '{name}, through {agent}', { name: by || t('timeline.someone', 'Someone'), agent: through }) : this.api.cat()?.alone ? undefined : by || undefined,
     };
   }
