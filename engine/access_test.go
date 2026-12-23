@@ -110,6 +110,20 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 			t.Errorf("%s: %s are counted as %d and listed as %d", v.Name, o.Plural, totals.Count, listed)
 		}
 		all = append(all, totals)
+		// Once by the registry and once by the object's own table, which each answer who may see it.
+		asked := [][]base.Filter{nil}
+		if len(own) > 0 {
+			asked = append(asked, []base.Filter{{Op: "or", Value: []base.Filter{{Field: own[0], Op: "blank"}, {Field: own[0], Op: "not_blank"}}}})
+		}
+		for _, filters := range asked {
+			ids := must(e.IDs(ctx, v, base.Query{Object: o.Name, Filters: filters}))(t)
+			if len(ids) != listed {
+				t.Errorf("%s: of %s %d are given by number and %d listed", v.Name, o.Plural, len(ids), listed)
+			}
+			for _, id := range ids {
+				seen[id] = true
+			}
+		}
 		files, _, err := e.FilesOn(ctx, v, base.Query{Object: o.Name}, base.FilesAsked{})
 		ok(t, err)
 		for _, f := range files {
@@ -532,7 +546,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Talked", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
+	swept := []string{"For", "List", "IDs", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Talked", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
@@ -556,8 +570,8 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// ZoomHost says what Zoom does for the person asking, no record; whom a saved thing is shared with, which
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
 	// a report or a gadget asks for: a record it is told is read as the person.
-	neither := []string{"Offers", "Joins", "Rights", "Arrives", "Stop", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
-		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "FindServers", "Passwords", "LinkedApps", "LinkedApp", "LinkedTo", "AskLinked"}
+	neither := []string{"Stop", "Offers", "Joins", "Rights", "Arrives", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares", "ViewColumns", "KeepColumns",
+		"ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins", "Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied", "CheckRules", "TagNames", "Today", "DB", "LearnNow", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "FindServers", "Passwords", "LinkedApps", "LinkedApp", "LinkedTo", "AskLinked"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"Standing", "Checks", "Writes", "WritersHear", "Moved", "Remarks", "UndoneWhole", "UndoesWhole", "TriesItself", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike", "Answers", "Approved", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined", "JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems", "OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves", "SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo", "Owns", "SharedMail",
 		"Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "Guard", "NoticeSays", "Naming", "Payload", "Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces", "ReadyOn", "Unsaid", "StartsOn", "PeopleFound", "RightsBy"}
@@ -606,7 +620,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
 	// catalog's own; a system people move from has a Puller's five.
-	given := []string{"Row", "Trying", "Work", "hosted", "stageValue", "changedField", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
+	given := []string{"questions", "Row", "Trying", "Work", "hosted", "stageValue", "changedField", "Checking", "Doing", "Pulling", "Select", "Catalog", "Object", "Field", "Change", "Viewer", "Reach", "Rules", "OpenHours", "facts", "thing", "group", "choice", "hubspot", "salesforce", "zendesk"}
 	engine := reflect.TypeOf(&Engine{})
 	for i := range engine.NumMethod() {
 		if name := engine.Method(i).Name; !slices.Contains(swept, name) && !slices.Contains(refused, name) && !slices.Contains(neither, name) && !slices.Contains(registers, name) && !slices.Contains(parts, name) && !slices.Contains(admins, name) && !slices.Contains(strangers, name) && !slices.Contains(linked, name) {

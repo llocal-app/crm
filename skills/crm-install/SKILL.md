@@ -48,7 +48,8 @@ later.
 ```bash
 git clone https://github.com/llocal-app/crm && cd crm
 mkdir -p ~/.config/llocal-crm
-CRM_SEAL_KEY_FILE="$HOME/.config/llocal-crm/seal-key" go run llocal.app/kit/cmd/llocal-serve
+go run llocal.app/kit/cmd/llocal-serve build
+CRM_SEAL_KEY_FILE="$HOME/.config/llocal-crm/seal-key" go run llocal.app/kit/cmd/llocal-serve -build=false
 ```
 
 `CRM_SEAL_KEY_FILE` names the file the CRM keeps its seal key in, which seals every token and
@@ -57,7 +58,8 @@ and reads it at every start after: nobody makes, opens or moves it. It must star
 file every time: with another key, everything sealed must be connected again. Tell the person
 where the file is, to keep a copy.
 
-Its first start builds the CRM, which takes minutes, then says "The app is at" an address
+`build` takes minutes, and is run again after each update (`git pull`). The last line starts the
+CRM, now and every time after, and says "The app is at" an address
 (`http://localhost:8370` unless set): that is `<crm>`. It also prints a one-time sign-in link for
 their browser: a secret, theirs to open, never pasted to you. `llocal-serve link`, run in the
 `crm` folder, prints another.

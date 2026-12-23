@@ -216,7 +216,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	}
 	e.Standing("purge_bin")
 	e.PullHosts, e.Free = e.VendorHost, e.free
-	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding}, parts...) {
+	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding, (*Engine).learning}, parts...) {
 		part(e)
 	}
 	e.ask()

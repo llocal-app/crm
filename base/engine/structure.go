@@ -1208,11 +1208,16 @@ func (e *Engine) Reconcile(ctx context.Context) (int, error) {
 		}
 	}
 	for _, o := range c.Objects {
-		if f := o.ranked(); f != nil && o.RemovedAt == "" {
-			for _, index := range e.near(o, f.Column) {
-				if !have[index.name] {
-					indexed = append(indexed, index.ddl)
-				}
+		if o.RemovedAt != "" {
+			continue
+		}
+		wanted := e.counted(o)
+		if f := o.ranked(); f != nil {
+			wanted = append(wanted, e.near(o, f.Column)...)
+		}
+		for _, index := range wanted {
+			if !have[index.name] {
+				indexed = append(indexed, index.ddl)
 			}
 		}
 	}
