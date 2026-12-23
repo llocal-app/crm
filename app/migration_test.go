@@ -27,8 +27,10 @@ func TestMigrationsAreTheDocument(t *testing.T) {
 		t.Fatal(err)
 	}
 	said, made := open(t, "said.db"), open(t, "made.db")
-	exec(t, said, `PRAGMA foreign_keys = OFF`)
-	exec(t, made, `PRAGMA foreign_keys = OFF`)
+	for _, db := range []*sql.DB{said, made} {
+		// The people's table is the kit's, there before any migration.
+		exec(t, db, `PRAGMA foreign_keys = OFF; CREATE TABLE _user (id INTEGER PRIMARY KEY, gone_at TEXT)`)
+	}
 
 	type col struct{ table, name, kind string }
 	var columns []col

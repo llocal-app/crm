@@ -10,7 +10,7 @@ const connects = (system: string, skill: string) => (at: At) => t('agent.line.co
 const moves = (from: string, skill: string) => (at: At) => t('agent.line.move', 'Use the skill at {skill} to move us from {system} into the {app} at {crm}.', { skill: at.skill(skill), system: vendor(from)!.name(), crm: at.crm });
 export const enrichLine = (at: At) => t('agent.line.enrich', 'Use the skill at {skill} to fill in the empty company fields of our accounts and leads in the {app} at {crm}, from public pages.', { skill: at.skill('crm-enrich-companies'), crm: at.crm });
 
-const connections = '/setup/connections', systems = ['google', 'microsoft', 'slack', 'zoom', 'teams'];
+const connections = '/setup/connections', systems = ['google', 'microsoft', 'imap', 'slack', 'zoom', 'teams'];
 
 add('agent', '*', {
   first: 'crm-agent-setup',
