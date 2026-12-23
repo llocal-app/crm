@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"net"
 	"net/mail"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -115,8 +117,13 @@ func between(s string) string {
 func (h *Host) took(l Letter) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if from := l.sender(); h.Gmail && from != h.User && !slices.Contains(h.Aliases, from) {
+		head, body, _ := strings.Cut(l.Raw, "\r\n\r\n")
+		head = fromLine.ReplaceAllString("\r\n"+head, "\r\nX-Google-Original-From:$1\r\nFrom: "+h.User)
+		l.From, l.Raw = h.User, strings.TrimPrefix(head, "\r\n")+"\r\n\r\n"+body
+	}
 	h.letters = append(h.letters, l)
-	if h.Gmail && l.From == h.User {
+	if h.Gmail {
 		h.threads++
 		m := &message{at: time.Now(), raw: l.Raw, thread: h.threads, labels: `"\\Sent"`}
 		for _, had := range h.arrivals().messages {
@@ -131,4 +138,14 @@ func (h *Host) took(l Letter) bool {
 		return true
 	}
 	return false
+}
+
+var fromLine = regexp.MustCompile(`(?i)\r\nFrom:([^\r]*)`)
+
+func (l Letter) sender() string {
+	a, err := mail.ParseAddress(l.Header("From"))
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(a.Address)
 }
