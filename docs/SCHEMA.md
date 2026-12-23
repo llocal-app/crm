@@ -1062,6 +1062,8 @@ CREATE TABLE stage (
   color              TEXT NOT NULL DEFAULT '',
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   stall_days         INTEGER CHECK (stall_days BETWEEN 1 AND 365),   -- days a record may sit here unchanged before it is stalled; NULL: 14
+  label              TEXT,   -- what it is called, where another stage has its name: name tells it from every other
+  said               TEXT GENERATED ALWAYS AS (coalesce(label, name)) VIRTUAL,   -- what people read
   UNIQUE (pipeline_id, name)
 ) STRICT;
 
