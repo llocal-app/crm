@@ -777,7 +777,7 @@ The columns after `updated_at` came later, each by `ALTER TABLE`, so their line 
 by an Admin on their page in Setup's People; `queue_team_id` is the team the person's queue last
 showed (NULL: every team), set from the switcher at the queue's head (`067_routing.sql`).
 `csv_separator` is what splits the CSV files the person takes out (NULL: a semicolon where their
-language's decimal mark is a comma, else a comma; `096_separator.sql`).
+language's decimal mark is a comma, else a comma; `097_separator.sql`).
 
 ### user_seen
 
