@@ -599,6 +599,10 @@ func TestPagesByKey(t *testing.T) {
 		if len(seen) != len(want) || fmt.Sprint(order) != fmt.Sprint(all) {
 			t.Errorf("sorted by %v, the pages hold %d of %d records, or in another order than one page of all", sort, len(seen), len(want))
 		}
+		q.Skip = 40
+		if page := must(e.List(ctx, ben, q))(t); len(page.Records) != q.Limit || page.Records[0]["id"] != whole.Records[40]["id"] {
+			t.Errorf("sorted by %v, a page after 40 others begins elsewhere", sort)
+		}
 	}
 }
 

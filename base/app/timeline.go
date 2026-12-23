@@ -117,7 +117,11 @@ func (a *App) rich(_ *engine.Viewer, r *http.Request) (any, error) {
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	return rich.FromLines(in.Markdown), nil
+	doc, err := rich.From(in.Markdown)
+	if err != nil {
+		return nil, engine.Refusing(http.StatusBadRequest, i18n.T("talk.not_a_document", "These words can't be read: {why}.", "why", err.Error()))
+	}
+	return doc, nil
 }
 
 func (a *App) deleteActivity(v *engine.Viewer, r *http.Request) (any, error) {
