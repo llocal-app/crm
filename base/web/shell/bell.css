@@ -26,7 +26,7 @@ app-bell{display:contents}
 .bp-t b{color:var(--ink);font-weight:var(--weight-strong)}
 .bp-t .skel{margin:5px 0}
 .bp-r{color:var(--ink)}
-.bp-r .tile{display:inline-grid;margin-block:-4px;margin-inline-end:5px;vertical-align:middle}
+.bp-r i>:not(small){display:inline-grid;margin-block:-4px;margin-inline-end:5px;vertical-align:middle}
 .bp-r span{font-weight:var(--weight-medium)}
 .bp-b{display:block;margin-top:2px;color:var(--ink-mute);font-size:var(--m);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bp-n time{padding-top:2px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
