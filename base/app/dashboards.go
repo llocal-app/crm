@@ -37,7 +37,7 @@ func (a *App) dashboardRoutes(on shared) {
 		Description: "Makes a dashboard of saved reports and gadgets, a tile each in order. It is the person's alone unless folder names a shared folder, which is made if there is none; " +
 			"a shared dashboard's reports must be shared too. Answers it with its id and tiles. Ask the person first.",
 		Input: Args("name string: what it is called", "folder? string: a shared folder's name; left out, the person's alone", sharedWith,
-			`tiles? objects: in order, each {"report_id": from list_reports or save_report} or {"kind": from list_gadgets, "settings": what it asks for}, with "title"?: in place of its name, "width"? and "height"?: 1 to 4`)})
+			`tiles? objects: in order, each {"report_id": from list_reports or save_report} or {"kind": from list_gadgets, "settings": what it asks for}, with "title"?: in place of its name, "chart"?: {"about": a line under it}, "width"? and "height"?: 1 to 4`)})
 	on.Tool("POST /api/dashboards/{id}/tiles", kit.Tool{Name: "add_dashboard_tile", Title: "Add a report or a gadget to a dashboard",
 		Description: "Puts a saved report, or a gadget, on a dashboard as its last tile: the dashboard is its maker's to change, or an Admin's, or whoever's it is shared with to change. Ask the person first.",
 		Input: Args("id integer: the dashboard's id", "report_id? integer: the report's id, from list_reports", "kind? string: instead of a report, a gadget's kind, from list_gadgets",

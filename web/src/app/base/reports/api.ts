@@ -21,7 +21,7 @@ export const own = (object: string) => partOf('report', object);
 
 export interface By { field: string; by?: string }
 export interface Measure { fn: string; field?: string; since?: string; label?: string }
-export const plotted = ['burn', 'bands', 'dots', 'pairs', 'heat', 'calendar', 'road'] as const;
+export const plotted = ['burn', 'bands', 'dots', 'bubbles', 'pairs', 'heat', 'calendar', 'road'] as const;
 export type ChartKind = 'number' | 'bars' | 'stacked' | 'line' | 'ring' | 'funnel' | 'table' | (typeof plotted)[number];
 export interface Definition {
   object: string; with?: string; columns?: string[]; filters?: Filter[]; scope?: string; date?: string;
@@ -46,7 +46,7 @@ export interface Answer {
 export type At = { value: any } | null;
 export const bare = (v: Figure) => v.fn === 'count' && !v.field && /^Count$/.test(v.label);
 
-export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; called?: string; how?: string; chart: { chart?: ChartKind; target?: string; tone?: string }; width: number; height: number; report?: Saved }
+export interface Tile { id?: number; kind: string; report_id?: number; settings: Rec; title: string; called?: string; how?: string; chart: { chart?: ChartKind; target?: string; tone?: string; about?: string }; width: number; height: number; report?: Saved }
 export interface Dashboard extends Standing { id: number; name: string; folder: string; template?: string; is_start?: boolean; period: string; tiles: Tile[] | null; left_out?: number }
 export interface Gadget { name: string; title: string; about: string; inputs: Field[] }
 export interface Sending { every: 'day' | 'week' | 'month'; hour: number; weekday: number; recipients: number[]; next_at?: string; mail: boolean }

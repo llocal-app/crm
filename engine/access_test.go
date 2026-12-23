@@ -237,6 +237,15 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 		seen[one.ID] = true
 	}
 	all = append(all, starred)
+	last := 0
+	ok(t, e.DB().QueryRowContext(ctx, `SELECT max(id) FROM record`).Scan(&last))
+	every := make([]int64, last)
+	for i := range every {
+		every[i] = int64(i + 1)
+	}
+	for id := range must(e.Talked(ctx, v, every))(t) {
+		seen[id] = true
+	}
 	take("bin", must(e.List(ctx, v, base.Query{Object: "record", Bin: true, Fields: []string{"name"}}))(t).Records)
 	take("the bin's page", must(e.Binned(ctx, v, 0))(t))
 	all = append(all, must(e.BinnedActivities(ctx, v))(t))
@@ -520,7 +529,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // later, on Engine or on anything else the package exports, fails here until it is put in a
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
-	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
+	swept := []string{"For", "List", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Talked", "Related", "Find", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
 		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Tags", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",

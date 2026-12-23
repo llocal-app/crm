@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -36,6 +37,8 @@ type Question struct {
 	Required bool
 	Default  any
 	Blank    i18n.Msg
+	// Several is one that may be told more than one of what is offered, in the order they were chosen.
+	Several bool
 }
 
 type Choice struct {
@@ -96,7 +99,10 @@ func (i Question) saved() string {
 	return ""
 }
 
-func (i Question) offered() bool { return i.saved() != "" || i.Type == "object" || i.Type == "field" }
+func (i Question) offered() bool { return i.saved() != "" || i.named() }
+
+// named is one whose values are what the catalog has, by name or number.
+func (i Question) named() bool { return i.Type == "object" || i.Type == "field" || i.Type == "stage" }
 
 func (i Question) field(c *Catalog, lang string) *Field {
 	f := &Field{Name: i.Name, Label: i.Label.In(lang), Type: i.Type, Lookup: i.Lookup, Required: i.Required, Blank: i.Blank.In(lang), Target: c.ByName[i.Lookup]}
@@ -117,7 +123,9 @@ func (e *Engine) Asks(ctx context.Context, v *Viewer, inputs []Question, lang st
 		if err != nil {
 			return nil, err
 		}
-		out[i].Type, out[i].Values = "picklist", values
+		if out[i].Type, out[i].Values = "picklist", values; one.Several {
+			out[i].Type = "multi_picklist"
+		}
 		for n := range values {
 			values[n].Default = values[n].Value == one.Default
 		}
@@ -138,7 +146,7 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 			raw = i.Default
 		}
 		var of []Value
-		if i.Type == "object" || i.Type == "field" {
+		if i.named() {
 			var err error
 			if of, err = e.offerings(ctx, v, i); err != nil {
 				return nil, err
@@ -156,10 +164,17 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 		if raw == "me" && i.Lookup == "user" {
 			raw = v.Self()
 		}
+		if i.Several {
+			// One that is gone since, or isn't this reader's to see, is left out.
+			if held := severalOf(raw, of); len(held) > 0 {
+				out[i.Name] = held
+			}
+			continue
+		}
 		switch f.Type {
 		case "view", "saved":
 			f.Type = "lookup"
-		case "object", "field":
+		case "object", "field", "stage":
 			f.Type, f.Values = "picklist", of
 		case "query":
 			f.Type = "long_text"
@@ -185,6 +200,17 @@ func (e *Engine) Told(ctx context.Context, v *Viewer, inputs []Question, given m
 		out[i.Name] = value
 	}
 	return out, nil
+}
+
+func severalOf(raw any, of []Value) []string {
+	given, _ := raw.([]any)
+	out := []string{}
+	for _, one := range given {
+		if said := fmt.Sprint(one); !slices.Contains(out, said) && slices.ContainsFunc(of, func(v Value) bool { return v.Value == said }) {
+			out = append(out, said)
+		}
+	}
+	return out
 }
 
 func (e *Engine) compute(ctx context.Context, v *Viewer, def *Report) (_ *Answer, err error) {
