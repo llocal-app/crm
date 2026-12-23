@@ -205,7 +205,7 @@ func TestWhatARuleDoes(t *testing.T) {
 	}
 	// Ask and warn never refuse; warn only shows.
 	// Saved while a sweep is under way, it is swept now, not when that one says it is done.
-	must(e.DB().Exec(`UPDATE job SET run_at = ?1, lease_ends_at = ?2 WHERE kind = 'same_sweep'`, e.Stamp(), e.Now().Add(time.Minute).UTC().Format(base.Stamp)))(t)
+	must(e.DB().Exec(`INSERT OR REPLACE INTO job (kind, about, run_at, lease_ends_at) VALUES ('same_sweep', '', ?1, ?2)`, e.Stamp(), e.Now().Add(time.Minute).UTC().Format(base.Stamp)))(t)
 	must(e.SaveSameRule(ctx, ana, rule(t, e, "account", "Same website").ID, base.SameRuleSpec{Name: "Same website", Parts: site.Parts, Action: "warn"}))(t)
 	var held bool
 	if err := e.DB().QueryRow(`SELECT lease_ends_at IS NOT NULL FROM job WHERE kind = 'same_sweep'`).Scan(&held); err != nil || held {
