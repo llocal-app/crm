@@ -23,7 +23,7 @@ test('a mailbox by its address and a password: refused, connected, read, written
   await fits('password-address');
   await page.getByLabel('Email address').fill('someone@routed.example');
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByLabel('Reads from (IMAP)')).toBeVisible();
+  await expect(page.getByLabel('Incoming server')).toBeVisible();
   await page.getByRole('button', { name: 'Change', exact: true }).click();
   await page.getByLabel('Email address').fill(email);
   await page.getByRole('button', { name: 'Next', exact: true }).click();
@@ -32,7 +32,7 @@ test('a mailbox by its address and a password: refused, connected, read, written
   await fits('password-gmail');
   await page.getByLabel('App password').fill('not this one');
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('The mail server said');
+  await expect(page.getByRole('alert')).toContainText('Make an app password there');
   await fits('password-refused');
   await page.getByLabel('App password').fill('practice only');
   await page.getByLabel('App password').blur();
@@ -56,7 +56,7 @@ test('a mailbox by its address and a password: refused, connected, read, written
 
   await page.goto('/setup/connections');
   await page.getByRole('switch', { name: 'Mailboxes by password' }).click();
-  await expect(page.getByRole('dialog')).toContainText('1 mailbox stops');
+  await expect(page.getByRole('dialog')).toContainText(`${email} stops and its password is deleted`);
   await fits('password-off');
   await page.getByRole('button', { name: 'Stop them' }).click();
   await expect(page.getByRole('switch', { name: 'Mailboxes by password' })).not.toBeChecked();
