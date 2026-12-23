@@ -116,13 +116,13 @@ export function condition(api: Api, object: string | undefined, text: string): W
 }
 
 const joiner = (n: number) => (n ? [txt(t('flow.and', 'and'))] : []);
-/** Conditions in words: `found`, those that say which records a step finds, as the list's own filters are said. */
+/** Conditions in words: `found`, those that say which records a step finds, as the list's own filters are said, but for a record's name. */
 export function matches(api: Api, object: string | undefined, all: Filter[] | undefined, names: Names, found = false): Word[] {
   const o = api.object(object ?? '');
   return (all ?? []).flatMap((f, i) => [...joiner(i), ...matchWords(api, o, f, names, found)]);
 }
 function matchWords(api: Api, o: Obj | undefined, f: Filter, names: Names, found = false): Word[] {
-  const its = ownCondition(f.field), l = its || found ? undefined : lineOf(api, o, f);
+  const its = ownCondition(f.field), l = its || found && !o?.fields.find(x => x.name === f.field)?.lookup ? undefined : lineOf(api, o, f);
   if (its) return its.says(f, api, names);
   if (l) return lineWords(api, o!, l);
   if (f.field === '@files') return [txt(f.op === 'some' ? t('flow.match.files', 'it has files') : t('flow.match.no_files', 'it has no files'))];
@@ -173,9 +173,14 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
     case 'linked': case 'unlinked': return [txt(spec.trigger === 'linked' ? t('flow.on.linked', 'is linked') : t('flow.on.unlinked', 'is unlinked')), ...(d.value ? [txt(t('flow.as', 'as')), chip(String(d.value))] : [])];
     case 'called': return [txt(spec.object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called'))];
     case 'made_or_changed': return [txt(t('flow.on.either', 'is made or changes'))];
-    case 'field_becomes': return named
-      ? told({ field: named, from: valuesOf(api, field, d.from), value: d.value === undefined || d.value === '' ? lacks(t('flow.need.value', 'a value')) : valuesOf(api, field, d.value) }, at => (field && kindOf(api, field) === 'many' ? (d.value === undefined && d.from !== undefined ? parts('flow.says.loses', 'loses {from} from its {field}', at) : parts('flow.says.gets', 'gets {value} in its {field}', at)) : d.from === undefined ? parts('flow.says.becomes', 'changes {field} to {value}', at) : parts('flow.says.becomes_from', 'changes {field} from {from} to {value}', at)))
-      : told({ field: lacks(t('flow.need.field', 'a field')) }, at => parts('flow.says.becomes_any', 'changes {field} to a value', at));
+    case 'field_becomes': {
+      if (!named) return told({ field: lacks(t('flow.need.field', 'a field')) }, at => parts('flow.says.becomes_any', 'changes {field} to a value', at));
+      const [from, to] = [d.from, d.value].map(v => v != null && v !== ''), many = field && kindOf(api, field) === 'many';
+      return told({ field: named, fields: named, from: valuesOf(api, field, d.from), value: valuesOf(api, field, d.value) }, at =>
+        !from && !to ? parts('flow.says.changes', 'changes its {fields}', at)
+        : many ? (!from ? parts('flow.says.gets', 'gets {value} in its {field}', at) : !to ? parts('flow.says.loses', 'loses {from} from its {field}', at) : parts('flow.says.swaps', 'gets {value} and loses {from} in its {field}', at))
+        : !from ? parts('flow.says.becomes', 'changes {field} to {value}', at) : !to ? parts('flow.says.leaves', 'changes {field} from {from}', at) : parts('flow.says.becomes_from', 'changes {field} from {from} to {value}', at));
+    }
     case 'date_near': {
       const n = Math.abs(d.days ?? 0), far = !n ? t('flow.says.on_day', 'on the day of') : d.days! > 0 ? t('flow.says.before', '{n, plural, one {# day} other {# days}} before', { n }) : t('flow.says.after', '{n, plural, one {# day} other {# days}} after', { n });
       return told({ far: chip(far), date: named || lacks(t('flow.need.date', 'a date')), hour: chip(hourOf((d.hour ?? 0) * 60)) }, at => parts('flow.says.date', 'is {far} {date} at {hour}', at));
@@ -195,7 +200,7 @@ function starts(api: Api, spec: FlowSpec, names: Names): Word[] {
   return ownTrigger(spec.trigger)?.says(d, { name: names.own(spec.trigger), names, api, object: api.object(spec.object ?? '') }) ?? [txt(spec.trigger)];
 }
 
-const valuesOf = (api: Api, f: Field | undefined, v: unknown): Word[] => (Array.isArray(v) ? v : [v]).flatMap((one, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(shownValue(api, f, one))]);
+const valuesOf = (api: Api, f: Field | undefined, v: unknown): Word[] => (Array.isArray(v) ? v : [v]).flatMap((one, i) => [...(i ? [txt(t('flow.or', 'or'))] : []), chip(one == null ? t('filters.empty', 'empty') : shownValue(api, f, one))]);
 
 const pool = (s: Step, names: Names): Word => (s.here ? chip(own().kept!.people!()) : { k: 'team', v: names.team(s.round!) });
 export function whom(s: Step, names: Names, api?: Api, o?: Obj): Word[] {

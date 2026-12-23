@@ -6,7 +6,7 @@ import { brief, when } from '../format';
 import { t } from '../i18n';
 import { Glyph, Info, Late, Meaning, Tile } from '../marks/marks';
 import { RunMark } from '../marks/marks-setup';
-import { Flow, FlowSpec, Run, SetupApi, Work, runDots } from '../setup/api';
+import { Flow, FlowSpec, Run, SetupApi, Work, runDots, runEnded } from '../setup/api';
 import { clean } from './draft';
 import { kind, own } from './kinds';
 import { FlowsNav } from './nav';
@@ -45,8 +45,8 @@ import { Word, Words, line, sentence } from './words';
               <a class="fwl-n" [routerLink]="f.may_stop ? place.to(f.id) : null"><b>{{ f.name }}</b><span class="meta">@if (kept(f); as k) {<span class="chip">{{ k }}</span> }{{ says(f) }}</span>@if (f.broken; as all) {<span class="fwl-clash">{{ all[0].text }}</span>} @else if (newer(f)) {<span class="fwl-clash">{{ t('flows.newer', 'Version {n} runs until you switch to this one', { n: f.live_version! }) }}</span>}@if (clash(f); as c) {<span class="fwl-clash" [title]="t('flows.clash', 'Both flows hand the same records to someone: the one that runs last decides')">{{ t('flows.also', 'Also assigned by {flow}', { flow: c }) }}</span>}</a>
               <span class="fw-mini hide-phone" aria-hidden="true">@for (g of rail(f); track $index) {<i [class.dark]="!$index"><app-i [m]="g" [s]="12" /></i>}</span>
               @if (f.may_change) {<a class="fwl-r" [routerLink]="place.to(f.id)" [queryParams]="f.broken ? {} : { tab: 'runs' }" [attr.aria-label]="t('flows.runs_of', 'The runs of {name}', { name: f.name })">
-                @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="r.state" />}
-                @if (f.broken; as all) {<app-late [title]="all[0].text">{{ t('flows.broken', 'Can’t run') }}</app-late>} @else if (f.failed_last_day) {<app-late>{{ t('flows.failed_day', '{n, number} failed in the last day', { n: f.failed_last_day }) }}</app-late>} @else if (f.waiting_runs) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: f.waiting_runs }) }}</span>} @else if (f.last_run_at) {<span class="meta">{{ ended(f) }} · {{ when(f.last_run_at) }}</span>} @else {<span class="meta">{{ t('flows.not_run', 'Hasn’t run yet') }}</span>}
+                @if (last()[f.id]; as r) {<app-run [dots]="runDots(r)" [label]="ended(r.outcome || r.state)[0]" />}
+                @if (f.broken; as all) {<app-late [title]="all[0].text">{{ t('flows.broken', 'Can’t run') }}</app-late>} @else if (f.failed_last_day) {<app-late>{{ t('flows.failed_day', '{n, number} failed in the last day', { n: f.failed_last_day }) }}</app-late>} @else if (f.waiting_runs) {<span class="meta">{{ t('flow.page.waiting', '{n, number} waiting', { n: f.waiting_runs }) }}</span>} @else if (f.last_run_at) {@let end = ended(f.last_run_state); @if (end[1]) {<app-late>{{ end[0] }} · {{ when(f.last_run_at) }}</app-late>} @else {<span class="meta">{{ end[0] }} · {{ when(f.last_run_at) }}</span>}} @else {<span class="meta">{{ t('flows.not_run', 'Hasn’t run yet') }}</span>}
               </a>} @else {<span class="fwl-r meta">{{ f.may_stop ? '' : t('flows.of_setup', 'Kept in Setup') }}</span>}
               <label class="pp-on"><input type="checkbox" role="switch" class="swi" [checked]="f.is_active" [disabled]="busy() === f.id || !(f.may_change || f.may_stop && f.is_active)" [attr.aria-label]="t('flows.is_on', '{name} is on', { name: f.name })" (change)="turn(f, $any($event.target))" /><span>{{ f.is_active ? t('pipelines.on', 'On') : t('pipelines.off', 'Off') }}</span></label>
             </li>
@@ -97,6 +97,7 @@ export class SetupFlows {
   protected readonly own = own;
   protected readonly when = when;
   protected readonly runDots = runDots;
+  protected readonly ended = runEnded;
   protected readonly flows = signal<Flow[] | undefined>(undefined);
   protected readonly details = signal<Record<number, Flow>>({});
   protected readonly last = signal<Record<number, Run>>({});
@@ -156,7 +157,6 @@ export class SetupFlows {
     return v ? ['when', ...(v.criteria.trim() || v.match?.length ? ['if' as Meaning] : []), ...every(v.steps).filter(s => !s.off).slice(0, 8).map(s => kind(s.do).glyph)] : [];
   }
   protected steps(f: Flow) { return every(this.spec(f)?.steps ?? []).map(s => kind(s.do).verb).join(', '); }
-  protected ended(f: Flow) { return ({ done: t('common.done', 'Done'), failed: t('alerts.failed', 'Failed'), waiting: t('move.said.held', 'Waiting'), running: t('setup.run.running', 'Running') } as Record<string, string>)[f.last_run_state ?? ''] ?? ''; }
   protected needsTeam(f: Flow) {
     const st = this.spec(f)?.steps[0];
     return !!st && st.do === 'assign' && !st.user && !st.team && !st.round && !st.here && !st.users && !st.field && !st.person;

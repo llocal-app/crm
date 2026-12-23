@@ -323,7 +323,11 @@ func doEach(d *Doing) error {
 		return err
 	}
 	if len(ids) == 0 {
-		d.Tells(i18n.T("flow.did.each_none", "There was nothing to do it for"))
+		said := i18n.T("flow.did.each_none", "There was nothing to do it for")
+		if d.r.f.kept() {
+			said = i18n.T("flow.did.each_none_here", "There was nothing to do it for in the {plural, lower} it is kept to", "plural", d.C.ByName[d.e.flowPlaces.Object].Plural)
+		}
+		d.Tells(said)
 		return nil
 	}
 	if more {

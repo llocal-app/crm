@@ -159,8 +159,8 @@ log. An app adds to it by name, in the part that owns the thing:
   `{{change}}` reads (with `Changes`), `fits` reads its `Own`;
 - a step: `e.Step("mail", StepKind{Own, Names, Check, Do, Makes})`. `Own` makes the struct its fields are read into,
   `Names` which of them are ids of which table, `Check` says what is wrong when it is saved, and `Do` does it for
-  `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says. `Outside` is for what
-  happens before the transaction;
+  `d.Record()` and says so with `d.Tells(i18n.T(…))`; when `d.Dry` it only says, and `d.Make` takes back what it made, so a
+  trial says what would be refused. `Outside` is for what happens before the transaction;
 - a condition: `e.Condition("@open", Condition{Check, Holds, Means})`, used as a filter's field: `Holds` asks it of one
   record, `Means` says it as filters, so it finds records too, and `Here` has it only where there is a record;
 - a value: `e.Fact("plan", Fact{Sample, Read, On})`, read as `{{plan.name}}`; `Sample` has its shape, so a
@@ -190,8 +190,9 @@ saved meanwhile with that step `off`, and `w.allowed` tells whoever asked once i
 
 **What becomes of a flow** is told as the flow's and never as the record's (`engine/flownews.go`): that it failed at a step, can't
 run any more, was held back or switched off, once a day at most and not again while unread. Every change of Setup has
-`checkFlows` look for one that lost what it reads, and `e.FlowsWithout` names those a field holds up before it is deleted.
-A record that an If turned away leaves its last time in the log, as the outcome `unmet`.
+`checkFlows` look for one that lost what it reads, and `e.FlowsWithout` names those that use a field, on or off, before it is deleted.
+A record that an If turned away leaves its last time in the log, as the outcome `unmet`; a letter nobody could be sent ends its
+run in `errors`.
 
 **A condition** is filters wherever they can say it, which find records too and move with a company by name. The builder writes
 them as lines (`web/flows/lines.ts`), each value picked from what its field may hold; a formula is for the rest.
@@ -212,7 +213,7 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
 - A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
 - A notice goes by mail to whoever chose that, or unless they said no for the kinds in `ByMail`;
   `Wording` writes a kind's letter. With `e.Gathers` what someone is told of one record within a while leaves as one
-  letter, written as it leaves for what they may still see and still want, and at once for the kinds `AtOnce`.
+  letter, written as it leaves for what they may still see and still want, and a second after the write for the kinds `AtOnce`.
 - `e.Tells(object)` leaves telling people of an object's changes to the app, which calls `w.Ring`; `e.Apart` keeps
   kinds in the bell's second tab, `e.NoticeSays` fills in what each says, and `e.Watching` says who may have someone
   else follow a record.

@@ -59,6 +59,7 @@ type Work struct {
 	Filling int64
 	Heard   []int64
 	unmets  int
+	soon    bool
 }
 
 type stale struct {
@@ -97,7 +98,9 @@ func (e *Engine) Write(ctx context.Context, v *Viewer, do func(*Work) error) err
 	if len(w.Events) > 0 {
 		e.Changed(w.Events...)
 	}
-	e.hurry()
+	if e.hurry(); w.soon {
+		e.later()
+	}
 	return nil
 }
 
