@@ -245,7 +245,7 @@ export class ReplyDock {
   private pressed = false;
   private seeks = 0;
 
-  private readonly key_ = computed(() => `crm.draft.case.${this.kase()['id']}`);
+  private readonly key_ = computed(() => `crm.draft.${this.api.me()?.id}.case.${this.kase()['id']}`);
   private readonly category = computed(() => this.api.stage(this.kase()['stage_id'])?.category ?? '');
   /** A case that is over has no dock: one line, and Reopen. A merged one says where it went. */
   protected readonly over = computed(() => {

@@ -123,15 +123,25 @@ export class Api {
   });
   readonly users = httpResource<Page>(() => (this.browser ? '/api/records/user?limit=200&fields=name,email' : undefined));
   readonly people = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).map(u => [u['id'] as number, u['name'] as string])));
-  readonly colleagues = computed(() => new Map((this.users.hasValue() ? this.users.value().records : []).filter(u => u['email']).map(u => [String(u['email']).toLowerCase(), u['name'] as string])));
   readonly me = computed(() => this.cat()?.me);
   readonly admin = computed(() => (this.catalog.hasValue() ? !!this.catalog.value().me.is_admin : this.catalog.status() === 'error' ? false : undefined));
   private readonly beside = signal<Obj[]>([]);
   adopt(objects: Obj[]) { this.beside.set(worded(objects)); }
   private readonly byName = computed(() => new Map([...this.beside(), ...(this.cat()?.objects ?? [])].map(o => [o.name, o])));
   private readonly stages = computed(() => new Map((this.cat()?.pipelines ?? []).flatMap(p => p.stages.map(s => [s.id, { stage: s, pipeline: p }] as const))));
-  // What was opened last is each person's own, as their drafts are. What is opened before it is known who they are goes with theirs.
+  // A person's own words and what they opened last are kept by their number. All else a browser keeps, how things look to them and where
+  // they were, goes when somebody else comes to it; and so does what once was kept for whoever came.
+  private readonly whose = effect(() => {
+    const me = this.me()?.id;
+    for (const kept of me ? [localStorage, sessionStorage] : []) {
+      const was = kept.getItem('whose');
+      if (was === `${me}`) continue;
+      for (const at of Object.keys(kept)) if (was ? !/\.(recent|draft)\.\d/.test(at) : /\.(recent$|draft\.[a-z])/.test(at)) kept.removeItem(at);
+      kept.setItem('whose', `${me}`);
+    }
+  });
   private readonly recentAt = computed(() => (this.me() ? `${app.id}.recent.${this.me()!.id}` : ''));
+  // What is opened before it is known who they are goes with theirs.
   readonly recent = linkedSignal<string, Recent[]>({ source: this.recentAt,
     computation: (at, was) => (was && !was.source ? was.value : []).reduceRight(lately, at ? JSON.parse(localStorage.getItem(at) ?? '[]') : []) });
   private readonly remembered = effect(() => { if (this.recentAt()) localStorage.setItem(this.recentAt(), JSON.stringify(this.recent())); });
@@ -142,8 +152,6 @@ export class Api {
 
   constructor() {
     if (!this.browser) return;
-    // Once it was kept for whoever used this browser.
-    localStorage.removeItem(`${app.id}.recent`);
     this.listen();
     effect(() => { if (this.cat()) untracked(() => this.countUnread()); });
     this.onChange(object => (object === 'notification' || object === '*') && this.countUnread());
@@ -216,7 +224,6 @@ export class Api {
   restore(id: number) { return firstValueFrom(this.http.post(`/api/bin/${id}/restore`, {})); }
   starred() { return firstValueFrom(this.http.get<Found>('/api/starred')); }
   search(q: string) { return firstValueFrom(this.http.get<Found>('/api/search', { params: { q } })); }
-  names(object: string, q: string) { return firstValueFrom(this.http.get<{ records: Hit[] }>('/api/search', { params: { q, object, names: '1' } })).then(found => found.records); }
 
   countUnread() {
     const mine = this.askUnread();
