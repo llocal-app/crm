@@ -11,7 +11,7 @@ const button = `(async () => {
   document.documentElement.append(host);
 })()`;
 
-test('a page keeps to itself: llocal’s button works on it, no other app frames it, and what one person opened is not the next one’s', async ({ page, baseURL }) => {
+test('a page keeps to itself: llocal’s button works on it, no other site frames it but for a form, and what one person opened is not the next one’s', async ({ page, baseURL }) => {
   const kept: string[] = [], elsewhere = baseURL!.replace('127.0.0.1', 'localhost');
   page.on('console', m => m.text().includes('Content Security Policy') && kept.push(m.text()));
   await page.route(url => url.origin === baseURL && url.pathname === '/reports', async route => {
@@ -33,6 +33,10 @@ test('a page keeps to itself: llocal’s button works on it, no other app frames
   await page.route(`${elsewhere}/frames`, route => route.fulfill({ contentType: 'text/html', body: `<iframe src="${baseURL}/"></iframe>` }));
   await page.goto(`${elsewhere}/frames`);
   await expect.poll(() => kept.join()).toContain('frame-ancestors');
+  // A form is made for a customer's own site.
+  await page.route(`${elsewhere}/contact`, route => route.fulfill({ contentType: 'text/html', body: `<iframe src="${baseURL}/forms/contact-support"></iframe>` }));
+  await page.goto(`${elsewhere}/contact`);
+  await expect(page.frameLocator('iframe').locator('[name=supplied_email]')).toBeVisible();
 
   const { records: [first] } = await (await page.request.get('/api/records/account?fields=name&limit=1')).json(), name = first.name as string;
   await page.goto(`/o/account/${first.id}`);
