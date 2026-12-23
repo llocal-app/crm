@@ -15,7 +15,7 @@ import (
 func (a *App) SettingWords(words map[string]i18n.Msg) { maps.Copy(a.says, words) }
 
 // inWords says the detail of an entry of the audit trail: each thing that changed with what it was and is, or all that it holds.
-func (a *App) inWords(raw json.RawMessage) string {
+func (a *App) inWords(raw json.RawMessage, lang string) string {
 	var detail map[string]any
 	if json.Unmarshal(raw, &detail) != nil {
 		return string(raw)
@@ -30,9 +30,9 @@ func (a *App) inWords(raw json.RawMessage) string {
 		name := strings.ReplaceAll(strings.TrimSuffix(key, "__c"), "_", " ")
 		name = strings.ToUpper(name[:1]) + name[1:]
 		if m, ok := a.says[key]; ok {
-			name = m.String()
+			name = m.In(lang)
 		}
-		switch before, after := inPlain(was[key]), inPlain(now[key]); {
+		switch before, after := inPlain(was[key], lang), inPlain(now[key], lang); {
 		case !changed:
 			out = append(out, name+": "+after)
 		case before != after:
@@ -42,7 +42,7 @@ func (a *App) inWords(raw json.RawMessage) string {
 	return strings.Join(out, "; ")
 }
 
-func inPlain(v any) string {
+func inPlain(v any, lang string) string {
 	switch v := v.(type) {
 	case string:
 		if v != "" {
@@ -50,9 +50,9 @@ func inPlain(v any) string {
 		}
 	case bool:
 		if v {
-			return i18n.T("audit.yes", "yes").String()
+			return i18n.T("audit.yes", "yes").In(lang)
 		}
-		return i18n.T("audit.no", "no").String()
+		return i18n.T("audit.no", "no").In(lang)
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	case map[string]any:
@@ -61,15 +61,15 @@ func inPlain(v any) string {
 				return said
 			}
 		}
-		return i18n.T("audit.set", "{n} set", "n", len(v)).String()
+		return i18n.T("audit.set", "{n} set", "n", len(v)).In(lang)
 	case []any:
 		names := make([]string, len(v))
 		for i, one := range v {
-			names[i] = inPlain(one)
+			names[i] = inPlain(one, lang)
 		}
 		if len(names) > 0 {
 			return strings.Join(names, ", ")
 		}
 	}
-	return i18n.T("audit.nothing", "nothing").String()
+	return i18n.T("audit.nothing", "nothing").In(lang)
 }
