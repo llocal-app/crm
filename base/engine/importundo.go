@@ -72,9 +72,6 @@ func (e *Engine) rests(ctx context.Context, run int64) (r *resting, err error) {
 		return held, nil
 	}
 	if r, err = e.resting(ctx, run); err == nil {
-		err = r.keepsOn()
-	}
-	if err == nil {
 		e.undoing.Store(r)
 	}
 	return r, err
@@ -99,9 +96,11 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 			return err
 		}
 	}
+	kept := rest.kept()
 	for time.Now().Before(until) {
 		var conversations []int64
-		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id = ? LIMIT 200`, []any{id}, func(rows *sql.Rows) error {
+		err := Each(ctx, e.db, `SELECT DISTINCT i.conversation_id FROM import_made m JOIN item i ON i.id = m.item_id WHERE m.import_run_id IN (`+undoneWith+`)
+			AND NOT EXISTS (SELECT 1 FROM conversation_link l WHERE l.conversation_id = i.conversation_id AND l.record_id IN (SELECT value FROM json_each(?2))) LIMIT 200`, []any{id, kept}, func(rows *sql.Rows) error {
 			var c int64
 			err := rows.Scan(&c)
 			conversations = append(conversations, c)
@@ -113,7 +112,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 			}
 			break
 		}
-		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id = ?)`, Ints(conversations)), id)
+		res, err := e.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM item WHERE conversation_id IN (%s) AND id IN (SELECT item_id FROM import_made WHERE import_run_id IN (%s))`, Ints(conversations), undoneWith), id)
 		if err != nil {
 			return err
 		}
@@ -126,7 +125,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 	if time.Now().After(until) {
 		return nil
 	}
-	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id = ? AND file_id IS NOT NULL)`, id)
+	res, err := e.db.ExecContext(ctx, `DELETE FROM file WHERE id IN (SELECT file_id FROM import_made WHERE import_run_id IN (`+undoneWith+`) AND file_id IS NOT NULL) AND record_id NOT IN (SELECT value FROM json_each(?2))`, id, kept)
 	if err != nil {
 		return err
 	}
@@ -155,7 +154,7 @@ func (e *Engine) undoJob(ctx context.Context, j *Job) error {
 				keep := rest != nil && rest.stay[spot{aRecord, rec}]
 				if !keep {
 					if keep, err = w.stays(c, id, rec); keep && rest != nil {
-						err = CmpErr(rest.keep(spot{aRecord, rec}), rest.keepsOn())
+						err = rest.keep(spot{aRecord, rec})
 					}
 				}
 				if err != nil {

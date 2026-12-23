@@ -5,12 +5,13 @@ import { Dialog } from '../../ui';
 import { refusal } from '../api';
 import { dayIn, list, num, today } from '../format';
 import { t } from '../i18n';
-import { Face, Glyph, Info, Tile } from '../marks/marks';
+import { Glyph, Info, Tile } from '../marks/marks';
 import { ImportRun, Mapping, Noted, Stays, UserMap, bytes, plainName } from '../setup/api';
 import { own as setup } from '../setup/kind';
 import { MoveActs } from './acts';
 import { MoveMap } from './map';
 import { SetupMove } from './move';
+import { MovePeople, joins } from './people';
 import { MoveTrack, Step, Tone, pullPath } from './track';
 import { own, vendor } from './vendors';
 
@@ -21,7 +22,7 @@ interface Kind { object: string; came: number; short: number; name: string }
   selector: 'app-move-brief',
   styleUrls: ['./import.css', './brief.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Dialog, Face, Glyph, Info, MoveActs, MoveMap, MoveTrack, NgComponentOutlet, RouterLink, Tile],
+  imports: [Dialog, Glyph, Info, MoveActs, MoveMap, MovePeople, MoveTrack, NgComponentOutlet, RouterLink, Tile],
   template: `
     @let p = plan();
     @let r = run();
@@ -151,18 +152,16 @@ interface Kind { object: string; came: number; short: number; name: string }
 
           <app-move-acts [check]="ch" [(keeps)]="keepOn" />
 
+          @if (r.state === 'ready' && alike().length) {
+            <section class="card mb-away" [attr.aria-label]="t('people.alike', 'Check who is who')">
+              <h2>{{ t('people.alike', 'Check who is who') }}<span class="meta">{{ alike().length }}</span><app-info [text]="t('people.alike.info', 'Found by their name alone, or as you said. Somebody else can have the same name: change any that isn’t them.')" /></h2>
+              <app-move-people [of]="alike()" [busy]="saving()" (given)="give($event.who, $event.to)" />
+            </section>
+          }
           @if (away().length) {
             <section class="card mb-away" [attr.aria-label]="t('brief.away', 'Not here yet')">
-              <h2>{{ t('brief.away', 'Not here yet') }}<span class="meta">{{ away().length }}</span><app-info [text]="t('brief.away.info', 'What they wrote and had keeps their name, and is theirs the day they join.')" /></h2>
-              <ul class="mb-rows">@for (u of away(); track u.source) {
-                <li><span class="mb-who"><app-face [name]="u.name || u.email || u.source" size="sm" /><span class="mv-src"><b>{{ u.name || u.email || u.source }}</b>@if (u.name && u.email) {<span class="meta">{{ u.email }}</span>}</span></span>
-                  @if (r.state === 'ready' || r.state === 'done') {
-                    <select [attr.aria-label]="t('move.people.who', 'Who has {name}’s records', { name: u.name || u.source })" [disabled]="saving()" (change)="give(u, +$any($event.target).value)">
-                      <option value="0" [selected]="!u.to">{{ t('brief.keep', 'Keep the name') }}</option>
-                      @for (pp of here(); track pp[0]) {<option [value]="pp[0]" [selected]="u.to === pp[0]">{{ pp[1] }}</option>}
-                    </select>
-                  }</li>
-              }</ul>
+              <h2>{{ t('brief.away', 'Not here yet') }}<span class="meta">{{ away().length }}</span><app-info [text]="joins(away())" /></h2>
+              <app-move-people [of]="away()" [busy]="saving()" [fixed]="r.state !== 'ready' && r.state !== 'done'" (given)="give($event.who, $event.to)" />
             </section>
           }
         }
@@ -189,7 +188,7 @@ interface Kind { object: string; came: number; short: number; name: string }
 export class MoveBrief extends SetupMove {
   protected override readonly asksSame = false;
   protected readonly open = own().open;
-  protected readonly here = computed(() => [...this.api.people()]);
+  protected readonly joins = joins;
   protected readonly canUndo = computed(() => {
     const r = this.run();
     return !!r && !r.is_undoing && (r.state === 'done' && (r.undo_until ?? '') >= today() || !!r.stuck_job && !r.is_dry_run);
@@ -224,7 +223,8 @@ export class MoveBrief extends SetupMove {
     return out;
   });
   protected readonly unsure = computed(() => (this.map()?.objects ?? []).some(om => om.fields.some(f => f.is_unsure && f.to)));
-  protected readonly away = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => !u.is_team && !u.is_matched));
+  protected readonly away = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => !u.is_team && !u.is_matched && !u.to));
+  protected readonly alike = computed<UserMap[]>(() => (this.plan()?.mapping?.users ?? []).filter(u => u.matched_by === 'name' || (u.is_chosen && u.to)));
   protected readonly seen = computed(() => { const ch = this.check(); return ch && own().seen?.(ch); });
   protected readonly fresh = computed<[string, string][]>(() => {
     const field = t('brief.fresh.field', 'field'), stage = t('brief.fresh.status', 'status');
@@ -360,7 +360,7 @@ export class MoveBrief extends SetupMove {
       return;
     }
     const next: Mapping = structuredClone(this.map()!);
-    next.users = this.plan()!.mapping.users.map(x => (x.source === u.source ? { ...x, to: to || undefined } : x));
+    next.users = this.plan()!.mapping.users.map(x => (x.source === u.source ? { ...x, to: to || undefined, is_chosen: true } : x));
     this.map.set(next);
     await this.start(true);
   }

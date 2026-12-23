@@ -172,20 +172,16 @@ func (e *Engine) loader(ctx context.Context, r *ImportRun) (*loader, error) {
 			l.maps[as.Source], l.order = as, append(l.order, as)
 		}
 	}
-	match, err := e.matcher(ctx)
+	for _, u := range r.Manifest.Users {
+		l.users[u.ID] = 0
+	}
+	people, err := e.peopleThere(ctx, r, m)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	for _, u := range r.Manifest.Users {
-		if l.users[u.ID] = 0; !u.Team && !u.System {
-			l.users[u.ID], _ = match(u)
-		}
-	}
-	for _, u := range m.Users {
-		if u.To != 0 {
-			l.users[u.Source] = u.To
-		}
+	for _, u := range people {
+		l.users[u.Source] = u.To
 	}
 	rank := func(om *ObjectMap) int {
 		switch om.To {

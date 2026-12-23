@@ -55,7 +55,7 @@ func (e *Engine) resting(ctx context.Context, run int64) (*resting, error) {
 		return nil, err
 	}
 	worked, err := idsIn(ctx, e.db, `SELECT id FROM record r WHERE id IN `+came+` AND (updated_by IS NOT NULL OR EXISTS (SELECT 1 FROM conversation_link WHERE record_id = r.id AND created_by IS NOT NULL)
-		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL))`)
+		OR EXISTS (SELECT 1 FROM file WHERE record_id = r.id AND created_by IS NOT NULL AND id NOT IN (SELECT file_id FROM import_made WHERE file_id IS NOT NULL)))`)
 	if err != nil {
 		return nil, err
 	}
@@ -295,19 +295,16 @@ func (e *Engine) UndoLeaves(ctx context.Context, v *Viewer, id int64) ([]Stays, 
 	return append([]Stays{}, r.left()...), nil
 }
 
-// keepsOn has what somebody said and attached on a record that stays be the record's own from now on, which no undo looks for.
-func (r *resting) keepsOn() error {
-	kept := []int64{}
-	for one := range r.stay {
-		if one.table == aRecord {
-			kept = append(kept, one.id)
+// kept are the records that stay, for a query to leave alone what was said and attached on them.
+func (r *resting) kept() string {
+	ids := []int64{}
+	if r != nil {
+		for one := range r.stay {
+			if one.table == aRecord {
+				ids = append(ids, one.id)
+			}
 		}
 	}
-	for some := range slices.Chunk(kept, 500) {
-		if _, err := r.e.db.ExecContext(r.ctx, fmt.Sprintf(`DELETE FROM import_made WHERE import_run_id IN %[2]s AND (file_id IN (SELECT id FROM file WHERE record_id IN (%[1]s))
-			OR item_id IN (SELECT i.id FROM item i JOIN conversation_link l ON l.conversation_id = i.conversation_id WHERE l.record_id IN (%[1]s)))`, Ints(some), r.by)); err != nil {
-			return err
-		}
-	}
-	return nil
+	raw, _ := json.Marshal(ids)
+	return string(raw)
 }

@@ -81,6 +81,10 @@ type UserMap struct {
 	Records int64  `json:"records"`
 	Team    bool   `json:"is_team,omitempty"`
 	Left    bool   `json:"has_left,omitempty"`
+	// Chosen says that somebody said who they are here, or that they are nobody. Like is somebody here of the same name, who may
+	// be another: once what is theirs waits, or where two there share the name, only a person can say.
+	Chosen bool  `json:"is_chosen,omitempty"`
+	Like   int64 `json:"like,omitempty"`
 }
 
 type ImportPlan struct {
@@ -270,12 +274,36 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 	return out, err
 }
 
-// peopleThere are the people and the teams of a run, each with who it is here: as the mapping kept says, where nothing else does.
+// peopleThere are the people and the teams of a run, each with who it is here: as somebody said, else by the email, else by a name
+// nobody else has there or here.
 func (e *Engine) peopleThere(ctx context.Context, r *ImportRun, kept *Mapping) ([]UserMap, error) {
 	out := []UserMap{}
-	match, err := e.matcher(ctx)
+	byEmail, byName, err := e.peopleHere(ctx)
 	if err != nil {
 		return nil, err
+	}
+	waits := map[string]bool{}
+	if err := Each(ctx, e.db, `SELECT substr(llocal_id, length(?1) + 1) FROM _user WHERE substr(llocal_id, 1, length(?1)) = ?1 UNION SELECT source_id FROM source_owner WHERE source = ?2 AND user_id IS NULL`,
+		[]any{placeOf + r.Source + ":", r.Source}, func(rows *sql.Rows) error {
+			var who string
+			err := rows.Scan(&who)
+			waits[who] = true
+			return err
+		}); err != nil {
+		return nil, err
+	}
+	taken, called, said := map[int64]bool{}, map[string]int{}, map[string]UserMap{}
+	if kept != nil {
+		for _, k := range kept.Users {
+			said[k.Source] = k
+			taken[k.To] = taken[k.To] || k.Chosen
+		}
+	}
+	for _, u := range r.Manifest.Users {
+		if !u.Team && !u.System {
+			called[nameKey(u.Name)]++
+			taken[byEmail[strings.ToLower(u.Email)]] = true
+		}
 	}
 	teams := map[string]bool{}
 	err = Each(ctx, e.db, `SELECT lower(name) FROM _group WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
@@ -294,31 +322,39 @@ func (e *Engine) peopleThere(ctx context.Context, r *ImportRun, kept *Mapping) (
 			out = append(out, um)
 			continue
 		}
-		um.To, um.By = match(u)
-		um.Matched = um.To != 0
-		if kept != nil {
-			for _, k := range kept.Users {
-				if k.Source == u.ID && !um.Matched {
-					um.To = k.To
-				}
-			}
+		name := nameKey(u.Name)
+		um.Like = byName[name]
+		switch k := said[u.ID]; {
+		case k.Chosen:
+			um.To, um.Chosen = k.To, true
+		case byEmail[strings.ToLower(u.Email)] != 0:
+			um.To, um.By, um.Matched, um.Like = byEmail[strings.ToLower(u.Email)], "email", true, 0
+		case um.Like != 0 && called[name] == 1 && !taken[um.Like] && !waits[u.ID]:
+			um.To, um.By, um.Matched, um.Like = um.Like, "name", true, 0
+		default:
+			um.To = k.To
+		}
+		if um.To != 0 {
+			um.Like = 0
 		}
 		out = append(out, um)
 	}
 	return out, err
 }
 
-func (e *Engine) matcher(ctx context.Context) (func(bundle.User) (int64, string), error) {
-	byEmail, byName := map[string]int64{}, map[string]int64{}
-	plain := func(name string) string { return strings.ToLower(strings.Join(strings.Fields(name), " ")) }
-	err := Each(ctx, e.db, `SELECT id, name, lower(email) FROM _user WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
+func nameKey(name string) string { return strings.ToLower(strings.Join(strings.Fields(name), " ")) }
+
+// peopleHere are who is here by their email, and by their name where it is one person's alone.
+func (e *Engine) peopleHere(ctx context.Context) (byEmail, byName map[string]int64, err error) {
+	byEmail, byName = map[string]int64{}, map[string]int64{}
+	err = Each(ctx, e.db, `SELECT id, name, lower(email) FROM _user WHERE gone_at IS NULL`, nil, func(rows *sql.Rows) error {
 		var id int64
 		var name, email string
 		err := rows.Scan(&id, &name, &email)
 		if email != "" {
 			byEmail[email] = id
 		}
-		if n := plain(name); n != "" {
+		if n := nameKey(name); n != "" {
 			if _, two := byName[n]; two {
 				id = 0
 			}
@@ -326,14 +362,7 @@ func (e *Engine) matcher(ctx context.Context) (func(bundle.User) (int64, string)
 		}
 		return err
 	})
-	return func(u bundle.User) (int64, string) {
-		if id := byEmail[strings.ToLower(u.Email)]; id != 0 && u.Email != "" {
-			return id, "email"
-		} else if id := byName[plain(u.Name)]; id != 0 {
-			return id, "name"
-		}
-		return 0, ""
-	}, err
+	return byEmail, byName, err
 }
 
 func (c *Catalog) sharedBy(to, name string) bool {
@@ -1301,6 +1330,9 @@ func (e *Engine) makeFormulas(ctx context.Context, v *Viewer, r *ImportRun, m *M
 	return nil
 }
 
+const keepsMapping = `INSERT INTO import_mapping (source, mapping, updated_at, updated_by) VALUES (?, ?, ?, ?)
+	ON CONFLICT (source) DO UPDATE SET mapping = excluded.mapping, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+
 func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Mapping, moving bool) (*ImportPlan, error) {
 	keep := Mapping{Users: slices.Clone(m.Users)}
 	for _, om := range m.Objects {
@@ -1325,7 +1357,17 @@ func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Map
 		}
 		keep.Objects = append(keep.Objects, om)
 	}
+	alone, err := e.peopleThere(ctx, r, nil)
+	if err != nil {
+		return nil, err
+	}
 	for i := range keep.Users {
+		for _, u := range alone {
+			if u.Source == keep.Users[i].Source && u.To != keep.Users[i].To {
+				keep.Users[i].Chosen = true
+			}
+		}
+		keep.Users[i].Like = 0
 		keep.Users[i].Records, keep.Users[i].Matched, keep.Users[i].Team, keep.Users[i].By = 0, false, false, ""
 	}
 	raw, _ := json.Marshal(keep)
@@ -1341,8 +1383,7 @@ func (e *Engine) keepMapping(ctx context.Context, v *Viewer, r *ImportRun, m Map
 	if _, err := e.db.ExecContext(ctx, `UPDATE import_run SET state = ?, summary = ? WHERE id = ?`, state, string(summary), r.ID); err != nil {
 		return nil, err
 	}
-	if _, err := e.db.ExecContext(ctx, `INSERT INTO import_mapping (source, mapping, updated_at, updated_by) VALUES (?, ?, ?, ?)
-		ON CONFLICT (source) DO UPDATE SET mapping = excluded.mapping, updated_at = excluded.updated_at, updated_by = excluded.updated_by`, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
+	if _, err := e.db.ExecContext(ctx, keepsMapping, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
 		return nil, err
 	}
 	return e.ImportMapping(ctx, v, r.ID)

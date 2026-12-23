@@ -156,6 +156,7 @@ func (e *Engine) PeopleListed(ctx context.Context, v *Viewer, id int64, list io.
 	return e.ImportMapping(ctx, v, id)
 }
 
+// HandWaiting says who somebody there is here. Before a move it is how it will be, 0 for nobody; after it, what waits is handed over.
 func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source string, to int64) (*ImportPlan, error) {
 	if err := OnlyAdmin(v); err != nil {
 		return nil, err
@@ -168,9 +169,12 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 	if err != nil {
 		return nil, err
 	}
-	i := -1
-	if m != nil {
-		i = slices.IndexFunc(m.Users, func(u UserMap) bool { return u.Source == source })
+	if m == nil {
+		m = &Mapping{Objects: []ObjectMap{}}
+	}
+	i := slices.IndexFunc(m.Users, func(u UserMap) bool { return u.Source == source })
+	if i < 0 && slices.ContainsFunc(r.Manifest.Users, func(u bundle.User) bool { return u.ID == source && !u.Team && !u.System }) {
+		i, m.Users = len(m.Users), append(m.Users, UserMap{Source: source})
 	}
 	if i < 0 {
 		return nil, Refusing(404, i18n.T("import.no_person", "There's no such person in this import's mapping."))
@@ -179,13 +183,16 @@ func (e *Engine) HandWaiting(ctx context.Context, v *Viewer, id int64, source st
 	if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM _user WHERE id = ? AND gone_at IS NULL`, to).Scan(&here); err != nil {
 		return nil, err
 	}
-	if here == 0 {
+	if here == 0 && (to != 0 || r.State == "done") {
 		return nil, Refusing(400, i18n.T("import.person_gone", "That person isn't here."))
 	}
-	m.Users[i].To = to
+	m.Users[i].To, m.Users[i].Chosen = to, true
 	raw, _ := json.Marshal(m)
-	if _, err := e.db.ExecContext(ctx, `UPDATE import_mapping SET mapping = ?, updated_at = ?, updated_by = ? WHERE source = ?`, string(raw), e.Stamp(), NullID(v.ID), r.Source); err != nil {
+	if _, err := e.db.ExecContext(ctx, keepsMapping, r.Source, string(raw), e.Stamp(), NullID(v.ID)); err != nil {
 		return nil, err
+	}
+	if to == 0 {
+		return e.ImportMapping(ctx, v, id)
 	}
 	var waiting int64
 	if err := Ignore(e.db.QueryRowContext(ctx, `SELECT id FROM source_owner WHERE source = ? AND source_id = ? AND user_id IS NULL`, r.Source, source).Scan(&waiting), sql.ErrNoRows); err != nil {
