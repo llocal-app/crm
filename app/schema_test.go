@@ -284,8 +284,8 @@ var small = map[string]bool{
 	"import_mapping": true, "source_owner": true,
 }
 
-// plainIDs are the columns that end _id and hold an id from somewhere else.
-var plainIDs = map[string]bool{"_user.llocal_id": true, "_group.llocal_id": true, "integration.client_id": true, "source_owner.source_id": true}
+// plainIDs are the columns that end _id and hold an id from somewhere else, or one that may be in the bin.
+var plainIDs = map[string]bool{"_user.llocal_id": true, "_group.llocal_id": true, "integration.client_id": true, "source_owner.source_id": true, "item.answers_id": true}
 
 // keywords are the words no table or column is named: SQLite's keywords, and the reserved
 // words of PostgreSQL and MySQL, so that no name ever needs quoting in whatever reads the file.
