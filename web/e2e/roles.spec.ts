@@ -97,7 +97,7 @@ test('a field hidden from Support is absent from its columns, picker, record, fo
   await expect(page.getByRole('option', { name: 'Phone', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
 
-  await page.locator('.dt a.name').first().click();
+  await page.locator('.dt a.name', { hasText: 'Blue Door Bakery' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   expect(await page.locator('.rc, .hd').allInnerTexts()).not.toContainEqual(expect.stringMatching(/Phone(?! Inquiry)/));
   // The account's own number is nowhere, as a link either; its people's numbers are theirs to show.
