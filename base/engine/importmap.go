@@ -549,7 +549,7 @@ func (e *Engine) ImportMapping(ctx context.Context, v *Viewer, id int64) (*Impor
 	}
 	if r.Held {
 		if p.Mapping.Users, err = e.peopleThere(ctx, r, kept); err == nil {
-			p.Free, err = e.free()
+			p.Free, err = e.Free()
 		}
 		return p, err
 	}
@@ -837,7 +837,7 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 			done()
 		}
 	}
-	p.Free, err = e.free()
+	p.Free, err = e.Free()
 	return err
 }
 
@@ -1248,9 +1248,19 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 					sf = x
 				}
 			}
-			values := slices.Clone(f.Values)
+			values, made := slices.Clone(f.Values), []Made{}
 			is := func(there string) func(Value) bool {
 				return func(x Value) bool { return x.Value == cmp.Or(fm.Values[there], there) }
+			}
+			// A choice nobody here has renamed takes the name it was given there.
+			for _, s := range sf.Values {
+				at, look := slices.IndexFunc(values, is(s)), sf.Looks[s]
+				if at < 0 || look.Label == "" || values[at].Label != values[at].unnamed() || slices.ContainsFunc(values, func(x Value) bool { return strings.EqualFold(x.Label, look.Label) }) {
+					continue
+				}
+				was := values[at]
+				values[at].Label, values[at].Color, values[at].Meaning = look.Label, look.Color, look.Meaning
+				made = append(made, Made{Object: om.To, Field: f.Name, Label: look.Label, Value: was.Value, Was: &was})
 			}
 			for _, s := range splitAll(fm.Seen) {
 				to := cmp.Or(fm.Values[s], s)
@@ -1263,12 +1273,15 @@ func (e *Engine) makeMapped(ctx context.Context, v *Viewer, r *ImportRun, m *Map
 						at = here
 					}
 				}
-				values = slices.Insert(values, at, Value{Value: to, Label: cmp.Or(look.Label, strings.TrimPrefix(to, sf.Under[s]+"/")), Color: look.Color, Meaning: look.Meaning, Parent: sf.Under[s], Active: true})
+				one := Value{Value: to, Label: look.Label, Color: look.Color, Meaning: look.Meaning, Parent: sf.Under[s], Active: true}
+				one.Label = cmp.Or(one.Label, one.unnamed())
+				values, made = slices.Insert(values, at, one), append(made, Made{Object: om.To, Field: f.Name, Label: one.Label, Value: to})
 			}
-			if len(values) > len(f.Values) && len(f.Values) > 0 {
+			if len(made) > 0 && len(f.Values) > 0 {
 				if err := e.ChangeField(ctx, v, om.To, f.Name, map[string]any{"values": values}); err != nil {
 					return err
 				}
+				r.Summary.Made = append(r.Summary.Made, made...)
 			}
 		}
 	}

@@ -1117,6 +1117,14 @@ type Past struct {
 	Via    any    `json:"through,omitempty"`
 }
 
+// unhidden is a list of fields as somebody may read it: without those hidden from them.
+func (e *Engine) unhidden(v *Viewer, o *Object, names string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(names), func(name string) bool {
+		f := o.byName[name]
+		return f == nil || e.Access.Field(v, f) == "hidden"
+	}), " ")
+}
+
 func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64) ([]Past, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
@@ -1143,6 +1151,9 @@ func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64
 			if f.Of != nil || e.traits[object].History {
 				p.Added, p.Gone = f.moves(p.Old, p.New)
 			}
+		}
+		if p.Event == "approval" && p.Old == "changed" {
+			p.New = e.unhidden(v, c.ByName[object], Str(p.New))
 		}
 		if (p.Event == "merged" || p.Event == "split") && e.Called(v, c.ByName[object], "x") == "" {
 			for _, at := range []*any{&p.Old, &p.New} {

@@ -32,7 +32,7 @@ export interface Waiting { id: number; kind: 'field' | 'object'; object: string;
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
 export interface Conversion { in_place: boolean; values: number; lost: number; examples: { value: unknown; count: number }[]; picklist_values?: string[] }
 export interface Hours { weekday: number; from_minute: number; to_minute: number }
-export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; hours: Hours[] }
+export interface Company { name: string; currency: string; currency_digits: number; time_zone: string; fiscal_year_month: number; largest_file: number; hours: Hours[] }
 export interface FieldSpec {
   object: string; label: string; type: string; name?: string; help?: string; lookup?: string; on_delete?: string; values?: Partial<Value>[]; formula?: string; formula_type?: string;
   rollup?: { fn: string; object: string; lookup: string; field?: string; filter?: string }; default_value?: string; format?: string;
@@ -114,7 +114,7 @@ export interface MachineKey { id: number; name: string; role: string; hint: stri
 
 export interface Kinds { records: number; activities: number; files: number }
 export interface ImportTally { rows: number; staged: number; made: number; updated: number; unchanged: number; merged: number; skipped: number; refused: number; of: Kinds; done: Kinds }
-export interface Made { object: string; field?: string; label: string }
+export interface Made { object: string; field?: string; label: string; value?: string }
 export const plainName = (name: string) => {
   const s = name.replace(/__c$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
   return s.charAt(0).toUpperCase() + s.slice(1);

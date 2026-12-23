@@ -1879,13 +1879,17 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	if seen != 0 {
 		return l.reworded(w, s, key, on[0], body, whole.Doc)
 	}
+	thread, answers, err := l.thread(w, om.Source, TextOf(s.line.Fields["_answers"]), on[0], audience)
+	if err != nil {
+		return err
+	}
 	author, waits, err := l.who(w.Ctx, w.Tx, cmp.Or(s.line.CreatedBy, s.line.Owner))
 	if err != nil {
 		return err
 	}
 	err = w.within(w.Ctx, w.V, func(w *Work) error {
-		a := &Brought{Kind: Str(values["kind"]), At: at, Values: values, On: on}
-		if t := w.e.talk; t.Joining != nil {
+		a := &Brought{Kind: Str(values["kind"]), At: at, Values: values, On: on, Conversation: thread}
+		if t := w.e.talk; t.Joining != nil && thread == 0 {
 			if err := t.Joining(w, a); err != nil {
 				return err
 			}
@@ -1904,8 +1908,8 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 			}
 			a.Conversation, _ = res.LastInsertId()
 		}
-		columns, marks, args := []string{"conversation_id", "kind", "direction", "is_public", "occurred_at", "duration_seconds", "outcome", "ref", "ref_key", "created_by", "source_owner_id", "created_through", "created_at", "updated_at", "body", "doc"},
-			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?, ?, ?", []any{a.Conversation, a.Kind, a.Direction, a.Public, at, values["duration_seconds"], Nullable(Str(values["outcome"])), key, RefKey(key), NullID(author), NullID(waits),
+		columns, marks, args := []string{"conversation_id", "answers_id", "kind", "direction", "is_public", "occurred_at", "duration_seconds", "outcome", "ref", "ref_key", "created_by", "source_owner_id", "created_through", "created_at", "updated_at", "body", "doc"},
+			"?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'import', ?, ?, ?, ?", []any{a.Conversation, NullID(answers), a.Kind, a.Direction, a.Public, at, values["duration_seconds"], Nullable(Str(values["outcome"])), key, RefKey(key), NullID(author), NullID(waits),
 				cmp.Or(Str(Moment(s.line.CreatedAt)), w.Now), Moment(s.line.UpdatedAt), body, whole.Doc}
 		for _, f := range l.c.ByName["activity"].Fields {
 			if v, ok := values[f.Name]; ok && f.Custom {
@@ -1960,6 +1964,18 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 	}
 	s.state = "made"
 	return nil
+}
+
+// thread is the conversation of the note a line answers, where that came first, on the same record. One that says it is kept to
+// others than that is stays by itself, and so does one that answers what isn't here.
+func (l *loader) thread(w *Work, object, answers string, on int64, audience any) (thread, first int64, err error) {
+	if answers == "" {
+		return 0, 0, nil
+	}
+	key := l.key(object, answers)
+	err = w.Tx.QueryRowContext(w.Ctx, `SELECT c.id, coalesce(i.answers_id, i.id) FROM item i JOIN conversation c ON c.id = i.conversation_id JOIN conversation_link l ON l.conversation_id = c.id AND l.record_id = ?
+		WHERE i.ref_key = ? AND i.ref = ? AND c.kind = 'note' AND (?4 IS NULL OR c.audience IS ?4)`, on, RefKey(key), key, audience).Scan(&thread, &first)
+	return thread, first, Ignore(err, sql.ErrNoRows)
 }
 
 // reworded gives a note that came before the words it has there now, and keeps those it had for an undo.
@@ -2032,7 +2048,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		said := i18n.T("import.file_kept", "{name}: {system} didn’t give it. It is a link to {system} here.", "name", name, "system", there)
 		switch why {
 		case "large":
-			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most {app} keeps. It is a link to {system} here.", "name", name, "system", there)
+			said = i18n.T("import.file_linked", "{name} is over 25 MB, the most a move brings. It is a link to {system} here.", "name", name, "system", there)
 		case "gone":
 			said = i18n.T("import.file_gone", "{name}: {system} no longer has it, as it was removed there.", "name", name, "system", there)
 		}
@@ -2047,7 +2063,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	} else if b == nil || s.line.File == "" {
 		switch why {
 		case "large":
-			s.note = i18n.T("import.file_large", "It is over 25 MB, the most {app} keeps, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
+			s.note = i18n.T("import.file_large", "It is over 25 MB, the most a move brings, so it {dry, select, true {won’t come} other {didn’t come}}. It is still in {system}.", "dry", fmt.Sprint(l.dry), "system", there).String()
 		case "gone":
 			s.note = fmt.Sprintf("%s no longer has it: it was removed there.", there)
 		case "kept":
@@ -2078,8 +2094,8 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		return nil
 	}
 	defer body.Close()
-	if size > FileMost {
-		s.state, s.note = "refused", i18n.T("import.file_over", "{name} is over 25 MB, the most {app} keeps.", "name", name).String()
+	if most := l.e.mostFile(); size > most {
+		s.state, s.note = "refused", i18n.T("import.file_over", "{name} is over {n} MB, the most {app} keeps.", "name", name, "n", most>>20).String()
 		return nil
 	}
 	var seen int64
@@ -2091,7 +2107,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		s.state, s.record = "unchanged", seen
 		return nil
 	}
-	got, part, err := l.e.StageFile(name, body)
+	got, part, err := l.e.StageFile(ctx, name, body)
 	if part != "" {
 		defer l.e.Data.Remove(part)
 	}

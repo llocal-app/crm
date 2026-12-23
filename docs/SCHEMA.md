@@ -730,7 +730,7 @@ CREATE TABLE company (
   ticked_at             TEXT CHECK (ticked_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ticked_at)),   -- llocal's schedule last called /_tick: whether due work runs by itself yet
   updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at)),
   updated_by            INTEGER REFERENCES _user(id)
-, score_warm            INTEGER NOT NULL DEFAULT 40, score_hot INTEGER NOT NULL DEFAULT 70, language TEXT NOT NULL DEFAULT 'en', languages TEXT NOT NULL DEFAULT '["en"]' CHECK (json_valid(languages) AND json_type(languages) = 'array'), week_start INTEGER CHECK (week_start BETWEEN 1 AND 7), quote_terms TEXT NOT NULL DEFAULT '', document_address TEXT NOT NULL DEFAULT '', document_phone TEXT NOT NULL DEFAULT '', document_email TEXT NOT NULL DEFAULT '', document_tax_number TEXT NOT NULL DEFAULT '', logo BLOB CHECK (length(logo) <= 102400), logo_type TEXT CHECK (logo_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')), tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000), capture_roles TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(capture_roles) AND json_type(capture_roles) = 'array')) STRICT;
+, score_warm            INTEGER NOT NULL DEFAULT 40, score_hot INTEGER NOT NULL DEFAULT 70, language TEXT NOT NULL DEFAULT 'en', languages TEXT NOT NULL DEFAULT '["en"]' CHECK (json_valid(languages) AND json_type(languages) = 'array'), week_start INTEGER CHECK (week_start BETWEEN 1 AND 7), quote_terms TEXT NOT NULL DEFAULT '', document_address TEXT NOT NULL DEFAULT '', document_phone TEXT NOT NULL DEFAULT '', document_email TEXT NOT NULL DEFAULT '', document_tax_number TEXT NOT NULL DEFAULT '', logo BLOB CHECK (length(logo) <= 102400), logo_type TEXT CHECK (logo_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')), tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000), capture_roles TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(capture_roles) AND json_type(capture_roles) = 'array'), largest_file INTEGER NOT NULL DEFAULT 250 CHECK (largest_file BETWEEN 1 AND 2048)) STRICT;
 -- score_warm, score_hot: a lead's score is Warm from the first, Hot from the second, Cold under both.
 -- language: BCP 47, what a reader whose browser asks for nothing offered gets; languages: those offered
 -- to people and customers; week_start: 1 Monday to 7 Sunday, NULL as the reader's language has it.
@@ -740,6 +740,7 @@ CREATE TABLE company (
 -- tax_rate: the sales tax on every quote, in hundredths of a percent (881 is 8.81%); 0 charges none.
 -- capture_roles: JSON, the company's role addresses that are not sales, by the part before the @ ('jobs'):
 -- mail to or from one at any of its domains is never captured (Activity capture, below).
+-- largest_file: the most one file may be, in megabytes.
 INSERT INTO company (id) VALUES (1);
 
 CREATE TABLE company_domain (
@@ -1594,7 +1595,7 @@ CREATE INDEX conversation_held ON conversation (held_until) WHERE held_until IS 
 CREATE INDEX conversation_private ON conversation (private_user_id) WHERE private_user_id IS NOT NULL;
 ```
 
-A note or a logged call is a conversation of one item. A mail thread is one of many. A case
+A note or a logged call is a conversation of one item, and of the replies to it. A mail thread is one of many. A case
 owns exactly one (`support_case.conversation_id`), which holds its mail both ways and its
 internal notes. `item_count` and `last_item_at` are kept by the engine when an item is
 written.
@@ -1628,6 +1629,7 @@ CREATE TABLE item (
   doc               TEXT,                    -- a note's words as a document, where they are more than body's plain ones
   source_owner_id   INTEGER REFERENCES source_owner(id),   -- who wrote what a move brought, while they are not here
   first_key         INTEGER,                 -- the key of the id it was written with, where it left under another: an answer may name either
+  answers_id        INTEGER,                 -- a note: the one it replies to, in the same conversation, which may be in the bin
   CHECK ((ref IS NULL) = (ref_key IS NULL))
 ) STRICT;
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);
@@ -1882,12 +1884,36 @@ CREATE INDEX file_item   ON file (item_id) WHERE item_id IS NOT NULL;
 CREATE INDEX file_draft  ON file (created_at) WHERE is_draft = 1;
 ```
 
-Any type is taken, 25 MB at most, checked by content. Only an image or a short video is ever shown in
+Any type is taken, checked by content: 250 MB at most unless the company says another size in Setup, and
+never more than the room there is. What comes by mail or with a form is 25 MB at most. Only an image or a video is ever shown in
 the page; everything else downloads. A picture put in a note or a document is a draft until that is
 saved, and a draft nobody saved goes after 30 days. A file of a note kept to an audience is read by it alone. Why not the kit's `SaveFile`: it takes nine types of file,
 and once one of its files exists its sweep reads every text column of every table
 to see what still names it, which took 66 seconds on the proof's 430 MB file
 (`docs/PROOF.md`). The CRM's folder is one the sweep does not look in.
+
+### upload
+
+A file over 8 MB on its way here a piece at a time, so that a lost connection loses little: what has come
+of it is `files/crm/<id>.part`, whose length says where to go on from. Whole, it becomes a `file`; one
+nobody finishes goes after a day.
+
+```sql
+CREATE TABLE upload (
+  id          TEXT PRIMARY KEY,
+  record_id   INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  name        TEXT NOT NULL,
+  size        INTEGER NOT NULL,
+  mark        TEXT NOT NULL DEFAULT '',     -- what its sender knows the same file by, to go on with it
+  is_draft    INTEGER NOT NULL DEFAULT 0 CHECK (is_draft IN (0, 1)),
+  file_id     INTEGER REFERENCES file(id) ON DELETE CASCADE,   -- once it is whole
+  machine     TEXT NOT NULL DEFAULT '',     -- the key it comes by
+  created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  created_by  INTEGER REFERENCES _user(id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX upload_record ON upload (record_id);
+CREATE INDEX upload_file ON upload (file_id) WHERE file_id IS NOT NULL;
+```
 
 ### tag, record_tag, follower, recent_view, recent_work
 

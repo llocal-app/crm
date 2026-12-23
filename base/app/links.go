@@ -173,8 +173,12 @@ func (a *App) told(r *http.Request, v *engine.Viewer, sent []byte, out any) (any
 	return with(json.RawMessage(raw), map[string]any{"url": page}), nil
 }
 
+// kept is what was sent, as far as a request in JSON goes: a file goes by without being held.
 func kept(r *http.Request) []byte {
-	raw, _ := io.ReadAll(r.Body)
-	r.Body = io.NopCloser(bytes.NewReader(raw))
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(raw), r.Body), r.Body}
 	return raw
 }

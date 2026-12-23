@@ -270,7 +270,7 @@ func ExportObject(c *Catalog, o *Object) (bundle.Object, []*Field) {
 				}
 				bf.Under[v.Value] = v.Parent
 			}
-			if look := (bundle.Look{Label: v.Label, Color: v.Color, Meaning: v.Meaning, Default: v.Default}); look != (bundle.Look{Label: strings.TrimPrefix(v.Value, v.Parent+"/")}) {
+			if look := (bundle.Look{Label: v.Label, Color: v.Color, Meaning: v.Meaning, Default: v.Default}); look != (bundle.Look{Label: v.unnamed()}) {
 				if bf.Looks == nil {
 					bf.Looks = map[string]bundle.Look{}
 				}
@@ -674,7 +674,7 @@ func (x *exporter) items() error {
 	if err != nil {
 		return err
 	}
-	query := `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.updated_at, i.doc, c.audience
+	query := `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.updated_at, i.doc, c.audience, i.answers_id
 		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > :after AND ` + x.heard("c") + on + ` ORDER BY i.id LIMIT 500`
 	for after := int64(0); ; {
 		var page []bundle.Line
@@ -683,14 +683,14 @@ func (x *exporter) items() error {
 		err := Each(x.ctx, e.db, query, append([]any{sql.Named("after", after)}, args...), func(rows *sql.Rows) error {
 			var id, conv int64
 			var kind, at, body string
-			var direction, subject, outcome, created, updated, doc, audience sql.NullString
+			var direction, subject, outcome, created, updated, doc, audience, answers sql.NullString
 			var duration sql.NullInt64
 			var by any
-			if err := rows.Scan(&id, &conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created, &updated, &doc, &audience); err != nil {
+			if err := rows.Scan(&id, &conv, &kind, &direction, &at, &subject, &body, &duration, &outcome, &by, &created, &updated, &doc, &audience, &answers); err != nil {
 				return err
 			}
 			l := bundle.Line{ID: fmt.Sprint(id), Fields: map[string]any{"kind": kind, "occurred_at": at}, Refs: map[string]string{}, CreatedBy: x.person(by), CreatedAt: created.String, UpdatedAt: updated.String}
-			for name, v := range map[string]string{"direction": direction.String, "subject": subject.String, "outcome": outcome.String, "body": body, "_audience": audience.String} {
+			for name, v := range map[string]string{"direction": direction.String, "subject": subject.String, "outcome": outcome.String, "body": body, "_audience": audience.String, "_answers": answers.String} {
 				if v != "" {
 					l.Fields[name] = v
 				}

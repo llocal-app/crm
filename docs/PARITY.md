@@ -73,7 +73,7 @@ file in `web/e2e/`. A line that names no test is seen on the screen before a rel
 | Kanban board by stage | S H | Done | `engine` board; `TestABoardIsByAStageOrAPicklist`, `board.spec`. Deals and cases; other objects only by a view saved through the API |
 | Tags | Z H | Done | `base/engine/tags.go`; `TestTags` |
 | Follow a record | S Z H | Done | `base/app/screens.go`; `TestTheBell`, `record.spec` |
-| Files on a record | S Z H | Done | `base/engine/files.go`; `TestFiles`, `record.spec`. 25 MB a file |
+| Files on a record | S Z H | Done | `base/engine/files.go`; `TestFiles`, `TestAFileComesInPieces`, `record.spec`. Up to 2 GB a file, 250 MB unless the company says so |
 | Recently viewed | S H | Done | `base/engine/write.go` `Viewed`; `TestTheAPI` |
 | Global search | S Z H | Partly | `base/engine/query.go`; `TestSearch`, `screens.spec`. Every object's fields; notes, calls and replies are indexed but never searched. Cases come open first, the most pressing first |
 | Campaigns with members and statuses | S | Partly | `accounts.go`; `TestFromAFormToAQuote`. Statuses and results are API only; no cost or return |

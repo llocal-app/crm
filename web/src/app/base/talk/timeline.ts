@@ -7,6 +7,7 @@ import { Toasts } from '../../ui';
 import { again } from '../again';
 import { Api, Field, Rec, refusal } from '../api';
 import { Doc, blank, fromText, isDoc } from '../editor/doc';
+import { draft, draftOf, drafted, undraft } from '../editor/draft';
 import { Editor } from '../editor/editor';
 import { Read } from '../editor/read';
 import { called, doer, list, moment, span, when } from '../format';
@@ -17,7 +18,7 @@ import { Pop } from '../marks/pop';
 import { State } from '../marks/state';
 import { Reaction, RecordApi } from '../record/api';
 import type { RecordKind } from '../record/kind';
-import { Item, keyOf, who } from './kind';
+import { Item, keyOf, who, withReplies } from './kind';
 import { linked } from './linked';
 import { Reactions } from './reactions';
 
@@ -79,9 +80,14 @@ import { Reactions } from './reactions';
       @if (talk().oldest() && after()) {<button type="button" class="tl-older" [disabled]="more()" (click)="older()">{{ t('timeline.older', 'Show earlier ones') }}</button>}
       <ol class="tl" [attr.aria-label]="t('timeline.earlier', 'Earlier')">
         @for (i of past(); track i.key) {
-          @if (i.part; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind(), last: $last }" />} @else {
-          <li class="tl-i" [class.end]="$last" [class.fresh]="i.fresh" [class.chg]="i.kind === 'change'" [class.linked]="i.id === comment() && i.kind !== 'change'" [id]="'said-' + i.key">
-            @if (i.agent) {<span class="tl-n plain"><app-agent /></span>} @else if (i.face) {<span class="tl-n plain"><app-face [name]="i.face" /></span>} @else {<span class="tl-n"><app-i [m]="i.glyph" /></span>}
+          @if (i.part; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind(), last: $last }" />} @else {<ng-container *ngTemplateOutlet="oneT; context: { $implicit: i, first: i, last: $last }" />}
+        } @empty {
+          <li class="tl-none meta">{{ t('timeline.none', 'Nothing here yet') }}</li>
+        }
+      </ol>
+      <ng-template #oneT let-i let-first="first" let-last="last">
+          <li class="tl-i" [class.end]="last" [class.fresh]="i.fresh" [class.chg]="i.kind === 'change'" [class.linked]="i.id === comment() && i.kind !== 'change'" [id]="'said-' + i.key">
+            @if (i.agent) {<span class="tl-n plain"><app-agent /></span>} @else if (i.face) {<span class="tl-n plain"><app-face [name]="i.face" [size]="i === first ? '' : 'sm'" /></span>} @else {<span class="tl-n"><app-i [m]="i.glyph" /></span>}
             <div class="tl-t">
               @if (i.tick) {<app-task [done]="true" />}
               <span class="x" [class.whole]="i.whole">
@@ -93,6 +99,8 @@ import { Reactions } from './reactions';
                   <span class="meta">{{ i.label }}</span>@if (i.old != null) {<app-was [old]="i.old">{{ i.now }}</app-was>} @else {<b>{{ i.now }}</b>}
                 } @else if (i.link) {
                   <a [routerLink]="i.link"><b>{{ i.title }}</b></a>
+                } @else if (i.gone) {
+                  <span class="meta">{{ t('timeline.gone', 'Deleted') }}</span>
                 } @else {
                   <b>{{ i.title }}</b>@if (i.tail) {, {{ i.tail }}}@if (i.quiet) {&ngsp;<span class="meta">{{ i.quiet }}</span>}@if (i.kind === 'note') {@if (linked.notes()[i.id]; as on) {&ngsp;<a class="tl-on" [href]="on.address">{{ t('timeline.on', 'on {what}', { what: on.key || on.title }) }}</a>} @else if (linked.sent()[i.id]; as app) {&ngsp;<span class="meta">{{ t('timeline.sent', 'said in {app} too', { app }) }}</span>}}
                 }
@@ -101,6 +109,7 @@ import { Reactions } from './reactions';
               @if (i.face && i.by) {<span class="tl-by">{{ i.by }}</span>}
               @if (i.reactions) {<a class="tl-when" [routerLink]="[]" [queryParams]="{ comment: i.id }" queryParamsHandling="merge" [title]="t('timeline.link_to', 'Link to this')"><time>{{ i.time }}</time></a>} @else {<time>{{ i.time }}</time>}
               @if (i.reactions && editing() !== i.key) {<button type="button" class="tl-more tl-react" #rb aria-haspopup="dialog" [attr.aria-label]="t('timeline.react', 'React')" [title]="t('timeline.react', 'React')" (click)="acting.set(i); reactPop.toggle(rb)"><app-i m="emoji" [s]="16" /></button>}
+              @if (talk().replies && i.kind === 'note' && may() && editing() !== i.key) {<button type="button" class="tl-more tl-react" [attr.aria-label]="t('timeline.reply_to', 'Reply to {name}', { name: i.title })" [title]="t('timeline.reply', 'Reply')" (click)="answer(first)"><app-i m="reply" [s]="16" /></button>}
               @if (i.own && editing() !== i.key) {<button type="button" class="tl-more" #im aria-haspopup="menu" [attr.aria-label]="t('timeline.edit_or_delete', 'Edit or delete')" (click)="acting.set(i); itemMenu.toggle(im)"><app-i m="more" [s]="16" /></button>}
               @else if (i.more; as part) {<ng-container *ngComponentOutlet="part; inputs: { item: i, kind: kind() }" />}
             </div>
@@ -122,7 +131,7 @@ import { Reactions } from './reactions';
             } @else if (i.body || i.subject || i.doc) {
               <div class="tl-b" [class.inote]="i.internal || i.audience">
                 @if (i.internal || i.audience) {<app-i m="internal" [s]="14" />}
-                @if (i.audience; as a) {<span class="tl-only">{{ t('composer.only', 'Only {name}', { name: a.name }) }}</span>}
+                @if (i === first && i.audience; as a) {<span class="tl-only">{{ t('composer.only', 'Only {name}', { name: a.name }) }}</span>}
                 @if (i.subject) {<span class="s">{{ i.subject }}</span>}
                 @if (i.doc) {<app-read [doc]="i.doc" [may]="!!i.own" [fold]="talk().fold" (ticked)="put(i, $event)" />}
                 @else {<span class="tl-x" [class.open]="opened().has(i.key)" (click)="open(i.key)">@for (p of i.body; track $index) {@if (p.at) {<span class="at">{{ p.text }}</span>} @else if (p.path) {<a [routerLink]="p.path">{{ p.text }}</a>} @else if (p.href) {<a [href]="p.href" target="_blank" rel="noopener noreferrer">{{ p.text }}</a>} @else {{{ p.text }}}}</span>}
@@ -131,12 +140,15 @@ import { Reactions } from './reactions';
             @if (i.reactions?.length) {
               <div class="tl-rs">@for (r of i.reactions; track r.emoji) {<button type="button" class="tl-r" [class.on]="mine(r)" [attr.aria-pressed]="mine(r)" [title]="reacted(r)" [attr.aria-label]="reacted(r)" (click)="react(i, r.emoji)"><span>{{ r.emoji }}</span>{{ r.people.length }}</button>}</div>
             }
+            @if (i.replies?.length) {<ol class="tl-re">@for (r of i.replies; track r.key) {<ng-container *ngTemplateOutlet="oneT; context: { $implicit: r, first: i, last: $last }" />}</ol>}
+            @if (answering() === i.key) {
+              <form class="tl-ed" [attr.aria-label]="t('timeline.reply', 'Reply')" (submit)="$event.preventDefault(); reply(i)" (keydown.meta.enter)="reply(i)" (keydown.control.enter)="reply(i)" (keydown.escape)="$event.stopPropagation(); answer()">
+                <app-editor [value]="words()" [label]="t('timeline.reply', 'Reply')" [hint]="t('timeline.reply_hint', 'Reply. @ names someone')" [around]="around()" [first]="true" (changed)="typed($event)" />
+                <div class="pop-f"><button type="button" class="btn quiet sm" (click)="answer()">{{ t('common.cancel', 'Cancel') }}</button><button class="btn primary sm" [disabled]="blank(words())">{{ t('timeline.reply', 'Reply') }}</button></div>
+              </form>
+            }
           </li>
-          }
-        } @empty {
-          <li class="tl-none meta">{{ t('timeline.none', 'Nothing here yet') }}</li>
-        }
-      </ol>
+      </ng-template>
       <div #end class="tl-end" [hidden]="talk().oldest()">@if (more()) {<span class="dots" role="status" [attr.aria-label]="t('timeline.more', 'Loading more')"><i></i><i></i><i></i></span>}</div>
       <app-pop #reactPop look="pop tl-rp" align="right" [label]="t('timeline.react', 'React')">
         @if (reactPop.open()) {<app-reactions (picked)="reactPop.close(); react(acting()!, $event)" />}
@@ -174,9 +186,10 @@ export class TimelineOf {
   protected readonly opened = signal(new Set<string>());
   protected readonly acting = signal<Item | undefined>(undefined);
   protected readonly editing = signal('');
+  protected readonly answering = signal('');
   protected readonly words = signal<Doc | undefined>(undefined);
   protected readonly blank = blank;
-  protected readonly around = computed(() => this.records.around(this.object(), this.id(), this.past().find(i => i.key === this.editing())?.audience?.key));
+  protected readonly around = computed(() => this.records.around(this.object(), this.id(), this.past().flatMap(i => [i, ...(i.replies ?? [])]).find(i => i.key === (this.editing() || this.answering()))?.audience?.key));
   protected readonly orderWord = () => (this.talk().oldest() ? t('timeline.oldest_first', 'Oldest first. Show the newest first') : t('timeline.newest_first', 'Newest first. Show the oldest first'));
   protected readonly after = signal('');
   private readonly had = signal<Set<string> | undefined>(undefined);
@@ -189,11 +202,13 @@ export class TimelineOf {
   private readonly kinds = computed(() => this.filters().find(k => k.key === this.only())?.kinds ?? []);
   private readonly lines = computed(() => {
     const had = this.had(), fresh = (key: string) => !!had && !had.has(key);
-    return this.talk().lines({ view: (r, next = false) => ({ ...(r['kind'] === 'change' ? this.change(r) : this.said(r)), fresh: fresh(keyOf(r)), link: next ? ['/o', r['kind'], r['id']] : undefined }), fresh: r => fresh(keyOf(r)) });
+    const view = (r: Rec, next = false): Item => ({ ...(r['kind'] === 'change' ? this.change(r) : r['is_gone'] ? { key: keyOf(r), id: r['id'], kind: 'gone', glyph: 'delete', title: '', time: '', gone: true } : this.said(r)), fresh: fresh(keyOf(r)), link: next ? ['/o', r['kind'], r['id']] : undefined, replies: (r['replies'] as Rec[] | undefined)?.map(x => view(x)) });
+    return this.talk().lines({ view, fresh: r => fresh(keyOf(r)) });
   });
   protected readonly coming = computed(() => this.once(this.lines().next).map(i => (this.done().has(i.key) ? { ...i, done: true } : i)));
   protected readonly past = computed(() => {
-    const r = this.rec(), by = who(r['created_by.name'], r['created_by'], this.api.me()?.id), items = this.once(this.lines().past).filter(i => !this.gone().has(i.key));
+    const r = this.rec(), by = who(r['created_by.name'], r['created_by'], this.api.me()?.id), left = (i: Item) => !this.gone().has(i.key);
+    const items = this.once(this.lines().past).map(i => ({ ...i, replies: i.replies?.filter(left) })).flatMap(i => (left(i) ? [i] : i.replies?.length ? [{ key: i.key, id: i.id, kind: 'gone', glyph: 'delete', title: '', time: '', gone: true, replies: i.replies } as Item] : []));
     const turned = (all: Item[]) => (this.talk().oldest() ? all.reverse() : all);
     if (this.after() || (this.kinds().length && !this.kinds().includes('change')) || !r['created_at']) return turned(items);
     return turned([...items, { key: 'made', id: 0, kind: 'made', face: this.talk().faces ? r['created_by.name'] : undefined, glyph: 'add', title: t('timeline.created', 'Created'), time: moment(r['created_at']), by: by && !this.api.cat()?.alone ? by : undefined } as Item]);
@@ -218,7 +233,7 @@ export class TimelineOf {
     effect(() => {
       const past = this.talk().past(), to = this.comment();
       if (!past || !to || to === this.found) return;
-      const at = past.find(r => r['id'] === to && r['kind'] !== 'change');
+      const at = withReplies(past).find(r => r['id'] === to && r['kind'] !== 'change');
       untracked(() => { if (!at) return void this.older(); this.found = to; setTimeout(() => document.getElementById('said-' + keyOf(at))?.scrollIntoView({ block: 'center' })); });
     });
   }
@@ -234,7 +249,7 @@ export class TimelineOf {
       await talk.reads(got.past);
       if (mine !== this.loads) return;
       const was = talk.past(), again = live && !!was;
-      this.had.set(again ? new Set([...was, ...talk.next()].map(keyOf)) : undefined);
+      this.had.set(again ? new Set(withReplies([...was, ...talk.next()]).map(keyOf)) : undefined);
       this.done.set(new Set());
       this.gone.set(new Set());
       const keys = new Set(got.past.map(keyOf)), edge = got.after ? ((got.past.at(-1)?.['at'] as string | undefined) ?? '') : undefined;
@@ -295,13 +310,13 @@ export class TimelineOf {
     const f = this.api.field(this.object(), r['field']), stage = f?.type === 'stage', path = stage && this.api.isPath(this.api.pipeline(this.object())), event = r['event'] as string;
     const through = r['through'] as string | null, by = who(r['changed_by.name'], r['changed_by'], this.api.me()?.id), changed = event === 'changed', answer = event === 'approval';
     const said: Record<string, string> = { created: t('timeline.created', 'Created'), deleted: t('timeline.deleted', 'Deleted'), restored: t('timeline.restored', 'Restored'), merged: r['new_value'] ? t('timeline.merged_into', 'Merged into') : t('timeline.merged', 'Merged'), unmerged: t('timeline.unmerged', 'Unmerged'), converted: t('timeline.converted', 'Converted') };
-    const word = changed ? (f?.label ?? r['label'] ?? t('timeline.changed', 'Changed')) : answer ? (r['old_value'] === 'approved' ? t('timeline.approved', 'Approved') : t('timeline.declined', 'Declined')) : (said[event] ?? event);
+    const word = changed ? (f?.label ?? r['label'] ?? t('timeline.changed', 'Changed')) : answer ? (r['old_value'] === 'approved' ? t('timeline.approved', 'Approved') : r['old_value'] === 'changed' ? t('timeline.approved_changed', 'Changed what was approved') : t('timeline.declined', 'Declined')) : (said[event] ?? event);
     return {
       key: keyOf(r), id: r['id'], kind: 'change', face: this.talk().faces ? r['changed_by.name'] : undefined, agent: !!through, time: moment(r['at']), title: word, undo: !!r['can_undo'],
       glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : event === 'bond' ? 'link' : 'undo',
       bond: event === 'bond' ? { did: r['new_value'], app: r['app'] } : undefined,
       stages: path && r['old_value'] != null && r['new_value'] != null ? [+r['old_value'], +r['new_value']] : undefined,
-      label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : event === 'merged' ? String(r['new_value'] ?? r['old_value']).replace(/^\d+ ?/, '') : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
+      label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : event === 'merged' ? String(r['new_value'] ?? r['old_value']).replace(/^\d+ ?/, '') : answer && r['new_value'] ? (r['old_value'] === 'changed' ? String(r['new_value']).split(' ').map(name => this.api.field(this.object(), name)?.label ?? name).join(', ') : t('list.quoted', '“{q}”', { q: r['new_value'] })) : '',
       by: through?.startsWith('flow: ') && !by ? doer(through) : through ? t('timeline.through', '{name}, through {agent}', { name: by || t('timeline.someone', 'Someone'), agent: doer(through) }) : this.api.cat()?.alone ? undefined : by || undefined,
     };
   }
@@ -335,7 +350,26 @@ export class TimelineOf {
     }
   }
 
+  private readonly draft = computed(() => draftOf(this.api, this.object(), this.id(), this.answering()));
+  protected answer(i?: Item) {
+    this.edit();
+    this.answering.set(i?.key ?? '');
+    this.words.set(i && drafted(this.draft())?.doc);
+    this.page().replying.set(!!i);
+  }
+  protected typed(doc: Doc) { this.words.set(doc); blank(doc) ? undraft(this.draft()) : draft(this.draft(), { doc }); }
+  protected async reply(i: Item) {
+    if (blank(this.words())) return;
+    try {
+      await this.records.log(this.object(), this.id(), { kind: 'note', body: this.words(), answers: i.gone ? i.replies![0].id : i.id });
+      undraft(this.draft());
+      this.answer();
+      this.page().wrote();
+    } catch (e) { this.refused(e); }
+  }
+
   protected edit(i?: Item) {
+    this.answering.set('');
     this.words.set(i && (i.doc ?? fromText(i.words ?? '')));
     this.editing.set(i?.key ?? '');
     this.page().replying.set(!!i);

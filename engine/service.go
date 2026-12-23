@@ -1234,6 +1234,9 @@ func (w *work) reply(k *kase, subject, body string, cc []string, files []int64, 
 	if !strings.Contains(subject, "[#"+k.number+"]") {
 		subject += " [#" + k.number + "]"
 	}
+	if err := w.Carries(files); err != nil {
+		return 0, "", "", err
+	}
 	raw, _ := json.Marshal(files)
 	ccs, _ := json.Marshal(cc)
 	err = w.Exec(`INSERT INTO outbox (purpose, mailbox_id, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
