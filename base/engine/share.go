@@ -227,16 +227,34 @@ func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, is func(name strin
 		if err != nil {
 			return nil, err
 		}
+		called := map[int64]string{}
+		ids := []int64{}
 		if err := Each(ctx, e.db, `SELECT id, name FROM `+Ident(t.Table)+` ORDER BY name COLLATE NOCASE, id`, nil, func(rows *sql.Rows) error {
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
 			if open[id] != nil && is(name) {
-				out = append(out, CalledThing{t, name, strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
+				ids, called[id] = append(ids, id), name
 			}
 			return err
 		}); err != nil {
 			return nil, err
+		}
+		for _, id := range ids {
+			if t.Of != nil {
+				_, opens, err := t.Of(ctx, id)
+				if err != nil {
+					return nil, err
+				}
+				if opens != nil {
+					if may, err := opens(v); err != nil {
+						return nil, err
+					} else if !may {
+						continue
+					}
+				}
+			}
+			out = append(out, CalledThing{t, called[id], strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
 		}
 	}
 	return out, nil

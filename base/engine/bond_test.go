@@ -16,6 +16,7 @@ import (
 	"llocal.app/kit/link"
 
 	"github.com/llocal-app/crm/base/define"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // wire is the host between two apps: it hands a call to the other app as whoever makes it.
@@ -479,5 +480,22 @@ func TestAppsThatSetEachOtherOffStop(t *testing.T) {
 	}
 	if !strings.HasPrefix(here, "loop:") || !strings.HasPrefix(there, "loop:") {
 		t.Errorf("the last runs: %s, and %s", here, there)
+	}
+}
+
+// A chart is part of a berth: shared with everyone, its name is still for those alone who may open the berth.
+func TestAThingIsNamedToWhoOpensWhatItIsPartOf(t *testing.T) {
+	y := newQuay(t)
+	if _, err := y.db.Exec(`CREATE TABLE chart (id INTEGER PRIMARY KEY, name TEXT, user_id INTEGER); INSERT INTO chart VALUES (1, 'Moorings', 1); INSERT INTO share (kind, thing, audience) VALUES ('chart', 1, 'everyone')`); err != nil {
+		t.Fatal(err)
+	}
+	y.Saves(Thing{Kind: "chart", Table: "chart", Page: "/charts/{id}", Called: i18n.T("test.chart", "Chart"), Of: func(context.Context, int64) (string, func(*Viewer) (bool, error), error) {
+		return "A4", func(v *Viewer) (bool, error) { return v.Admin, nil }, nil
+	}})
+	for who, want := range map[*Viewer]int{y.ada: 1, y.cal: 0} {
+		found, err := y.ThingsCalled(t.Context(), who, func(string) bool { return true })
+		if err != nil || len(found) != want {
+			t.Errorf("%s is told of %+v, %v", who.Name, found, err)
+		}
 	}
 }

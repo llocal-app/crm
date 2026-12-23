@@ -35,7 +35,9 @@ export class LinkedApi {
   private asked?: Promise<void>;
 
   ask() { return (this.asked ??= firstValueFrom(this.http.get<Place[]>('/_llocal/apps')).then(all => this.places.set(all.filter(a => !a.here)), () => {})); }
-  find(q: string, app = '') { return firstValueFrom(this.http.get<Found[]>('/_llocal/search', { params: { q, limit: 5, ...(app && { app }) } })); }
+  find(q: string, app = '', limit = 5) { return firstValueFrom(this.http.get<Found[]>('/_llocal/search', { params: { q, limit, ...(app && { app }) } })); }
+  /** Whether the person may open an app: the host names only those to them. */
+  opens(slug: string) { return this.places().some(p => p.slug === slug); }
 
   bind(object: string, id: number, app: string, kind: string, there: number) { return firstValueFrom(this.http.post<There>(`/api/linked/${object}/${id}`, { app, kind, there })); }
   /** With no record there, it clears away what is linked no more. */

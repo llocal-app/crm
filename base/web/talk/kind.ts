@@ -13,7 +13,7 @@ import type { RecordView } from '../record/kind';
 export interface Item {
   face?: string; key: string; id: number; kind: string; glyph: Meaning; title: string; time: string; agent?: boolean; tail?: string; quiet?: string; overdue?: boolean; subject?: string;
   body?: { text: string; at?: boolean; href?: string; path?: string }[]; by?: string; who?: string; meta?: string[]; via?: { id: number; object: string; name: string }; again?: boolean;
-  link?: (string | number)[]; label?: string; old?: string; now?: string; stages?: [number, number]; undo?: boolean; fresh?: boolean; own?: boolean; words?: string; sort?: string; whole?: boolean; internal?: boolean; doc?: Doc; audience?: Audience; edited?: boolean; reactions?: Reaction[];
+  link?: (string | number)[]; label?: string; old?: string; now?: string; stages?: [number, number]; undo?: boolean; bond?: { did: string; app: string }; fresh?: boolean; own?: boolean; words?: string; sort?: string; whole?: boolean; internal?: boolean; doc?: Doc; audience?: Audience; edited?: boolean; reactions?: Reaction[];
   files?: { name: string; url?: string }[]; tick?: () => Promise<unknown>; done?: boolean; part?: Type<unknown>; more?: Type<unknown>; beside?: Type<unknown>; of?: unknown;
 }
 export interface Reading { view(r: Rec, next?: boolean): Item; fresh(r: Rec): boolean }

@@ -1,4 +1,4 @@
-import { Component, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, Injector, Type, afterNextRender, computed, effect, inject, output, signal, untracked, viewChild } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { Api, Hit, Place, Rec } from '../api';
 import { press } from '../chord';
@@ -67,6 +67,7 @@ export class Launcher {
 
   constructor() {
     this.shell.search = () => this.focus();
+    effect(() => { if (this.elsewhere() && this.entered && !this.waiting()) untracked(() => this.enter(this.entered!)); });
     effect(() => { if (this.open() && this.api.me()) this.api.starred().then(all => { this.starred.set(all.slice(0, 6)); return this.reads(this.hits()); }); });
     this.router.events.subscribe(e => {
       if (!(e instanceof NavigationEnd)) return;
@@ -146,8 +147,14 @@ export class Launcher {
   private entered?: Event;
   private enter(e: Event) {
     this.entered = undefined;
-    const row = this.rows()[this.at()];
-    row ? this.go(e, row) : this.q().trim() && this.all(e);
+    const row = this.rows()[this.at()], q = this.q().trim(), there = this.elsewhere();
+    // What reads like a key of another app's is gone to there, once that app has answered.
+    if (/^[a-z]\w*-\d+$/i.test(q) && !this.placeRows().length && !this.hitRows().length) {
+      if (!there) return void (this.entered = e);
+      const it = there.find(r => r.away!.toLowerCase().endsWith('/' + q.toLowerCase()));
+      return it ? this.go(e, it) : this.all(e);
+    }
+    row ? this.go(e, row) : q && this.all(e);
   }
 
   go(e: Event, row: Row) {

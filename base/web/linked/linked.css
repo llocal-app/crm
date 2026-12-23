@@ -21,3 +21,11 @@
   .bnd-w{padding-inline-start:30px}
   .bnd-n{order:3}
 }
+.rth{margin-block-start:var(--space-6)}
+.rth h2{display:flex;align-items:center;gap:8px;margin:0 0 var(--space-2)}
+.rth .sheet a{display:flex;align-items:center;gap:4px 10px;min-block-size:44px;padding:8px var(--pad,16px);border-block-end:1px solid var(--rule);color:var(--ink)}
+.rth .sheet a:last-child{border-block-end:0}
+.rth .sheet a:hover{background:var(--wash)}
+.rth .sheet b{min-inline-size:0;overflow:hidden;font-weight:var(--weight-medium);text-overflow:ellipsis;white-space:nowrap}
+.rth .sheet .meta{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl-on{color:var(--accent-ink);font-size:var(--m)}

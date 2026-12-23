@@ -11,6 +11,7 @@ import { Editor } from '../editor/editor';
 import { Read } from '../editor/read';
 import { called, doer, list, moment, span, when } from '../format';
 import { t } from '../i18n';
+import { LinkedApi } from '../linked/api';
 import { Agent, Face, FileMark, Glyph, Late, StageMark, TaskMark, Tile, Was, glyphFor } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { State } from '../marks/state';
@@ -86,12 +87,14 @@ import { Reactions } from './reactions';
               <span class="x" [class.whole]="i.whole">
                 @if (i.stages; as st) {
                   <span class="stagechange"><span class="stage"><app-stage [n]="api.dashes(st[0])" />{{ i.old }}</span><app-i m="then" [s]="12" [b]="true" /><span class="stage"><app-stage [n]="api.dashes(st[1])" /><b>{{ i.now }}</b></span></span>
+                } @else if (i.bond) {
+                  <span class="meta">{{ bonded(i) }}</span>
                 } @else if (i.label) {
                   <span class="meta">{{ i.label }}</span>@if (i.old != null) {<app-was [old]="i.old">{{ i.now }}</app-was>} @else {<b>{{ i.now }}</b>}
                 } @else if (i.link) {
                   <a [routerLink]="i.link"><b>{{ i.title }}</b></a>
                 } @else {
-                  <b>{{ i.title }}</b>@if (i.tail) {, {{ i.tail }}}@if (i.quiet) {&ngsp;<span class="meta">{{ i.quiet }}</span>}
+                  <b>{{ i.title }}</b>@if (i.tail) {, {{ i.tail }}}@if (i.quiet) {&ngsp;<span class="meta">{{ i.quiet }}</span>}@if (i.kind === 'note') {@if (linked.notes()[i.id]; as on) {&ngsp;<a class="tl-on" [href]="on.address">{{ t('timeline.on', 'on {what}', { what: on.key || on.title }) }}</a>} @else if (linked.sent()[i.id]; as app) {&ngsp;<span class="meta">{{ t('timeline.sent', 'said in {app} too', { app }) }}</span>}}
                 }
               </span>
               @if (i.edited) {<span class="tl-edited">{{ t('timeline.edited', 'edited') }}</span>}
@@ -152,6 +155,7 @@ export class TimelineOf {
   private readonly route = inject(ActivatedRoute);
   protected readonly comment = toSignal(this.route.queryParamMap.pipe(map(q => Number(q.get('comment')) || undefined)));
   protected readonly api = inject(Api);
+  protected readonly linked = inject(LinkedApi);
   private readonly records = inject(RecordApi);
   private readonly toasts = inject(Toasts);
   protected readonly t = t;
@@ -281,6 +285,12 @@ export class TimelineOf {
     return f.values?.find(x => x.value === v)?.label ?? String(v);
   }
 
+  /** What became of a link to a record in another app, which is named to whoever may read it there. */
+  protected bonded(i: Item) {
+    const there = this.linked.named()[i.id], what = there ? `${there.key ?? ''} ${there.title}`.trim() : t('timeline.there', 'something in {app}', { app: i.bond!.app });
+    return t('timeline.bond', '{did, select, made {Made {what} from it} parted {Unlinked {what}} gone {{what} was deleted there} back {{what} is back there} other {Linked {what}}}', { did: i.bond!.did, what });
+  }
+
   private change(r: Rec): Item {
     const f = this.api.field(this.object(), r['field']), stage = f?.type === 'stage', path = stage && this.api.isPath(this.api.pipeline(this.object())), event = r['event'] as string;
     const through = r['through'] as string | null, by = who(r['changed_by.name'], r['changed_by'], this.api.me()?.id), changed = event === 'changed', answer = event === 'approval';
@@ -288,7 +298,8 @@ export class TimelineOf {
     const word = changed ? (f?.label ?? r['label'] ?? t('timeline.changed', 'Changed')) : answer ? (r['old_value'] === 'approved' ? t('timeline.approved', 'Approved') : t('timeline.declined', 'Declined')) : (said[event] ?? event);
     return {
       key: keyOf(r), id: r['id'], kind: 'change', face: this.talk().faces ? r['changed_by.name'] : undefined, agent: !!through, time: moment(r['at']), title: word, undo: !!r['can_undo'],
-      glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : 'undo',
+      glyph: stage ? glyphFor(this.object()) : r['field']?.startsWith('owner') ? 'owner' : f && this.api.kind(f).startsWith('date') ? 'date' : changed ? 'edit' : answer ? 'ask' : event === 'deleted' ? 'delete' : event === 'merged' ? 'merge' : event === 'bond' ? 'link' : 'undo',
+      bond: event === 'bond' ? { did: r['new_value'], app: r['app'] } : undefined,
       stages: path && r['old_value'] != null && r['new_value'] != null ? [+r['old_value'], +r['new_value']] : undefined,
       label: word, old: changed ? this.value(f, r['old_value'], r['old_value.name']) : undefined, now: changed ? this.value(f, r['new_value'], r['new_value.name']) : event === 'merged' ? String(r['new_value'] ?? r['old_value']).replace(/^\d+ ?/, '') : answer && r['new_value'] ? t('list.quoted', '“{q}”', { q: r['new_value'] }) : '',
       by: through?.startsWith('flow: ') && !by ? doer(through) : through ? t('timeline.through', '{name}, through {agent}', { name: by || t('timeline.someone', 'Someone'), agent: doer(through) }) : this.api.cat()?.alone ? undefined : by || undefined,
