@@ -365,6 +365,9 @@ func (c *Catalog) suggestField(om *ObjectMap, sf bundle.Field, m *bundle.Manifes
 func fieldName(sf bundle.Field) string {
 	name, err := named("", cmp.Or(sf.Label, sf.Name))
 	if err != nil {
+		name, err = named(sf.Name, "")
+	}
+	if err != nil {
 		name, _ = named("", "Field "+Norm(sf.Name))
 	}
 	return name
@@ -1012,24 +1015,16 @@ func (c *Catalog) nearest(object, name string, there []bundle.Stage) string {
 	return best
 }
 
-// stageNamed is the one stage a name stands for. One that is called as others are goes by its key alone.
 func (c *Catalog) stageNamed(object, name string) *Stage {
-	var called []*Stage
-	name = strings.TrimSpace(name)
 	for _, p := range c.Pipelines {
 		if p.Object != object {
 			continue
 		}
 		for _, st := range p.Stages {
-			if strings.EqualFold(st.Key, name) {
+			if strings.EqualFold(st.Key, strings.TrimSpace(name)) {
 				return st
-			} else if strings.EqualFold(st.Name, name) {
-				called = append(called, st)
 			}
 		}
-	}
-	if len(called) == 1 {
-		return called[0]
 	}
 	return nil
 }
