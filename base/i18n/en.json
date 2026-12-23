@@ -2491,6 +2491,7 @@
   "pull.address": "That isn’t {system}’s own address.",
   "pull.answer_big": "{system} sent an answer over {most}, larger than any page is. Nothing more was read.",
   "pull.answer_unread": "{system} sent an answer {app} can’t read.",
+  "pull.begin": "Then begin",
   "pull.checking": "Checking the key",
   "pull.client_refused": "{system} refused the key: check the client’s identifier and secret, and that it may use the client credentials flow.",
   "pull.connect": "Connect and pull",

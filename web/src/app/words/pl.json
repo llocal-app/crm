@@ -2491,6 +2491,7 @@
   "pull.address": "To nie jest własny adres, który ma {system}.",
   "pull.answer_big": "Odpowiedź z {system} ma ponad {most}, więcej niż jakakolwiek strona. Nic więcej nie odczytano.",
   "pull.answer_unread": "{system} odpowiada czymś, czego {app} nie potrafi odczytać.",
+  "pull.begin": "Potem zacznij",
   "pull.checking": "Sprawdzanie klucza",
   "pull.client_refused": "{system} odrzuca klucz: sprawdź identyfikator i sekret klienta oraz to, czy może używać przepływu client credentials.",
   "pull.connect": "Połącz i pobierz",
