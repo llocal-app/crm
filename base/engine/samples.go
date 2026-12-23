@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/llocal-app/crm/base/bundle"
 	"github.com/llocal-app/crm/base/i18n"
 )
 
@@ -89,8 +90,9 @@ const asNew = "template"
 
 // BeginFrom makes what a bundle holds as though v had made it now, and nothing v couldn't make: what the company would have
 // more of (a field, a choice, a record of a kind v doesn't make) is an Admin's to begin. given is what its records lack, by
-// object and field; it says what came of each object. One row refused is all of it refused. Its flows are switched on where it says so.
-func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (map[string][]int64, error) {
+// object and field; it says what came of each object. One row refused is all of it refused. Its flows land switched off, and on
+// are those that were on where they come from, for whoever began it to switch on once it is theirs.
+func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map[string]map[string]string) (came map[string][]int64, on []int64, err error) {
 	admin := &Viewer{ID: v.ID, Name: v.Name, Admin: true, Through: v.Through}
 	id, err := e.atOnce(ctx, admin, asNew, raw, func(m *Mapping) error {
 		if more := m.brings(); len(more) > 0 && !v.Admin {
@@ -102,13 +104,13 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 		return nil
 	})
 	if id == 0 {
-		return nil, err
+		return nil, nil, err
 	}
 	r, failed := e.RunOf(ctx, id)
 	if failed != nil {
-		return nil, failed
+		return nil, nil, failed
 	}
-	came := map[string][]int64{}
+	came = map[string][]int64{}
 	if failed := Each(ctx, e.db, `SELECT o.name, r.id FROM external_ref x JOIN record r ON r.id = x.record_id JOIN _object o ON o.id = r.object_id WHERE x.import_run_id = ?`, []any{id}, func(rows *sql.Rows) error {
 		var object string
 		var record int64
@@ -116,7 +118,7 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 		came[object] = append(came[object], record)
 		return err
 	}); failed != nil {
-		return nil, errors.Join(err, failed)
+		return nil, nil, errors.Join(err, failed)
 	}
 	if err == nil && len(r.Summary.Check.Refused) > 0 {
 		first := r.Summary.Check.Refused[0]
@@ -128,11 +130,14 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 			err = onlyAnAdminBegins([]string{o.Label})
 		}
 	}
+	if err == nil {
+		on, err = e.wereOn(ctx, id, raw)
+	}
 	if err != nil {
 		if _, failed := e.UndoImport(ctx, admin, id); failed != nil {
-			return nil, errors.Join(err, failed)
+			return nil, nil, errors.Join(err, failed)
 		} else if failed := e.through(ctx, "import_undo", id); failed != nil {
-			return nil, errors.Join(err, failed)
+			return nil, nil, errors.Join(err, failed)
 		}
 	}
 	if failed := e.Write(ctx, importer(), func(w *Work) error {
@@ -144,10 +149,31 @@ func (e *Engine) BeginFrom(ctx context.Context, v *Viewer, raw []byte, given map
 		}
 		return w.Exec(`DELETE FROM external_ref WHERE ref LIKE ? || ':%'`, r.Source)
 	}); failed != nil {
-		return nil, errors.Join(err, failed)
+		return nil, nil, errors.Join(err, failed)
 	}
 	e.Changed(Event{Object: "catalog"})
-	return came, CmpErr(err, e.ForgetImport(ctx, admin, id))
+	return came, on, CmpErr(err, e.ForgetImport(ctx, admin, id))
+}
+
+func (e *Engine) wereOn(ctx context.Context, run int64, raw []byte) (on []int64, err error) {
+	b, err := bundle.Read(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, err
+	}
+	stage, err := e.Staging(run, false)
+	if err != nil {
+		return nil, err
+	}
+	defer stage.Close()
+	err = b.SetupRows("flow", 1, func(_ int64, row map[string]any) error {
+		if WholeNum(row["is_active"]) == 0 {
+			return nil
+		}
+		here, err := idsIn(ctx, stage, `SELECT new FROM setup_id WHERE tbl = 'flow' AND old = ?`, WholeNum(row["id"]))
+		on = append(on, here...)
+		return err
+	})
+	return on, err
 }
 
 func onlyAnAdminBegins(what []string) error {

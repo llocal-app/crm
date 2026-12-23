@@ -358,15 +358,22 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		if err := w.Exec(`UPDATE flow SET is_active = 1, version_id = ? WHERE id = ?`, f.version, id); err != nil {
 			return err
 		}
-		if clocked(f.trigger) {
-			if err := w.Exec(`INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
-				fmt.Sprint(id), w.Now, fmt.Sprintf(`{"at": %d}`, f.times.Last(w.e.Now(), c.zone).Unix())); err != nil {
-				return err
-			}
+		if err := e.wind(w.Ctx, w.Tx, f); err != nil {
+			return err
 		}
 		return w.Audit("flow", "changed", name, map[string]any{"id": id, "is_active": true, "version": f.number})
 	})
 	e.flows.Store(nil)
+	return err
+}
+
+// wind sets the clock going of a flow that starts by the time.
+func (e *Engine) wind(ctx context.Context, q Queryer, f *flow) error {
+	if !clocked(f.trigger) {
+		return nil
+	}
+	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at, progress) VALUES ('flow_clock', ?1, ?2, ?3) ON CONFLICT (kind, about) DO UPDATE SET run_at = ?2, failed_at = NULL, tries = 0, progress = ?3`,
+		fmt.Sprint(f.id), e.Stamp(), fmt.Sprintf(`{"at": %d}`, f.times.Last(e.Now(), e.Catalog().zone).Unix()))
 	return err
 }
 
