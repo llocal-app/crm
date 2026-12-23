@@ -123,10 +123,12 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	})
 	yours := []Approval{}
 	for i, a := range out {
-		if err != nil || !e.Sees(ctx, v, Event{a.Object, a.Record}) {
+		sees := err == nil && e.Sees(ctx, v, Event{a.Object, a.Record})
+		if err != nil || !sees && e.scoped[a.Object] != nil {
 			continue
+		} else if a.Name = e.Called(v, c.ByName[a.Object], a.Name); !sees {
+			a.Name = ""
 		}
-		a.Name = e.Called(v, c.ByName[a.Object], a.Name)
 		err = e.shown(ctx, v, &a, changes[i])
 		yours = append(yours, a)
 	}
@@ -177,16 +179,21 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id, coalesce(r.cause->>'by', ''), a.kind, a.round
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
 			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID, &machine, &kind, &round)
-		if err == nil && ((!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64))) {
-			err = sql.ErrNoRows
-		} else if err == nil {
-			// Who can't see it any more has no say in it.
-			_, err = w.Readable(record)
-		}
-		if err == sql.ErrNoRows || TurnedDown(err) {
-			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
+		none := Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
+		if err == sql.ErrNoRows || err == nil && (!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
+			return none
 		} else if err != nil {
 			return err
+		}
+		o, err := w.Kind(record)
+		if err != nil {
+			return err
+		}
+		// Where a scope says whose a record is, who can't see it any more has no say in it.
+		if w.e.scoped[o.Name] != nil {
+			if _, err := w.Readable(record); err != nil {
+				return CmpErr(turnedDown(err), none)
+			}
 		}
 		if state != "pending" {
 			return Refusing(409, i18n.T("approval.answered", "This was answered already."))
@@ -199,11 +206,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			record, answer, said, w.Now, v.ID, w.Through()); err != nil {
 			return err
 		}
-		if o, err := w.Kind(record); err != nil {
-			return err
-		} else {
-			w.Events = append(w.Events, Event{o.Name, record})
-		}
+		w.Events = append(w.Events, Event{o.Name, record})
 		if kind.Valid {
 			if err := w.hush("?", fmt.Sprint("approval:", id)); err != nil {
 				return err
