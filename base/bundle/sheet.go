@@ -394,7 +394,7 @@ type judge struct {
 	how                                        How
 	seen, days, moments                        int
 	notNumber, notBool, notEmail, notURL, long bool
-	notComma                                   bool
+	notComma, hasComma                         bool
 	notMonthFirst, notDayFirst, two            bool
 	said                                       map[string]bool
 	several, wordy                             bool
@@ -424,7 +424,8 @@ func (j *judge) see(c string) {
 		return
 	}
 	j.seen++
-	j.notNumber, j.notComma = j.notNumber || !numberLike.MatchString(c), j.notComma || !commaLike.MatchString(c)
+	j.notNumber = j.notNumber || !numberLike.MatchString(c)
+	j.notComma, j.hasComma = j.notComma || !commaLike.MatchString(c), j.hasComma || strings.Contains(c, ",")
 	reads := func(as func(How, string) (string, bool)) bool {
 		month, day := j.how, j.how
 		month.DayFirst, day.DayFirst = false, true
@@ -455,8 +456,8 @@ func (j *judge) see(c string) {
 	j.wordy = j.wordy || len(c) > shortWord
 }
 
-// comma is whether the column's numbers have a comma for their decimal mark.
-func (j *judge) comma() bool { return j.how.Comma && !j.notComma }
+// comma is whether the column's numbers have a comma for their decimal mark. Where none has one, 1.250 stays the number it always was.
+func (j *judge) comma() bool { return j.how.Comma && j.hasComma && !j.notComma }
 
 func (j *judge) kind() (kind string, dayFirst, unsure bool) {
 	days := !(j.notMonthFirst && j.notDayFirst)

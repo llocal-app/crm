@@ -200,7 +200,7 @@ func TestACSVIsASheet(t *testing.T) {
 		}
 		return nil
 	})
-	for file, want := range map[string]string{"Price;Of\n1.250,50;a\n0,125;b\n": "1250.50 0.125 ", "Price;Of\n1250.50;a\n0.125;b\n": "1250.50 0.125 ", "Price,Of\n\"1,250\",a\n": "1,250 "} {
+	for file, want := range map[string]string{"Price;Of\n1.250,50;a\n0,125;b\n": "1250.50 0.125 ", "Price;Of\n1.250;a\n0.125;b\n": "1.250 0.125 ", "Price,Of\n\"1,250\",a\n": "1,250 "} {
 		got := ""
 		if s, err := sheetOf(t, "Prices.csv", file); err != nil || s.About().Objects[0].Fields[0].Type != "number" {
 			t.Errorf("%q isn't a sheet of numbers: %v", file, err)
