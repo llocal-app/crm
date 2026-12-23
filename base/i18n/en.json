@@ -1872,6 +1872,7 @@
   "mail.file_unkept": "{name} was not kept. {why}",
   "mail.files_most": "{name} was not kept: more files than {app} keeps in a day came by mail.",
   "mail.files_not_theirs": "{name} was not kept: whoever sent it can't add files here.",
+  "mail.heavy": "These files come to {size}, and a letter carries 25 MB. Leave some out, or send a link.",
   "mail.no_road": "{app} has no way to send mail yet: connect a mailbox first.",
   "mail.not_allowed": "Only an Admin allows letters to {address}, outside the company.",
   "mail.not_listed": "That address isn’t on the list.",

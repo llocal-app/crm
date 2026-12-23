@@ -1872,6 +1872,7 @@
   "mail.file_unkept": "{name}: plik nie został zachowany. {why}",
   "mail.files_most": "{name}: plik nie został zachowany, bo jednego dnia pocztą przyszło więcej plików, niż przechowuje {app}.",
   "mail.files_not_theirs": "{name}: plik nie został zachowany, bo nadawca nie może tu dodawać plików.",
+  "mail.heavy": "Te pliki mają razem {size}, a list mieści 25 MB. Zostaw część albo wyślij link.",
   "mail.no_road": "{app} nie ma jeszcze jak wysyłać poczty: najpierw połącz skrzynkę.",
   "mail.not_allowed": "Tylko administrator pozwala na listy pod adres {address}, poza firmą.",
   "mail.not_listed": "Tego adresu nie ma na liście.",

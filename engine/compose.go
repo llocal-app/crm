@@ -458,6 +458,9 @@ func (w *work) compose(from string, to, cc []string, subject, body string, files
 	raw, _ := json.Marshal(append([]int64{}, files...))
 	toJSON, _ := json.Marshal(to)
 	ccJSON, _ := json.Marshal(append([]string{}, cc...))
+	if err := w.Carries(files); err != nil {
+		return 0, err
+	}
 	return item, w.Exec(`INSERT INTO outbox (purpose, mailbox_id, from_address, user_id, to_addresses, cc_addresses, subject, body, file_ids, reply_to_ref, item_id, created_at, send_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?)`, purpose, box, from, w.Me(), string(toJSON), string(ccJSON), strings.Join(strings.Fields(subject), " "), body, string(raw), replyRef, item, w.Now, at.UTC().Format(base.Stamp))
 }

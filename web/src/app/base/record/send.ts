@@ -2,7 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ApplicationRef, Component, ComponentRef, EnvironmentInjector, Service, createComponent, inject, signal } from '@angular/core';
 import { Observable, ReplaySubject, firstValueFrom, takeUntil } from 'rxjs';
 import { t } from '../i18n';
-import { Glyph } from '../marks/marks-shell';
+import { Glyph } from '../marks/marks';
 import type { FileInfo } from './api';
 
 interface Upload { id: string; received_bytes: number; total_bytes: number; file?: FileInfo }
@@ -66,8 +66,8 @@ export class Sending {
   template: `
     @for (g of sending.going(); track g.id) {
       <div class="toast">
-        <p><span class="n">{{ g.name }}</span><span class="bar" role="progressbar" [attr.aria-label]="g.name" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pct(g)" [class.waits]="g.waits"><i [style.width.%]="g.part * 100"></i></span></p>
-        <span class="of">{{ g.waits ? t('upload.waits', 'Waiting for the connection') : t('audit.percent', '{n}%', { n: pct(g) }) }}</span>
+        <p><span class="n">{{ g.waits ? t('upload.waits', 'Waiting for the connection') : g.name }}</span><span class="bar" role="progressbar" [attr.aria-label]="g.name" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pct(g)" [class.waits]="g.waits"><i [style.width.%]="g.part * 100"></i></span></p>
+        <span class="of">{{ t('audit.percent', '{n}%', { n: pct(g) }) }}</span>
         <button type="button" class="btn icon" [attr.aria-label]="t('upload.stop', 'Stop adding {name}', { name: g.name })" (click)="g.stop()"><app-i m="close" [s]="18" /></button>
       </div>
     }`,
