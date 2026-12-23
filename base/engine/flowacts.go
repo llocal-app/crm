@@ -266,6 +266,7 @@ func doMail(d *Doing) error {
 		}
 	}
 	d.out.idle = len(wrote) == 0
+	d.out.d.Wrong = len(no) > 0 || d.out.idle && len(not) > 0
 	d.Tells(i18n.T("flow.did.mail", "{dry, select, yes {Would write to} other {Wrote to}} {who}", "who", Listed(wrote)))
 	if len(not) > 0 {
 		d.Tells(i18n.T("flow.did.mail_not", "{dry, select, yes {Would write to} other {Wrote to}} {who}. Not to {not}: it is not theirs to read, or no Admin allows letters there", "who", Listed(wrote), "not", Listed(not)))
