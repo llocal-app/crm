@@ -41,7 +41,6 @@ export class LinkedApi {
   /** Whether the person may open an app: the host names only those to them. */
   opens(slug: string) { return this.places().some(p => p.slug === slug); }
 
-  bind(object: string, id: number, app: string, kind: string, there: number) { return firstValueFrom(this.http.post<There>(`/api/linked/${object}/${id}`, { app, kind, there })); }
   /** With no record there, it clears away what is linked no more. */
   part(object: string, id: number, app: string, kind: string, there = 0) { return firstValueFrom(this.http.post(`/api/linked/${object}/${id}/part`, { app, kind, there })); }
   findThere(app: string, kind: string, q: string) { return firstValueFrom(this.http.get<There[]>('/api/linked/find', { params: { app, kind, q } })); }
