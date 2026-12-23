@@ -109,7 +109,7 @@ func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 		} else if err != nil {
 			return nil, err
 		}
-		if slices.Contains(raw.LabelIDs, "DRAFT") || slices.Contains(raw.LabelIDs, "CHAT") {
+		if slices.ContainsFunc(raw.LabelIDs, func(l string) bool { return slices.Contains(notMail, l) }) {
 			continue
 		}
 		m := Message{Key: raw.ID, Thread: "gmail:" + raw.ThreadID, URL: "https://mail.google.com/mail/?authuser=" + url.QueryEscape(g.address) + "#all/" + raw.ThreadID, Headers: map[string]string{},
@@ -131,6 +131,8 @@ func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 				m.InReplyTo = v
 			case "references":
 				m.References = strings.Fields(v)
+			case "reply-to":
+				m.ReplyTo = v
 			case "auto-submitted", "precedence", "x-autoreply", "x-autorespond", "x-loop", "list-id", "list-unsubscribe":
 				m.Headers[h.Name] = v
 			case "content-type":
@@ -169,7 +171,10 @@ func (g gmail) messages(ctx context.Context, ids []string) ([]Message, error) {
 	return out, nil
 }
 
-var filedUnder = []string{"CATEGORY_UPDATES", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS"}
+var (
+	notMail    = []string{"DRAFT", "CHAT", "SPAM", "TRASH"}
+	filedUnder = []string{"CATEGORY_UPDATES", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_FORUMS"}
+)
 
 func unbase(data string) string {
 	raw, err := base64.URLEncoding.DecodeString(data)
@@ -233,7 +238,28 @@ func (u *untilQuote) Read(p []byte) (int, error) {
 	return n, nil
 }
 
+func (g gmail) SendsAs(ctx context.Context) ([]SendsAs, error) {
+	var l struct {
+		SendAs []struct {
+			SendAsEmail, DisplayName, VerificationStatus string
+			IsPrimary, IsDefault                         bool
+		}
+	}
+	err := g.e.Call(ctx, g.c, "GET", gmailAPI+"/settings/sendAs", nil, &l)
+	var out []SendsAs
+	for _, a := range l.SendAs {
+		if address := strings.ToLower(a.SendAsEmail); (a.IsPrimary || a.VerificationStatus == "accepted") && EmailForm.MatchString(address) {
+			out = append(out, SendsAs{address, a.DisplayName, a.IsDefault})
+		}
+	}
+	return out, err
+}
+
 func (g gmail) Send(ctx context.Context, m Message) (string, error) {
+	// Gmail sends it under an id of its own, and a relay behind it under a third. This one an answer names whichever it answers.
+	if len(m.References) == 0 {
+		m.References = []string{m.ID}
+	}
 	thread := ""
 	if m.InReplyTo != "" {
 		var l struct{ Messages []struct{ ThreadID string } }

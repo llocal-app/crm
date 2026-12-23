@@ -32,7 +32,7 @@ type Outgoing struct {
 	Purpose                             string
 	Mail                                Message
 	tries                               int
-	files                               string
+	files, from                         string
 	mailbox, user, item, reader, record sql.NullInt64
 	notice, about, flow                 sql.NullInt64
 	told                                []int64
@@ -55,6 +55,7 @@ func (e *Engine) mail() {
 	e.mailSystems()
 	e.Sending(e.unseen)
 	e.Sending(e.astray)
+	e.Sending(e.disowned)
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
 }
 
@@ -102,12 +103,12 @@ func (e *Engine) sendMail(ctx context.Context, j *Job) error {
 
 func (e *Engine) outgoing(ctx context.Context) ([]*Outgoing, error) {
 	var out []*Outgoing
-	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''),
+	err := Each(ctx, e.db, `SELECT o.id, o.tries, o.purpose, o.mailbox_id, o.user_id, o.item_id, o.to_addresses, o.cc_addresses, o.bcc_addresses, o.subject, o.body, o.body_html, o.file_ids, coalesce(o.reply_to_ref, ''), coalesce(o.from_address, ''),
 		n.user_id, n.record_id, n.id, o.record_id, o.flow_id FROM outbox o LEFT JOIN notification n ON n.id = o.notification_id WHERE o.state = 'waiting' AND o.send_at <= ? ORDER BY o.send_at, o.id LIMIT 50`,
 		[]any{e.Stamp()}, func(rows *sql.Rows) error {
 			o := &Outgoing{Mail: Message{Headers: map[string]string{}}}
 			var to, cc, bcc string
-			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
+			if err := rows.Scan(&o.ID, &o.tries, &o.Purpose, &o.mailbox, &o.user, &o.item, &to, &cc, &bcc, &o.Mail.Subject, &o.Mail.Text, &o.Mail.HTML, &o.files, &o.Mail.InReplyTo, &o.from, &o.reader, &o.record, &o.notice, &o.about, &o.flow); err != nil {
 				return err
 			}
 			o.Mail.Subject, o.Mail.InReplyTo = strings.Join(strings.Fields(o.Mail.Subject), " "), messageOf(o.Mail.InReplyTo)
@@ -198,8 +199,16 @@ func (e *Engine) dress(ctx context.Context, o *Outgoing, b *Box) error {
 	m.Date = e.Now()
 	if b == nil {
 		m.ID, m.Headers["Auto-Submitted"] = MessageID(""), "auto-generated"
-	} else if m.ID, m.From = MessageID(b.Address), b.Address; b.Kind != "personal" {
-		m.Headers["X-Loop"], m.Headers["Auto-Submitted"] = b.Address, "no"
+	} else {
+		var name string
+		if err := e.db.QueryRowContext(ctx, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, '') FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
+			WHERE m.id = ? ORDER BY a.address = ? DESC, m.kind = 'personal' AND a.is_default DESC, a.address = m.address DESC LIMIT 1`, b.ID, o.from).Scan(&m.From, &name); err != nil {
+			return err
+		}
+		m.ID, m.Name = MessageID(m.From), cmp.Or(m.Name, name)
+		if b.Kind != "personal" {
+			m.Headers["X-Loop"], m.Headers["Auto-Submitted"] = b.Address, "no"
+		}
 	}
 	var files []int64
 	if err := json.Unmarshal([]byte(o.files), &files); err != nil {
@@ -257,7 +266,7 @@ func (e *Engine) went(ctx context.Context, o *Outgoing, went string, failed erro
 	}
 	// The system may send it with a Message-ID of its own: that is what a reply names.
 	if ref := MailRef(went); ref != "" && ref != MailRef(o.Mail.ID) {
-		if _, err := e.db.ExecContext(ctx, `UPDATE item SET ref = ?1, ref_key = ?2 WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)`, ref, RefKey(ref), o.item); err != nil {
+		if _, err := e.db.ExecContext(ctx, `UPDATE item SET ref = ?1, ref_key = ?2, first_key = ref_key WHERE id = ?3 AND NOT EXISTS (SELECT 1 FROM item WHERE ref_key = ?2)`, ref, RefKey(ref), o.item); err != nil {
 			return err
 		}
 	}
