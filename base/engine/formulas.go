@@ -69,6 +69,10 @@ func (a formulas) Fields(object string) []formula.Field {
 		all = append(slices.DeleteFunc(slices.Clone(all), func(f *Field) bool { return f.Name == a.with.Name }), a.with)
 	}
 	for _, f := range all {
+		// What each reader is told for themselves is no part of what is worked out for all.
+		if f.bond != nil {
+			continue
+		}
 		ff := formula.Field{Name: f.Name, Alias: f.Alias, Label: f.Label, Custom: f.Custom, Formula: f.Formula}
 		switch as := f.As(); as {
 		case "number", "decimal", "duration":

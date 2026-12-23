@@ -147,7 +147,7 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
                     <ng-container *ngTemplateOutlet="saidLine; context: { $implicit: r }" />
                   </td>
                   <td class="dq-c"><span class="dq-1">{{ customer(r) }}</span>@if (customer(r) !== r['account_id.name'] && r['account_id.name']) {<span class="dq-2 meta">{{ r['account_id.name'] }}</span>}</td>
-                  <td class="dq-st"><app-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</app-status></td>
+                  <td class="dq-st"><app-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</app-status>@if (fix(r); as said) {<span class="dq-2 meta" [class.dq-fix]="r['fix'] === 'out'">{{ said }}</span>}</td>
                   @if (owned()) {
                     <td class="dq-o">
                       @if (r['_may']?.change) {
@@ -185,6 +185,7 @@ interface Band { key: 'late' | 'soon' | 'later' | 'open' | 'waiting' | 'all'; la
                 </span>
                 <ng-container *ngTemplateOutlet="saidLine; context: { $implicit: r }" />
                 <span class="dq-l3"><span>{{ [customer(r), customer(r) !== r['account_id.name'] ? r['account_id.name'] : ''].filter(truthy).join(' · ') || called(r['number']) }}</span>
+                  @if (fix(r); as said) {<span class="meta" [class.dq-fix]="r['fix'] === 'out'">{{ said }}</span>}
                   @if (r['waits']; as w) {<span class="dq-waits">{{ waitsSaid(w) }}</span>} @else if (skillsOf(r); as k) {<app-skill class="dq-sk">{{ k.shown }}</app-skill>}
                   @if (owned() && !takeable(r)) {<span class="dq-who"><app-face [name]="r['owner_id.name'] ?? r['owner_team_id.name']" size="sm" [team]="!r['owner_id.name'] && !!r['owner_team_id.name']" />{{ first(ownerName(r)) }}</span>}
                   <app-status [tone]="api.tone(r['stage_id'])">{{ r['stage_id.name'] }}</app-status>
@@ -314,6 +315,7 @@ export class Desk {
     mine: t('desk.end_mine', 'All caught up after these'), unassigned: t('desk.end_unassigned', 'Every other case has someone'), open: t('desk.end_open', 'No other case is open'),
     skills: t('desk.end_skills', 'Every other case needs a skill you don’t hold, or has someone'),
     breaching: t('desk.end_breaching', 'Nothing else is late, or within four hours of it'), solved: t('desk.end_solved', 'Solved in the last 7 days'),
+    fixed: t('desk.end_fixed', 'No other open case has its fix out'),
   }));
 
   protected readonly views = signal<CaseView[]>([]);
@@ -353,6 +355,8 @@ export class Desk {
     const asked = this.view() ?? (this.api.browser ? localStorage.getItem('crm.desk') : null) ?? '';
     return asked === 'held' || this.shown().some(v => v.name === asked) ? asked : (this.shown()[0]?.name ?? 'open');
   });
+  /** What support has to say to the customer: the fix is out, or none is coming. */
+  protected fix(r: Rec) { return ['out', 'dropped'].includes(r['fix']) ? t('desk.fix', '{how, select, out {Fix is out} other {No fix coming}}', { how: r['fix'] }) : ''; }
   protected readonly label = computed(() => this.views().find(v => v.name === this.current())?.label ?? 'Cases');
   /** A view of cases to work through: every one but what is already solved. */
   protected readonly workable = computed(() => !['solved', 'held'].includes(this.current()));

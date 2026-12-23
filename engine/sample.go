@@ -20,7 +20,10 @@ import (
 // While it is in, no move begins: what a company moves in is never mixed with it.
 
 func (e *Engine) alderwood() {
-	e.Demo(base.Demo{Held: []string{"account", "contact", "lead", "opportunity", "case"}, Write: writeSample})
+	e.Demo(base.Demo{Held: []string{"account", "contact", "lead", "opportunity", "case"}, Write: writeSample, Linked: []base.Pairing{
+		{Object: "case", Title: "Two invoices for one order", App: tracker, Kind: issue, Words: "Two copies of invoices"},
+		{Object: "case", Title: "Can’t change the delivery date online", App: tracker, Kind: issue, Words: "Error after changing delivery dates"},
+	}})
 }
 
 // writeSample writes the sample company as a bundle, dated around now in the company's time.
@@ -232,6 +235,10 @@ func writeSample(out *bytes.Buffer, c *base.Catalog, v *base.Viewer, now time.Ti
 			"The reach-in on the prep line is at 46°F and climbing.", "A fan motor had failed. Replaced on site the same afternoon; it holds 36°F."},
 		{"k10", "Training for the new combi oven", "a2", "c4", "Normal", "new", "Web", "Task", 0.7, "",
 			"Could someone show the evening crew how to run the new combi?", ""},
+		{"k11", "Two invoices for one order", "a6", "c9", "High", "open", "Web", "Problem", 29, "",
+			"We ordered the door gaskets once on the web shop, and two invoices came, each for the full amount.", ""},
+		{"k12", "Can’t change the delivery date online", "a8", "c11", "Normal", "pending", "Email", "Problem", 74, "",
+			"I moved the delivery to Friday on the web shop and got an error. Now the order shows no date at all.", "Thank you, we see it too. Friday is booked for you by hand while this is mended."},
 	}
 	item := func(id, kind, direction, subject, body string, when time.Time, on ...string) {
 		fields := map[string]any{"kind": kind, "occurred_at": utc(when), "subject": subject, "body": body}

@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
-import { Api } from '../api';
+import { Api, linkedApps } from '../api';
 import { parts, slot, t } from '../i18n';
 import { Add, Glyph, Late, Tile } from '../marks/marks';
 import { Hold } from '../marks/hold';
@@ -156,7 +156,7 @@ export class FlowRail {
 
   protected readonly offered = computed(() => {
     const object = this.draft.spec()?.object, about = ['assign', 'comment', 'watch', 'unwatch', 'set', 'clone', 'link', 'unlink', 'delete', 'ask'];
-    const all = kinds().filter(k => !k.old && (object || !about.includes(k.do)) && (!k.on || k.on.includes(object ?? '')));
+    const all = kinds().filter(k => !k.old && (k.do !== 'elsewhere' || linkedApps().length) && (!k.app || linkedApps().some(a => a.slug === k.app)) && (object || !about.includes(k.do)) && (!k.on || k.on.includes(object ?? '')));
     return groups().map(g => [g[1], all.filter(k => k.group === g[0])] as const);
   });
   protected inEach() { return this.into.length > 0 && this.draft.tree().all.some(r => r.step.do === 'each' && r.at.every((x, n) => this.into[n] === x)); }

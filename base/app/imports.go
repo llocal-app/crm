@@ -158,6 +158,10 @@ func (a *App) importRoutes(on shared) {
 		return a.E.ImportRefused(r.Context(), v, ID(r), out)
 	}))
 	on.Post("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.LoadSample(r.Context(), v) }))
+	on.Post("/api/setup/sample/link", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		linked, err := a.E.LinkSample(r.Context(), v)
+		return map[string]int{"linked": linked}, err
+	}))
 	on.Delete("/api/setup/sample", a.As(func(v *engine.Viewer, r *http.Request) (any, error) { return a.E.RemoveSample(r.Context(), v) }))
 	on.Get("/api/setup/export", a.Stream(func(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 		sheets := r.URL.Query().Get("as") == "csv"

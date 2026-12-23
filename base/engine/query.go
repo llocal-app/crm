@@ -210,6 +210,10 @@ func (s *Select) value(n *node, f *Field) string {
 	switch {
 	case f.IsName && !n.o.unregistered():
 		return n.rec + ".name"
+	case f.bond != nil && f.Name == f.bond.Stands:
+		return s.stands(f.bond, n.rec)
+	case f.bond != nil:
+		return s.waits(f.bond, n.rec)
 	case f.Type != "formula":
 		return s.column(n, f)
 	case f.parsed == nil:
@@ -961,6 +965,9 @@ func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer,
 }
 
 func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
+	if of, bound := strings.CutPrefix(ev.Object, "bond "); bound {
+		return e.seesBond(ctx, v, of, ev.ID)
+	}
 	c := e.Catalog()
 	o := c.ByName[ev.Object]
 	own, signal := e.signals[ev.Object]

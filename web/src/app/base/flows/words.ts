@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { Api, Field, Filter, Obj } from '../api';
+import { Api, Field, Filter, Obj, linkedApps } from '../api';
 import { hourOf, list, money, num } from '../format';
 import { Args, Part, parts, slot, t } from '../i18n';
 import { words as filtered } from '../list/filters';
@@ -311,6 +311,7 @@ export function does(api: Api, spec: FlowSpec, s: Step, names: Names, brief = fa
     case 'branch': return s.if?.trim() ? condition(api, spec.object, s.if) : [need(t('flow.say_condition', 'Write the condition'))];
     case 'ask': return told({ whom: whom(s, names, api, its) }, at => parts('flow.says.ask', '{whom} to approve', at));
     case 'call': return [s.webhook ? chip(names.webhook(s.webhook)) : need(t('flow.need.address', 'Choose an address'))];
+    case 'elsewhere': return s['tool'] ? told({ what: chip(s['title']), there: txt(linkedApps().find(a => a.slug === s['app'])?.name ?? s['app']) }, at => parts('flow.says.elsewhere', '{what} in {there}', at)) : [need(t('flow.need.tool', 'Choose what to do there'))];
   }
   return ownStep(s.do)?.says(s, { name: names.own(s.do), names, api, object: its, brief }) ?? [];
 }

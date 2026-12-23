@@ -123,9 +123,11 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 						t.Errorf("a %s shared with %s was thrown away by %s", kind, x.what, who.name)
 					}
 				}
+				// Dee can't open the dock the plan is part of, so nothing names it to them, however it is shared.
+				named := want != "" && (kind != "plan" || who != dee)
 				for road, open := range roads[kind] {
-					if open(who, thing) != (want != "") {
-						t.Errorf("a %s shared with %s, %s, for %s: open is %t", kind, x.what, road, who.name, want == "")
+					if open(who, thing) != named {
+						t.Errorf("a %s shared with %s, %s, for %s: open is %t", kind, x.what, road, who.name, !named)
 					}
 				}
 				star, _ := h.try(who, "", "POST", "/api/shared/"+kind+"/"+thing+"/star", nil, nil)
@@ -133,8 +135,8 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 				if (star == 204) != (want != "") || (share == 200) != (want != "") || want != "" && !strings.Contains(said, `"is_starred":true`) {
 					t.Errorf("a %s shared with %s, for %s: starred %d, read %d %s", kind, x.what, who.name, star, share, said)
 				}
-				if page := map[string]string{"dashboard": "/dashboards/", "plan": "/plans/"}[kind]; page != "" && has("/api/starred", `"name":"`+page+`ID"`)(who, thing) != (want != "") {
-					t.Errorf("a %s shared with %s, for %s: among the starred is %t", kind, x.what, who.name, want == "")
+				if page := map[string]string{"dashboard": "/dashboards/", "plan": "/plans/"}[kind]; page != "" && has("/api/starred", `"name":"`+page+`ID"`)(who, thing) != named {
+					t.Errorf("a %s shared with %s, for %s: among the starred is %t", kind, x.what, who.name, !named)
 				}
 				wants := map[string]int{"": http.StatusNotFound, opens: http.StatusForbidden, changes: http.StatusOK}[want]
 				again, _ := h.try(who, "", "PUT", "/api/shared/"+kind+"/"+thing, nil, map[string]any{"shared": x.shared})

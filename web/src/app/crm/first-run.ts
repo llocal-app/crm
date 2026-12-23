@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Api, refusal } from '../base/api';
 import { t } from '../base/i18n';
 import { Glyph, Late } from '../base/marks/marks';
+import { SetupApi } from '../base/setup/api';
 
 /**
  * Home with nothing in it: one picture, a line and three buttons. The picture, left to right:
@@ -38,6 +39,7 @@ import { Glyph, Late } from '../base/marks/marks';
 })
 export class FirstRun {
   protected readonly api = inject(Api);
+  private readonly setup = inject(SetupApi);
   protected readonly t = t;
   readonly lead = output();
   protected readonly trying = signal(false);
@@ -47,7 +49,7 @@ export class FirstRun {
     this.trying.set(true);
     this.failed.set('');
     try {
-      await this.api.loadSample();
+      await this.setup.loadSample();
     } catch (e) {
       this.failed.set(refusal(e).lines.map(l => l.text).join(' '));
       this.trying.set(false);

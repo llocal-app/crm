@@ -41,5 +41,6 @@
       "about": "Reads what everyone can read",
       "default": true
     }
-  ]
+  ],
+  "link_roles": ["support"]
 }

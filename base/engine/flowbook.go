@@ -75,6 +75,10 @@ func (e *Engine) Flows(ctx context.Context, v *Viewer, place int64) ([]Flow, err
 	out := []Flow{}
 	err := Each(ctx, e.db, flowsSQL+where+` ORDER BY f.name COLLATE NOCASE`, args, func(rows *sql.Rows) error {
 		f, err := scanFlow(rows)
+		// One that starts on what an app tells is nothing to offer while no such app is linked.
+		if app := e.flowTriggers[f.Trigger].App; err == nil && f.Template != nil && f.Live == nil && app != "" && e.sibling(app) == nil {
+			return nil
+		}
 		if !v.Admin && len(f.Within) == 0 {
 			f = Flow{ID: f.ID, Name: f.Name, Object: f.Object, On: f.On, Trigger: f.Trigger, Template: f.Template, Live: f.Live}
 		}
@@ -129,7 +133,10 @@ func (e *Engine) TakeReady(ctx context.Context, v *Viewer, key string, spec Flow
 		ready.Within = spec.Within
 		spec = ready
 	}
-	return id, e.Write(ctx, v, func(w *Work) error {
+	if err := e.follows(ctx, v, spec); err != nil {
+		return 0, err
+	}
+	return id, e.Write(context.WithValue(ctx, opened{}, true), v, func(w *Work) error {
 		w.Join()
 		spec.Ready = key
 		if id, err = e.SaveFlow(w.Ctx, v, spec); err != nil {
@@ -201,12 +208,18 @@ func (s FlowSpec) row() []any {
 }
 
 func (e *Engine) ReadyFlow(key string, spec FlowSpec) {
-	e.flowsReady = append(e.flowsReady, readyFlow{key, spec})
+	e.flowsReady = append(e.flowsReady, readyFlow{key: key, spec: spec})
+}
+
+// ReadyOn is a ready-made flow that is on from the first, until an Admin switches it off.
+func (e *Engine) ReadyOn(key string, spec FlowSpec) {
+	e.flowsReady = append(e.flowsReady, readyFlow{key, spec, true})
 }
 
 type readyFlow struct {
 	key  string
 	spec FlowSpec
+	on   bool
 }
 
 func (e *Engine) layFlows(ctx context.Context) error {
@@ -215,6 +228,9 @@ func (e *Engine) layFlows(ctx context.Context) error {
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
 		for _, r := range e.flowsReady {
+			if app := e.flowTriggers[r.spec.Trigger].App; app != "" && e.sibling(app) == nil {
+				continue
+			}
 			var object any
 			if r.spec.Object != "" {
 				o, err := w.C.Object(r.spec.Object)
@@ -233,7 +249,13 @@ func (e *Engine) layFlows(ctx context.Context) error {
 				WHERE created_by IS NULL`, append([]any{r.key}, r.spec.row()...)...); err != nil {
 				return err
 			}
+			if r.on {
+				if err := w.Exec(`UPDATE flow SET is_active = 1, version_id = (SELECT id FROM flow_version WHERE flow_id = flow.id AND number = 1) WHERE template = ? AND version_id IS NULL`, r.key); err != nil {
+					return err
+				}
+			}
 		}
+		w.e.flows.Store(nil)
 		return nil
 	})
 }
@@ -241,6 +263,9 @@ func (e *Engine) layFlows(ctx context.Context) error {
 func (e *Engine) SaveFlow(ctx context.Context, v *Viewer, spec FlowSpec) (id int64, err error) {
 	if v == nil || !v.Admin && len(spec.Within) == 0 && spec.ID == 0 || !v.Admin && e.flowPlaces == nil {
 		return 0, Refusing(403, i18n.T("flow.admin_saves", "Only an Admin saves flows."))
+	}
+	if err := e.follows(ctx, v, spec); err != nil {
+		return 0, err
 	}
 	c := e.Catalog()
 	err = e.Write(ctx, v, func(w *Work) error {
@@ -334,6 +359,11 @@ func (e *Engine) SwitchFlow(ctx context.Context, v *Viewer, id int64, on bool, n
 		return Refusing(403, i18n.T("flow.admin_switches", "Only an Admin switches flows on and off."))
 	}
 	c := e.Catalog()
+	if f, _, err := e.version(ctx, e.Reader(ctx), c, id, number); on && err == nil {
+		if err := e.follows(ctx, v, f.spec); err != nil {
+			return err
+		}
+	}
 	err := e.Write(ctx, v, func(w *Work) error {
 		if _, err := e.flowOf(w.Ctx, w.Tx, v, id, !on); err != nil {
 			return err

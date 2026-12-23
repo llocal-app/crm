@@ -664,7 +664,7 @@ export class List {
   protected async save(pop: Pop) {
     const v = this.current()!, view = { name: this.viewName().trim(), is_mine: true, shared: this.sharing(), ...this.shape(v) };
     try {
-      const id = await this.api.saveView(this.object(), view);
+      const id = await this.lists.saveView(this.object(), view);
       pop.close();
       this.toasts.show(t('list.saved_view', 'Saved the view “{name}”', { name: view.name }));
       this.pick({ ...v, id });
@@ -678,7 +678,7 @@ export class List {
     const v = this.current()!;
     this.savingNow.set(true);
     try {
-      await this.api.saveView(this.object(), { id: v.id, name: v.name, is_mine: v.is_mine, ...this.shape(v) });
+      await this.lists.saveView(this.object(), { id: v.id, name: v.name, is_mine: v.is_mine, ...this.shape(v) });
       this.toasts.show(t('list.updated_view', 'Updated “{name}”', { name: v.name }));
       this.pick(v);
     } catch (e) {

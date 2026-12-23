@@ -21,9 +21,12 @@ import (
 )
 
 type Demo struct {
-	Held  []string
-	Write func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
+	Held   []string
+	Write  func(out *bytes.Buffer, c *Catalog, v *Viewer, now time.Time) error
+	Linked []Pairing
 }
+
+type Pairing struct{ Object, Title, App, Kind, Words string }
 
 const SampleTag = "Sample"
 
@@ -83,6 +86,35 @@ func (e *Engine) LoadSample(ctx context.Context, v *Viewer) (*ImportRun, error) 
 	}
 	e.Changed(Event{Object: "catalog"})
 	return e.RunOf(ctx, id)
+}
+
+func (e *Engine) LinkSample(ctx context.Context, v *Viewer) (linked int, err error) {
+	if err := OnlyAdmin(v); err != nil {
+		return 0, err
+	}
+	if _, state, err := e.SampleState(ctx); err != nil || state != "done" {
+		return 0, err
+	}
+	for _, p := range e.demo.Linked {
+		if e.sibling(p.App) == nil {
+			continue
+		}
+		here, err := e.List(ctx, v, Query{Object: p.Object, Fields: []string{"id"}, Filters: []Filter{{e.Catalog().ByName[p.Object].title.Name, "=", p.Title}}, Tag: SampleTag, Limit: 1})
+		if err != nil {
+			return linked, err
+		}
+		there, err := e.FindThere(ctx, v, p.App, p.Words, p.Kind)
+		if err != nil {
+			return linked, err
+		}
+		if i := slices.IndexFunc(there, func(x LinkedRecord) bool { return x.Sample && x.Tone != "done" }); i >= 0 && len(here.Records) > 0 {
+			if _, err := e.Bind(ctx, v, p.Object, Num(here.Records[0]["id"]), p.App, p.Kind, there[i].ID); err != nil {
+				return linked, err
+			}
+			linked++
+		}
+	}
+	return linked, nil
 }
 
 // asNew is the kind of a move that begins something of the app's own, which nothing here remembers as a move once it is in.

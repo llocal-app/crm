@@ -10,6 +10,7 @@ import {
   About, AccessSettings, AgentSetup, AuditLine, Company, Flow, Run, SetupApi, SetupPipeline, Storage, Stuck, Waiting, Work,
   bytes, near, runDots, runEnded, share, used,
 } from './api';
+import { RecordApi } from '../record/api';
 import { tell } from './tell';
 import { Shell } from '../shell/shell';
 import { SameTile } from '../same/setup';
@@ -215,6 +216,7 @@ export class Setup {
   protected readonly api = inject(Api);
   private readonly shell = inject(Shell);
   private readonly setup = inject(SetupApi);
+  private readonly records = inject(RecordApi);
   private readonly same = inject(Same);
   protected readonly own = own();
   protected readonly app = app;
@@ -310,7 +312,7 @@ export class Setup {
     this.read('company', s.company());
     this.read('audit', s.audit());
     this.read('removed', s.removed());
-    this.read('bin', this.api.bin());
+    this.read('bin', this.records.bin());
     this.read('about', s.about());
     this.read('agent', s.agent());
   }

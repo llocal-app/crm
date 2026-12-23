@@ -537,7 +537,7 @@ func (x *exporter) beside(o *Object, at map[int64]*bundle.Line) error {
 			maps.Copy(at[id].Fields, more)
 		}
 	}
-	return Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, field_id, event, old_value, new_value, changed_at, changed_by, through FROM field_history WHERE record_id IN (%s) ORDER BY record_id, changed_at, id`, ids), nil, func(rows *sql.Rows) error {
+	return Each(x.ctx, x.e.db, fmt.Sprintf(`SELECT record_id, field_id, event, old_value, new_value, changed_at, changed_by, through FROM field_history WHERE record_id IN (%s) AND event <> 'bond' ORDER BY record_id, changed_at, id`, ids), nil, func(rows *sql.Rows) error {
 		var record int64
 		var field sql.NullInt64
 		var event string

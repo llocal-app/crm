@@ -9,6 +9,8 @@ import (
 
 	"github.com/llocal-app/crm/base/engine"
 	"github.com/llocal-app/crm/base/i18n"
+
+	"llocal.app/kit"
 )
 
 type Place struct {
@@ -187,6 +189,21 @@ func (a *App) find(c *engine.Catalog, typed string, admin bool, lang string, the
 		found = append(found, p)
 	}
 	return append(found, later...)
+}
+
+// foundRoutes is the search that llocal, linked apps and agents ask: records alone, best first, each with its page.
+func (a *App) foundRoutes(on shared) {
+	on.Get("/api/found", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		q, limit := r.URL.Query(), int(Query(r, "limit"))
+		if limit < 1 || limit > 50 {
+			limit = 20
+		}
+		return a.E.Found(r.Context(), v, q.Get("q"), q.Get("object"), q.Get("names") == "true", limit, a.Lang(r, v))
+	}))
+	on.Tool("GET /api/found", kit.Tool{Name: "search", Title: "Search {app}",
+		Description: "Records of any object whose name or searchable fields have all the words given, best first: each one's id, object, title, address (its page here) and a line that says which it is. A numbered record's number, as 529 or #529, finds it. " +
+			"Use it when you know what something is called and not what kind of record it is. With object, only that object's records; with names, only names that start with the words.",
+		Input: Args("q string: the words; each may be the start of a word", "limit? integer: how many, 50 at most", "object? string: only records of this object", "names? boolean: match names only, as a lookup's type-ahead does")})
 }
 
 func (a *App) search(v *engine.Viewer, r *http.Request) (any, error) {
