@@ -12,28 +12,47 @@ import (
 // value: a column, or whatever the engine has joined up for it. An error only for a formula
 // that uses ISNEW, ISCHANGED or PRIORVALUE, which has no SQL reading.
 func (f *Formula) SQL(column func(Ref) string) (string, error) {
+	return f.sql(reading{column: column})
+}
+
+// Whole is SQL for a formula that comes to nothing where a number it works with is blank, in place of taking that for zero.
+func (f *Formula) Whole(column func(Ref) string) (string, error) {
+	return f.sql(reading{column: column, whole: true})
+}
+
+func (f *Formula) sql(r reading) (string, error) {
 	if f.before != "" {
 		return "", &Error{Text: f.before + " has no reading in a query: it is worked out on the record being saved."}
 	}
-	return f.root.sql(column), nil
+	return f.root.sql(r), nil
 }
 
-func nz(x string) string { return "coalesce(" + x + ", 0.0)" }
+type reading struct {
+	column func(Ref) string
+	whole  bool
+}
+
+func (r reading) nz(x string) string {
+	if r.whole {
+		return x
+	}
+	return "coalesce(" + x + ", 0.0)"
+}
 func sz(x string) string { return "coalesce(" + x + ", '')" }
 func bz(x string) string { return "coalesce(" + x + ", 0)" }
 
 var sqlOps = map[op]string{opAdd: "+", opSub: "-", opMul: "*", opEq: "=", opLt: "<", opLe: "<=", opGt: ">", opGe: ">="}
 
-func (n *node) sql(column func(Ref) string) string {
-	arg := func(i int) string { return n.args[i].sql(column) }
+func (n *node) sql(r reading) string {
+	arg := func(i int) string { return n.args[i].sql(r) }
 	switch n.op {
 	case opLit:
 		return n.lit
 	case opField:
 		if n.scale != 0 {
-			return "(" + column(n.ref) + " / " + strconv.FormatFloat(n.scale, 'f', 1, 64) + ")"
+			return "(" + r.column(n.ref) + " / " + strconv.FormatFloat(n.scale, 'f', 1, 64) + ")"
 		}
-		return column(n.ref)
+		return r.column(n.ref)
 	case opUser:
 		return ":user_" + n.name
 	case opToday:
@@ -41,7 +60,7 @@ func (n *node) sql(column func(Ref) string) string {
 	case opNow:
 		return ":now"
 	case opNeg:
-		return "(-" + nz(arg(0)) + ")"
+		return "(-" + r.nz(arg(0)) + ")"
 	case opNot:
 		return "(NOT " + bz(arg(0)) + ")"
 	case opAnd, opOr:
@@ -51,9 +70,9 @@ func (n *node) sql(column func(Ref) string) string {
 		}
 		return "(" + strings.Join(parts, map[op]string{opAnd: " AND ", opOr: " OR "}[n.op]) + ")"
 	case opAdd, opSub, opMul:
-		return "(" + nz(arg(0)) + " " + sqlOps[n.op] + " " + nz(arg(1)) + ")"
+		return "(" + r.nz(arg(0)) + " " + sqlOps[n.op] + " " + r.nz(arg(1)) + ")"
 	case opDiv:
-		return "(" + nz(arg(0)) + " * 1.0 / nullif(" + nz(arg(1)) + ", 0.0))"
+		return "(" + r.nz(arg(0)) + " * 1.0 / nullif(" + r.nz(arg(1)) + ", 0.0))"
 	case opJoin:
 		return "(" + sz(arg(0)) + " || " + sz(arg(1)) + ")"
 	case opDayDiff:
@@ -61,7 +80,7 @@ func (n *node) sql(column func(Ref) string) string {
 	case opTimeDiff:
 		return "((unixepoch(" + arg(0) + ") - unixepoch(" + arg(1) + ")) / 86400.0)"
 	case opDays, opSeconds:
-		k := nz(arg(1))
+		k := r.nz(arg(1))
 		if n.neg {
 			k = "-" + k
 		}
@@ -70,7 +89,7 @@ func (n *node) sql(column func(Ref) string) string {
 		}
 		return "strftime('%Y-%m-%dT%H:%M:%SZ', unixepoch(" + arg(0) + ") + CAST(round(" + k + " * 86400.0) AS INTEGER), 'unixepoch')"
 	case opEq, opNe, opLt, opLe, opGt, opGe:
-		return n.compareSQL(n.op, arg(0), arg(1))
+		return n.compareSQL(r, n.op, arg(0), arg(1))
 	case opIf:
 		return "CASE WHEN " + bz(arg(0)) + " THEN " + arg(1) + " ELSE " + arg(2) + " END"
 	case opCase:
@@ -78,7 +97,7 @@ func (n *node) sql(column func(Ref) string) string {
 		b.WriteString("CASE")
 		x, last := arg(0), len(n.args)-1
 		for i := 1; i < last; i += 2 {
-			fmt.Fprintf(&b, " WHEN %s THEN %s", n.compareSQL(opEq, x, arg(i)), arg(i+1))
+			fmt.Fprintf(&b, " WHEN %s THEN %s", n.compareSQL(r, opEq, x, arg(i)), arg(i+1))
 		}
 		return b.String() + " ELSE " + arg(last) + " END"
 	case opIsBlank:
@@ -118,14 +137,14 @@ func (n *node) sql(column func(Ref) string) string {
 	case opIncludes:
 		return "(instr(';' || " + sz(arg(0)) + " || ';', " + quote(";"+n.v.s+";") + ") > 0)"
 	case opRound:
-		return "formula_round(" + nz(arg(0)) + ", " + strconv.FormatInt(n.v.i, 10) + ")"
+		return "formula_round(" + r.nz(arg(0)) + ", " + strconv.FormatInt(n.v.i, 10) + ")"
 	case opDateValue:
 		if n.ct == Text {
 			return "formula_datevalue(" + arg(0) + ")"
 		}
 		return "formula_day(" + arg(0) + ", :zone)"
 	case opDate:
-		return "formula_date(" + nz(arg(0)) + ", " + nz(arg(1)) + ", " + nz(arg(2)) + ")"
+		return "formula_date(" + r.nz(arg(0)) + ", " + r.nz(arg(1)) + ", " + r.nz(arg(2)) + ")"
 	case opYear:
 		return "CAST(substr(" + arg(0) + ", 1, 4) AS INTEGER)"
 	case opMonth:
@@ -133,28 +152,28 @@ func (n *node) sql(column func(Ref) string) string {
 	case opDay:
 		return "CAST(substr(" + arg(0) + ", 9, 2) AS INTEGER)"
 	case opAddMonths:
-		return "formula_addmonths(" + arg(0) + ", " + nz(arg(1)) + ", :zone)"
+		return "formula_addmonths(" + arg(0) + ", " + r.nz(arg(1)) + ", :zone)"
 	}
 	panic(fmt.Sprintf("formula: op %d has no SQL reading", n.op))
 }
 
-func (n *node) compareSQL(o op, a, b string) string {
+func (n *node) compareSQL(r reading, o op, a, b string) string {
 	if o == opNe {
-		return "(NOT " + n.compareSQL(opEq, a, b) + ")"
+		return "(NOT " + n.compareSQL(r, opEq, a, b) + ")"
 	}
 	switch n.ct {
 	case Number:
 		switch o {
 		case opEq:
-			return "(abs(" + nz(a) + " - " + nz(b) + ") < 5e-10)"
+			return "(abs(" + r.nz(a) + " - " + r.nz(b) + ") < 5e-10)"
 		case opLt:
-			return "(" + nz(a) + " - " + nz(b) + " <= -5e-10)"
+			return "(" + r.nz(a) + " - " + r.nz(b) + " <= -5e-10)"
 		case opLe:
-			return "(" + nz(a) + " - " + nz(b) + " < 5e-10)"
+			return "(" + r.nz(a) + " - " + r.nz(b) + " < 5e-10)"
 		case opGt:
-			return "(" + nz(b) + " - " + nz(a) + " <= -5e-10)"
+			return "(" + r.nz(b) + " - " + r.nz(a) + " <= -5e-10)"
 		}
-		return "(" + nz(b) + " - " + nz(a) + " < 5e-10)"
+		return "(" + r.nz(b) + " - " + r.nz(a) + " < 5e-10)"
 	case Text:
 		return "(" + sz(a) + " " + sqlOps[o] + " " + sz(b) + " COLLATE BINARY)"
 	case Checkbox:

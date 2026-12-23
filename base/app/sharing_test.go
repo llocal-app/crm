@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,7 +24,10 @@ var docks = engine.Audience{
 func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 	h := newHarbor(t, func(e *engine.Engine) {
 		e.SharedWith(docks)
-		e.Saves(engine.Thing{Kind: "plan", Table: "sail_plan", Page: "/plans/{id}", Called: i18n.T("harbor.plan", "Sail plan"), None: i18n.T("harbor.no_plan", "There’s no such plan."), Theirs: i18n.T("harbor.plan_theirs", "This plan is {person}’s.")})
+		e.Saves(engine.Thing{Kind: "plan", Table: "sail_plan", Page: "/plans/{id}", Called: i18n.T("harbor.plan", "Sail plan"), None: i18n.T("harbor.no_plan", "There’s no such plan."), Theirs: i18n.T("harbor.plan_theirs", "This plan is {person}’s."),
+			Of: func(context.Context, int64) (string, func(*engine.Viewer) (bool, error), error) {
+				return "South dock", func(v *engine.Viewer) (bool, error) { return v.Name != "Dee", nil }, nil
+			}})
 	}, func(*App) {})
 	h.ask(ada, "POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Tern", "length": 8}})
 	definition := map[string]any{"object": "boat", "columns": []string{"name"}}
@@ -140,6 +145,17 @@ func TestWhoOpensChangesAndStarsWhatIsShared(t *testing.T) {
 				}
 			}
 		}
+	}
+
+	storm := "/api/shared/plan/" + make["plan"]()
+	h.ask(bo, "PUT", storm, map[string]any{"shared": with("user", "1", true)})
+	plan := h.ask(ada, "PUT", storm, map[string]any{"shared": slices.Concat(with("everyone", "", false), with("user", "4", false), with("user", "3", false), with("dock", "7", false))})
+	out := map[string]any{"of": plan["of"]}
+	for _, one := range plan["shared"].([]any) {
+		out[one.(map[string]any)["with"].(string)+fmt.Sprint(one.(map[string]any)["whom"])] = one.(map[string]any)["shut"]
+	}
+	if said := fmt.Sprint(out); said != "map[dock7:1 everyone<nil>:1 of:South dock user3:<nil> user4:1]" {
+		t.Errorf("those who can't open what a plan is part of: %s", said)
 	}
 
 	thing := make["report"]()

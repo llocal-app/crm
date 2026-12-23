@@ -2,7 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
 import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format';
+import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format-shell';
 import { lang, say, t, useLanguage } from './i18n';
 import { app } from './manifest';
 import type { Meaning } from './marks/marks-shell';
@@ -17,8 +17,8 @@ export interface Field {
 }
 export interface Section { label: string; fields: string[] }
 export interface Filter { field: string; op: string; value?: any }
-export interface Share { with: string; whom?: string; edit?: boolean; name?: string }
-export interface Standing { owner_id?: number; 'owner_id.name'?: string; is_mine: boolean; is_starred?: boolean; shared: Share[]; may_change: boolean; may_give?: boolean }
+export interface Share { with: string; whom?: string; edit?: boolean; name?: string; shut?: number }
+export interface Standing { owner_id?: number; 'owner_id.name'?: string; is_mine: boolean; is_starred?: boolean; shared: Share[]; may_change: boolean; may_give?: boolean; of?: string }
 export interface View {
   id: number; name: string; is_mine?: boolean; scope: string; filters: Filter[]; columns: string[]; sort: string[];
   layout: string; board_field?: string; group_field?: string; is_standard?: boolean; owner_id?: number; shared?: Share[]; may_change?: boolean;

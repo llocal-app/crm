@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { frozen, clear, shot } from './kit';
+import { clear, frozen, shot, unique } from './kit';
 
 // The browser reads the time from the CRM’s clock: one now on every screen.
 frozen();
@@ -48,6 +48,23 @@ test('saving a changed view: as a new one for only me, then updating it, then fo
   const saved = views.objects.find((o: any) => o.name === 'opportunity').views.filter((v: any) => v.name.startsWith(name));
   expect(saved.map((v: any) => [v.name, (v.shared ?? []).map((s: any) => s.with)])).toEqual(expect.arrayContaining([[name, []], [name + ', everyone’s', ['everyone']]]));
   for (const v of saved) await page.request.delete(`/api/views/${v.id}`);
+});
+
+test('rows stay under the hand that changes them', async ({ page }) => {
+  const name = unique('Held'), row = (n: string) => rows(page).filter({ hasText: `${name} ${n}` });
+  for (const n of ['A', 'B', 'C']) expect((await page.request.post('/api/records/account', { data: { values: { name: `${name} ${n}` } } })).ok()).toBe(true);
+  await page.goto(`/o/account?scope=all&q=${name}&cols=name,phone&s=name&f=${encodeURIComponent(JSON.stringify([{ field: 'phone', op: 'blank' }]))}`);
+  await expect(page.locator('.dt tfoot')).toContainText('3 accounts');
+  const stood = await row('B').boundingBox();
+  await row('A').locator('td[data-f=phone]').dblclick();
+  await expect(row('A').locator('.cell-edit input')).toBeFocused();
+  await page.keyboard.type('+15550100');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.dt tfoot')).toContainText('2 accounts');
+  await expect(row('A')).toContainText('555');
+  expect(await row('B').boundingBox()).toEqual(stood);
+  await page.mouse.move(0, 0);
+  await expect(row('A')).toHaveCount(0);
 });
 
 test('the bulk bar: owner, a field, a campaign and delete, undone', async ({ page }) => {
