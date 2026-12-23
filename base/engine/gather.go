@@ -29,8 +29,11 @@ func (w *Work) gather(id, user int64, email, kind string, record any) error {
 	g, at := w.e.notices.gathering, w.e.Now()
 	if !slices.Contains(g.AtOnce, kind) {
 		at = at.Add(g.Wait)
-	} else if err := w.Exec(`UPDATE job SET run_at = min(run_at, ?) WHERE kind = 'send_mail'`, at.Add(time.Second).UTC().Format(Stamp)); err != nil { // a second on, so that what else this moment tells is gathered first
-		return err
+	} else {
+		w.soon = true
+		if err := w.Exec(`UPDATE job SET run_at = min(run_at, ?) WHERE kind = 'send_mail'`, at.Add(aMoment).UTC().Format(Stamp)); err != nil {
+			return err
+		}
 	}
 	res, err := w.Tx.ExecContext(w.Ctx, `UPDATE outbox SET send_at = min(send_at, ?) WHERE state = 'waiting' AND body = '' AND user_id = ? AND notification_id IN (SELECT id FROM notification WHERE user_id = ?2 AND record_id = ?)`,
 		at.UTC().Format(Stamp), user, record)

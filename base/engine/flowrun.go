@@ -40,6 +40,7 @@ type Done struct {
 	Way      int       `json:"way,omitempty"`
 	Unread   []string  `json:"unread,omitempty"`
 	Looped   bool      `json:"looped,omitempty"`
+	Wrong    bool      `json:"wrong,omitempty"` // it couldn't do what it was asked, and the run went on
 	Error    string    `json:"error,omitempty"`
 	Ms       int64     `json:"ms"`
 	Record   int64     `json:"record_id,omitempty"`
@@ -174,23 +175,18 @@ func (f *flow) starts(ch *Change, event string) bool {
 	return true
 }
 
+// became is a value named that came, and one named that went. With none to come to, it is of a record there already.
 func (f *flow) became(ch *Change) bool {
-	in := func(all []any, v any) bool {
-		return len(all) == 0 || slices.ContainsFunc(all, func(one any) bool { return Same(v, one) })
+	fl := f.object.byName[f.detail.Field]
+	was, is := ch.Old[fl.Name], ch.Values[fl.Name]
+	came := func(all []any, now, before any) bool {
+		return len(all) == 0 || slices.ContainsFunc(all, func(one any) bool { return fl.among(now, one) && !fl.among(before, one) })
 	}
-	was, is := ch.Old[f.detail.Field], ch.Values[f.detail.Field]
-	if fl := ch.Object.byName[f.detail.Field]; fl != nil && fl.several() {
-		// Of several, it is one that came, or that went.
-		came := func(all []any, now, before any) bool {
-			return len(all) == 0 || slices.ContainsFunc(all, func(one any) bool { return fl.among(now, one) && !fl.among(before, one) })
-		}
-		return ch.Changed(fl.Name) && came(f.to, is, was) && came(f.from, was, is)
-	}
-	return ch.Changed(f.detail.Field) && in(f.to, is) && in(f.from, was)
+	return ch.Changed(fl.Name) && came(f.to, is, was) && came(f.from, was, is) && (len(f.to) > 0 || !ch.New)
 }
 
 func (f *Field) among(value, one any) bool {
-	return slices.Contains(strings.Split(Str(value), ";"), Str(one))
+	return Same(value, one) || f.several() && slices.ContainsFunc(f.parts(value), func(text string) bool { return Same(f.part(text), one) })
 }
 
 type begun struct {
@@ -680,6 +676,9 @@ func (e *Engine) DoStep(ctx context.Context, r *flowRun) (outcome, error) {
 		}
 		if len(in.stopped) > 0 || in.itself {
 			r.kept.Looped = true
+		}
+		if out.d.Wrong {
+			r.kept.Wrong++
 		}
 		if out.d.Looped = in.itself; !out.idle {
 			r.kept.Did++

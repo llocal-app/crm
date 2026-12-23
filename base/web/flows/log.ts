@@ -6,7 +6,7 @@ import { dayTime, list, since, span, when } from '../format';
 import { parts, slot, t } from '../i18n';
 import { Glyph, Late, Tile } from '../marks/marks';
 import { RunDot, RunMark } from '../marks/marks-setup';
-import { Done, FlowChange, Logged, Run, RunLine, SetupApi, runDots, skipped } from '../setup/api';
+import { Done, FlowChange, Logged, Run, RunLine, SetupApi, runDots, runEnded, skipped } from '../setup/api';
 import { ownTrigger } from './kinds';
 import { FlowPlace } from './place';
 import { didSay } from './rail';
@@ -35,7 +35,7 @@ import { Words, condition } from './words';
               <li [class.failed]="r.state === 'failed'">
                 <button type="button" class="rn-h" [attr.aria-expanded]="seen() === r.id" (click)="see(r)">
                   <span class="rn-t"><b>{{ r.name || (r.record_id ? t('flow.page.hidden', 'A record you may not see') : t('flow.page.no_record', 'No record')) }}</b><span class="meta">@if (!flow()) {{{ r.flow }} · }{{ when(r.started_at) }}@if (r['started_by.name']; as who) { · {{ who }}}</span></span>
-                  @if (r.step_count <= 24 && r.outcome !== 'unmet') {<app-run [dots]="runDots(r)" [label]="r.state" />}
+                  @if (r.step_count <= 24 && r.outcome !== 'unmet') {<app-run [dots]="runDots(r)" [label]="ended(r)[0]" />}
                   <span class="rn-e">
                     @switch (r.state) {
                       @case ('waiting') {<span class="rn-w"><app-i [m]="r.wake_at ? 'wait' : 'ask'" [s]="14" />{{ r.wake_at ? left(r.wake_at) : t('flow.page.answer', 'An answer') }}</span>}
@@ -71,12 +71,12 @@ import { Words, condition } from './words';
                   <p class="rn-why"><app-i m="when" [s]="14" /><span>{{ startedWhy(r) }}</span></p>
                   @if (r.outcome !== 'unmet') {<ol class="rn-steps">
                     @for (line of trace(r); track line.i) {
-                      <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ line.i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (d.error) {<app-late>{{ d.fix || d.error }}</app-late>} @else {<span>{{ did(d) }}</span>}
+                      <li [class.bad]="line.bad" [class.skip]="line.skip"><span class="rn-n">{{ line.i + 1 }}</span><span class="rn-d">@for (d of line.done; track $index) {@if (wrong(d); as w) {<app-late>{{ w }}</app-late>} @else {<span>{{ did(d) }}</span>}
                         @if (d.record_id && d.object && d.name) {<a class="rchip" [routerLink]="['/o', d.object, d.record_id]"><app-tile [object]="d.object" size="xs" /><span>{{ d.name }}</span></a>}
                         @if (d.unread?.length) {<app-late>{{ t('flow.unread', 'Nothing to write for {what}', { what: list(d.unread!) }) }}</app-late>}
                         @if (d.looped) {<app-late>{{ t('flow.looped', 'It would have set itself off: stopped') }}</app-late>}
                         @if (d.sent; as c) {<a [class]="'rn-sent ' + c.state" routerLink="/setup/api"><app-i [m]="c.state === 'sent' ? 'done' : c.state === 'failed' ? 'late' : c.state === 'held' ? 'held' : 'wait'" [s]="14" [b]="true" />{{ sentNow(c) }}</a>}} @empty {<span class="meta">{{ line.inner ? t('flow.log.did_each', 'Done for each') : t('flow.page.not_reached', 'Not reached') }}</span>}</span>
-                        @if (line.each && linesOf(r, line.i); as each) {@if (each.length) {<ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of each; track l.id) {<li [class.bad]="!!l.error">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (l.error) {<app-late>{{ l.fix || l.error }}</app-late>} @else {{{ did(l) }}}</span></li>}
+                        @if (line.each && linesOf(r, line.i); as each) {@if (each.length) {<ul class="rn-each" [attr.aria-label]="t('flow.log.each', 'For each')">@for (l of each; track l.id) {<li [class.bad]="!!wrong(l)">@if (l.about_name) {<a class="rchip" [routerLink]="['/o', l.about_object, l.about_id]"><app-tile [object]="l.about_object!" size="xs" /><span>{{ l.about_name }}</span></a>}<span>@if (wrong(l); as w) {<app-late>{{ w }}</app-late>} @else {{{ did(l) }}}</span></li>}
                           @if (lines().length % 100 === 0) {<li><button type="button" class="btn quiet sm" (click)="moreLines(r)">{{ t('common.more', 'More') }}</button></li>}</ul>}}</li>
                     }
                   </ol>}
@@ -162,11 +162,9 @@ export class FlowLog {
       by: c.by ?? t('flow.someone', 'someone'), flow: this.flow() ? t('flow.log.it', 'it') : c.flow, what: c.address ? 'address' : c.is_active === true ? 'on' : c.is_active === false ? 'off' : c.did,
     });
   }
-  protected ended(r: Run): [string, boolean] {
-    return ({ failed: [t('alerts.failed', 'Failed'), true], stopped: [t('flow.stopped', 'Stopped'), false], errors: [t('flow.end.errors', 'Some errors'), true], loop: [t('flow.end.loop', 'A loop'), true], held: [t('flow.end.held', 'Held back'), true], nothing: [t('flow.end.nothing', 'Nothing to do'), false], unmet: [t('flow.end.unmet', 'Its If wasn’t met'), false] } as Record<string, [string, boolean]>)[r.outcome || r.state] ?? [t('common.done', 'Done'), false];
-  }
+  protected ended(r: Run) { return runEnded(r.outcome || r.state); }
   protected whyDone(r: Run) {
-    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), unmet: t('flow.why_unmet', 'What its If asks didn’t hold, so it did nothing.'), errors: t('flow.why_errors', 'It went on past what was refused.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
+    return ({ loop: t('flow.why_loop', 'It would have set flows off in a ring, and was stopped there.'), held: t('flow.why_held', 'It did as much as one run may.'), nothing: t('flow.why_nothing', 'None of its steps had anything to do.'), unmet: t('flow.why_unmet', 'What its If asks didn’t hold, so it did nothing.'), errors: t('flow.why_errors', 'It went on past what couldn’t be done.') } as Record<string, string>)[r.outcome ?? ''] ?? t('flow.why_done', 'It ran to its last step.');
   }
   protected seconds(r: Run) { return Math.max(1, Math.round((r.worked_ms ?? 0) / 1000)); }
   protected left(until: string) { return span((new Date(until).getTime() - Date.now()) / 60_000); }
@@ -199,13 +197,14 @@ export class FlowLog {
   protected trace(r: Run) {
     return Array.from({ length: r.step_count }, (_, i) => {
       const done = r.steps.filter(d => d.step === i);
-      return { i, done, inner: !!r.inner_steps?.includes(i), each: done.some(d => d.said?.key.startsWith('flow.did.each')), bad: done.some(d => !!d.error), skip: done.some(d => !!skipped(d)) };
+      return { i, done, inner: !!r.inner_steps?.includes(i), each: done.some(d => d.said?.key.startsWith('flow.did.each')), bad: done.some(d => !!this.wrong(d)), skip: done.some(d => !!skipped(d)) };
     }).filter(l => l.done.length || r.state !== 'done');
   }
   protected linesOf(r: Run, i: number) {
     const next = Math.min(...r.steps.filter(d => d.step > i).map(d => d.step), Infinity);
     return this.lines().filter(l => l.step > i && l.step < next);
   }
+  protected wrong(d: Done) { return d.fix || d.error || (d.wrong ? this.did(d) : ''); }
   protected did(d: Done) { return d.held !== undefined ? t('flow.stopped_here', 'Stopped here') : didSay(d).replace(/\d{4}-\d\d-\d\dT[\d:]+Z/, at => when(at)); }
   protected async retry(r: Run) {
     try {

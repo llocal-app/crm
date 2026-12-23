@@ -75,6 +75,16 @@ func TestAFlowKeptToAPlace(t *testing.T) {
 		t.Errorf("one of the company's, of the same name, did %s", got)
 	}
 
+	boat := func(name string, berth int64) Step {
+		return Step{Do: "create", Object: "boat", Values: map[string]any{"name": name, "length": 3, "berth_id": berth}}
+	}
+	reaches := spec
+	reaches.Name, reaches.Steps = "Reaches", []Step{{Do: "each", Object: "boat", Where: []Filter{{"berth_id", "=", far}}, Steps: log[0].Steps}, boat("Near", y.berth), boat("Far", far)}
+	tried, err := y.TryFlow(ctx, y.cal, reaches, y.tern)
+	if got := fmt.Sprint(tried); err != nil || len(tried) != 3 || tried[0].Did != "There was nothing to do it for in the berths it is kept to" || tried[1].Error != "" || tried[2].Error == "" || y.one(`SELECT count(*) FROM boat`) != "3" {
+		t.Errorf("a trial that reaches for another berth: %s, %v", got, err)
+	}
+
 	refuses := func(does, want string, err error) {
 		t.Helper()
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -247,7 +257,7 @@ func TestWhatAKeptFlowIsHeldTo(t *testing.T) {
 		t.Errorf("a letter on its way as its address is taken off the list: %s", got)
 	}
 	change(y.ada, map[string]any{"length": 11})
-	const barred = "nothing:\nWrote to nobody. Not to %s: it is not theirs to read, or no Admin allows letters there"
+	const barred = "errors:\nWrote to nobody. Not to %s: it is not theirs to read, or no Admin allows letters there"
 	if got, want := y.said(named), "done:\nWrote to till@shop.example\n"+fmt.Sprintf(barred, till); got != want {
 		t.Errorf("an address taken off the list: %s", got)
 	}

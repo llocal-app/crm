@@ -141,7 +141,7 @@ func TestWhatAFlowDoes(t *testing.T) {
 		{"a comment", []Step{{Do: "comment", Message: "{{person.name}} looked on {{now.format(\"yyyy-MM-dd\")}}"}}, "done:\nWrote “Ada looked on 2026-03-06”", `SELECT body FROM item`, "Ada looked on 2026-03-06"},
 		{"a mail", []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "{{Name}}", Message: "{{#record.repair:boat_id}}{{hours}} {{/}}"}, {Do: "mail", Team: 1, Subject: "x", Message: "y"}},
 			"done:\nWrote to yard@harbor.example\nWrote to ada@harbor.example and bo@harbor.example", `SELECT subject || ' ' || body FROM outbox ORDER BY id`, "Tern 2 5 9 "},
-		{noMailbox, []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "x", Message: "y"}}, "nothing:\nCan’t write to yard@harbor.example: no mailbox is connected", `SELECT count(*) FROM outbox`, "0"},
+		{noMailbox, []Step{{Do: "mail", Address: "yard@harbor.example", Subject: "x", Message: "y"}}, "errors:\nCan’t write to yard@harbor.example: no mailbox is connected", `SELECT count(*) FROM outbox`, "0"},
 		{"watchers", []Step{{Do: "watch", Team: 1}, {Do: "unwatch", Person: true}}, "done:\nAdded Ada and Bo to its watchers\nTook Ada off its watchers", `SELECT user_id FROM follower`, "2"},
 		{"whoever has fewest", []Step{{Do: "clone"}, {Do: "assign", Round: 1, How: "fewest"}}, "done:\nMade a copy of the boat\nGave it to Bo, who had fewest open", `SELECT owner_id FROM record WHERE id = $boat`, "2"},
 		{"as a related record is", []Step{{Do: "each", Object: "boat", Where: long, Steps: []Step{{Do: "assign", Users: []int64{3}}}}, {Do: "assign", Field: "owner_id"}},
@@ -156,8 +156,10 @@ func TestWhatAFlowDoes(t *testing.T) {
 				y.practice()
 			}
 			flow := y.on(FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps})
-			if _, err := y.TryFlow(t.Context(), y.ada, FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps}, y.tern); err != nil {
-				t.Fatal(err)
+			const records = `SELECT count(*) FROM record`
+			before := y.one(records)
+			if _, err := y.TryFlow(t.Context(), y.ada, FlowSpec{Name: "Flow", Object: "boat", Trigger: "by_hand", Steps: c.steps}, y.tern); err != nil || y.one(records) != before {
+				t.Fatalf("a trial left %s records of %s, %v", y.one(records), before, err)
 			}
 			if _, err := y.RunFlow(t.Context(), y.ada, flow, []int64{y.tern}, nil); err != nil {
 				t.Fatal(err)
@@ -170,6 +172,91 @@ func TestWhatAFlowDoes(t *testing.T) {
 				t.Errorf("%s: %s, want %s", c.sql, got, c.want)
 			}
 		})
+	}
+}
+
+// a and b are two values a field may hold, and - is nothing, said by name. The same flows start whoever changes it: one person,
+// a change of many records, or what is pulled in.
+func TestWhatAFieldBecomes(t *testing.T) {
+	t.Parallel()
+	y, there := newYard(t), newApp(t)(harborYard)
+	ada := y.readers[0]
+	there.Now = y.Now
+	ok := func(err error) {
+		if t.Helper(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	two := func(a, b string) *strings.Replacer { return strings.NewReplacer("a", a, "b", b, "-", "") }
+	fields := []struct {
+		name    string
+		holds   *strings.Replacer
+		several bool
+	}{{"crew", two("1", "2"), true}, {"gear", two("Rope", "Paint"), true}, {"wear", two("4", "5"), false}, {"state", two("Waiting", "Doing"), false}}
+	starts := []struct{ from, to, by string }{
+		{"", "a", "b→a b→a;b made →a"},
+		{"a", "", "a;b→b a→ a→b"},
+		{"a", "b", "a→b"},
+		{"", "a;b", "a→a;b a→b b→a b→a;b made →a"},
+		{"", "-", "a→"},
+		{"", "", "a;b→b a→ a→a;b a→b b→a b→a;b →a"},
+	}
+
+	var changes []func()
+	for _, f := range fields {
+		chore := func(name, value string) int64 {
+			id, err := y.Create(y.ctx, ada, "chore", map[string]any{"name": name, f.name: f.holds.Replace(value)})
+			ok(err)
+			return id
+		}
+		for _, change := range strings.Fields("→a a→ a→a a→b b→a a→a;b b→a;b a;b→b") {
+			if was, is, _ := strings.Cut(change, "→"); f.several || !strings.Contains(change, ";") {
+				alone, among, values := chore("one "+change, was), []int64{chore("many "+change, was), chore("many "+change, was)}, map[string]any{f.name: f.holds.Replace(is)}
+				changes = append(changes, func() { ok(y.Update(y.ctx, ada, "chore", alone, values, nil)) }, func() { ok(y.Bulk(y.ctx, ada, "chore", among, values, false)) })
+			}
+		}
+		changes = append(changes, func() { chore("one made", "a"); chore("many made", "a") })
+	}
+	y.carry(t, there, false)
+	for _, e := range []*Engine{y.Engine, there} {
+		for _, f := range fields {
+			for _, s := range starts {
+				named := func(letters string) (all []any) {
+					for one := range strings.FieldsFuncSeq(letters, func(r rune) bool { return r == ';' }) {
+						all = append(all, f.holds.Replace(one))
+					}
+					return all
+				}
+				id, err := e.SaveFlow(y.ctx, ada, FlowSpec{Name: f.name + " " + s.from + "→" + s.to, Object: "chore", Trigger: "field_becomes",
+					Detail: Detail{Field: f.name, From: named(s.from), Value: named(s.to)}, Steps: []Step{{Do: "log", Message: "ok"}}})
+				ok(err)
+				ok(e.SwitchFlow(y.ctx, ada, id, true, 0))
+			}
+		}
+	}
+	for _, change := range changes {
+		change()
+	}
+	y.carry(t, there, true)
+
+	for _, e := range []*Engine{y.Engine, there} {
+		for _, f := range fields {
+			for _, s := range starts {
+				want := slices.DeleteFunc(strings.Fields(s.by), func(change string) bool { return !f.several && strings.Contains(change, ";") })
+				for _, by := range []string{"one", "many"} {
+					rows, err := Table(y.ctx, e.db, `SELECT DISTINCT substr(c.name, length(?1) + 2) AS change FROM flow_run r JOIN flow_version v ON v.id = r.flow_version_id JOIN flow f ON f.id = v.flow_id
+						JOIN record c ON c.id = r.record_id WHERE f.name = ?2 AND c.name LIKE ?1 || ' %' ORDER BY change`, by, f.name+" "+s.from+"→"+s.to)
+					ok(err)
+					var got []string
+					for _, r := range rows {
+						got = append(got, Str(r["change"]))
+					}
+					if !slices.Equal(got, want) {
+						t.Errorf("pulled in %v, by %s, %s from %q to %q starts on %q, want %q", e == there, by, f.name, s.from, s.to, got, want)
+					}
+				}
+			}
+		}
 	}
 }
 
@@ -435,14 +522,18 @@ func TestWhatBecomesOfAFlowIsTold(t *testing.T) {
 	}
 	paints := on("Paints", Step{Do: "log", Message: "{{colour__c}}"})
 	fails := on("Fails", Step{Do: "set", Values: map[string]any{"name": nil}})
+	off, err := y.SaveFlow(ctx, y.ada, FlowSpec{Name: "Off", Object: "boat", Trigger: "changed", Detail: Detail{Fields: []string{"colour__c"}}, Steps: []Step{{Do: "log", Message: "x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for n := range 3 {
 		if err := y.Update(ctx, y.ada, "boat", y.tern, map[string]any{"length": 20 + n}, nil); err != nil {
 			t.Fatal(err)
 		}
 		y.drain()
 	}
-	if stop, err := y.FlowsWithout(ctx, y.ada, "boat", "colour__c"); err != nil || fmt.Sprint(stop) != fmt.Sprintf("[{%d Paints}]", paints) {
-		t.Errorf("without its colour a boat's flows that stop are %v, %v", stop, err)
+	if stop, err := y.FlowsWithout(ctx, y.ada, "boat", "colour__c"); err != nil || fmt.Sprint(stop) != fmt.Sprintf("[{%d Off} {%d Paints}]", off, paints) {
+		t.Errorf("the flows that use a boat's colour are %v, %v", stop, err)
 	}
 	if err := y.RemoveField(ctx, y.ada, "boat", "colour__c"); err != nil {
 		t.Fatal(err)
@@ -458,7 +549,7 @@ func TestWhatBecomesOfAFlowIsTold(t *testing.T) {
 		t.Errorf("Ada is told\n%s\n%v", got, err)
 	}
 	flows, err := y.Flows(ctx, y.ada, 0)
-	if err != nil || len(flows) != 2 || flows[0].Broken != nil || flows[1].Broken[0].At != "steps.1.message" {
+	if err != nil || len(flows) != 3 || flows[0].Broken != nil || flows[2].Broken[0].At != "steps.1.message" {
 		t.Errorf("the flows are marked %+v, %v", flows, err)
 	}
 }
