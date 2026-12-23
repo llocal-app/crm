@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -40,13 +41,17 @@ const (
 
 type machineKey struct{}
 
+// limits hold what is counted for a minute, and forget it after: countsMost at once, so that nobody fills the memory with names.
 type limits struct {
 	mu    sync.Mutex
+	swept time.Time
 	count map[string]*window
 	shown map[string]stashed
 }
 
 func newLimits() *limits { return &limits{count: map[string]*window{}, shown: map[string]stashed{}} }
+
+const countsMost = 10_000
 
 type window struct {
 	from time.Time
@@ -62,8 +67,14 @@ func (o *limits) allow(what string, most int) (bool, time.Duration) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	now := time.Now()
+	if now.Sub(o.swept) >= time.Minute {
+		o.swept = now
+		maps.DeleteFunc(o.count, func(_ string, w *window) bool { return now.Sub(w.from) >= time.Minute })
+	}
 	w := o.count[what]
-	if w == nil || now.Sub(w.from) >= time.Minute {
+	if w == nil && len(o.count) >= countsMost {
+		return false, time.Minute - now.Sub(o.swept)
+	} else if w == nil || now.Sub(w.from) >= time.Minute {
 		w = &window{from: now}
 		o.count[what] = w
 	}
@@ -237,6 +248,14 @@ func (a *App) integrationRoutes(on shared) {
 
 	on.Post("/in/{token}", func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
+		var refusal *engine.Error
+		if err := a.E.Arrives(r.Context(), token); errors.As(err, &refusal) {
+			http.Error(w, refusal.Error(), refusal.Status)
+			return
+		} else if err != nil {
+			Failed(w, r, err, false)
+			return
+		}
 		if ok, wait := o.allow("in:"+token, Arrivals); !ok {
 			w.Header().Set("Retry-After", seconds(wait))
 			http.Error(w, i18n.T("inbound.busy", "This address took {n} posts in the last minute, the most it takes: send again in a minute.", "n", Arrivals).String(), http.StatusTooManyRequests)
@@ -248,7 +267,6 @@ func (a *App) integrationRoutes(on shared) {
 			return
 		}
 		took, err := a.E.Receive(r.Context(), token, r.Header.Get("Content-Type"), r.Header.Get, body)
-		var refusal *engine.Error
 		switch {
 		case errors.As(err, &refusal):
 			http.Error(w, refusal.Error(), refusal.Status)

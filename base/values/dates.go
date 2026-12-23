@@ -90,11 +90,12 @@ func (w *Writer) dates() map[string][]any {
 		"businessDays": {func(s span) int { return int(c.Between(s.from, s.until)) }},
 	}
 	for unit, shift := range map[string]func(time.Time, int) time.Time{
-		"Years":        func(t time.Time, n int) time.Time { return days.AddMonths(t, 12*n) },
-		"Months":       days.AddMonths,
-		"Weeks":        func(t time.Time, n int) time.Time { return t.AddDate(0, 0, 7*n) },
-		"Days":         func(t time.Time, n int) time.Time { return t.AddDate(0, 0, n) },
-		"BusinessDays": c.Add,
+		"Years":  func(t time.Time, n int) time.Time { return days.AddMonths(t, 12*n) },
+		"Months": days.AddMonths,
+		"Weeks":  func(t time.Time, n int) time.Time { return t.AddDate(0, 0, 7*n) },
+		"Days":   func(t time.Time, n int) time.Time { return t.AddDate(0, 0, n) },
+		// They are counted one by one.
+		"BusinessDays": func(t time.Time, n int) time.Time { return c.Add(t, max(min(n, 100_000), -100_000)) },
 		"Hours":        clock(time.Hour),
 		"Minutes":      clock(time.Minute),
 		"Seconds":      clock(time.Second),

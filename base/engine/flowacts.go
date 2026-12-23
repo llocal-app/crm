@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/values"
 )
 
 func checkFind(k *Checking) {
@@ -54,6 +55,9 @@ func doKeep(d *Doing) error {
 	value, err := d.worth(d.st.message, &Field{Type: "text"})
 	if err != nil {
 		return err
+	}
+	if len(TextOf(value)) > values.Most {
+		return Refusing(400, i18n.T("flow.keep_long", "That is over {n, number} characters, the most a flow keeps under one name.", "n", values.Most))
 	}
 	d.out.idle = true
 	if d.r.kept.Values == nil {

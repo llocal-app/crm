@@ -720,11 +720,13 @@ func (x *exec) fill(s *facts, parts []MergePart) (string, error) {
 			x.unread(unread)
 			said = filled
 		default:
-			b.WriteString(p.Text)
-			continue
+			said = p.Text
 		}
-		if x.Plain {
+		if x.Plain && p.Text == "" {
 			said = PlainWords(said)
+		}
+		if b.Len()+len(said) > values.TextMost {
+			return "", Refusing(400, i18n.T("flow.text_long", "This would come to over a million characters, the most a flow writes at once."))
 		}
 		b.WriteString(said)
 	}
