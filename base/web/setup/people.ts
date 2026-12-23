@@ -34,7 +34,7 @@ export function reach(a: AccessSettings, p: Member): Reach[] {
   selector: 'app-setup-people',
   imports: [Face, Glyph, Info, RouterLink],
   template: `
-    <header class="su-head"><h1>{{ t('people.title', 'People') }}<app-info [text]="t('people.from', 'People, their roles and their teams come from llocal, or from the people file when {app} runs by itself, and are changed there. What a role may do is set under Access.')" /></h1>
+    <header class="su-head"><h1>{{ t('people.title', 'People') }}</h1><app-info [text]="t('people.from', 'People, their roles and their teams come from llocal, or from the people file when {app} runs by itself, and are changed there. What a role may do is set under Access.')" />
       @if (a()?.people_at === 'llocal') {<a class="btn outbtn" [href]="llocalPeople" target="_blank"><app-i m="people" [s]="18" />{{ t('people.change_at_llocal', 'Add or change at llocal') }}<app-i m="out" [s]="14" [b]="true" /></a>}
     </header>
     <p class="meta pe-sign" id="sign-in"><app-i m="internal" [s]="14" /><span>{{ t('people.sign_in', 'Passwords, sessions and single sign-on are kept where people sign in.') }}</span><a [href]="llocalApp" target="_blank">{{ t('people.sign_in_at', 'Sign-in at llocal') }}<app-i m="out" [s]="12" [b]="true" /></a></p>

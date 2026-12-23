@@ -1,5 +1,5 @@
 .pl{position:relative;display:block;min-width:0}
-.pl-svg{display:block;overflow:visible;max-width:100%}
+.pl-svg{direction:ltr;display:block;overflow:visible;max-width:100%}
 .pl-svg text{font:500 var(--m) var(--font);fill:var(--ink-mute);font-variant-numeric:tabular-nums}
 .pl-svg .floor{stroke:var(--rule-strong);stroke-width:1.5}
 .pl-svg .gl{stroke:var(--rule);stroke-width:1}
