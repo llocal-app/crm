@@ -8,7 +8,7 @@ import { again } from '../again';
 import { Approvals } from '../record/approvals';
 import { called, daysTo, first, flowNamed, when } from '../format';
 import { Sight } from '../linked/sight';
-import { Args, Part, parts, slot, t } from '../i18n';
+import { Args, Part, parts, slot, t, told } from '../i18n';
 import { app } from '../manifest';
 import { Count, Face, Glyph, Late, Meaning, Tile } from '../marks/marks';
 import { Pop } from '../marks/pop';
@@ -211,7 +211,7 @@ export class Bell {
   protected glyph(n: Notice) { return partOf('notice', n.kind)?.glyph ?? (n.flow || n.teller ? 'flow' : this.hook(n) ? 'out' : ({ report: 'report', merged: 'merge' } as Record<string, Meaning>)[n.kind] ?? 'bell'); }
   protected under(n: Notice & { also?: Notice[] }) {
     const kind = partOf('notice', n.kind), said = n.flow?.said;
-    if (n.flow) return { text: said ? t(said.key, n.flow.why, said.args) : n.flow.why };
+    if (n.flow) return { text: said ? told(said.key, n.flow.why, said.args) : n.flow.why };
     if (n.ask) return n.ask.place ? { text: n.ask.place } : undefined;
     if (n.kind === 'said') return { text: n.body!.split('\n').slice(1).join(' ') };
     return kind && !n.teller ? kind.under?.(n, n.also) : n.body && !this.hook(n) ? { text: n.body } : undefined;

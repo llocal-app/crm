@@ -1,7 +1,7 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Api, refusal } from '../api';
-import { Glyph, Late } from '../marks/marks';
+import { Glyph, Info, Late } from '../marks/marks';
 import { slot, t } from '../i18n';
 import { Credentials, SetupApi } from '../setup/api';
 import { MoveTrack, pullPath, trackOf } from './track';
@@ -14,7 +14,7 @@ import { Secret } from '../marks/secret';
   selector: 'app-setup-pull',
   styleUrls: ['./import.css', './pull.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [AgentLine, Glyph, Late, MoveTrack, RouterLink, SampleNote, Secret],
+  imports: [AgentLine, Glyph, Info, Late, MoveTrack, RouterLink, SampleNote, Secret],
   template: `
     @let v = vendor();
     @let w = way();
@@ -32,15 +32,10 @@ import { Secret } from '../marks/secret';
           <a class="btn primary" routerLink="/setup/import"><app-i m="attach" [s]="18" />{{ t('pull.no_keys.file', 'Move by file instead') }}</a></div>
       } @else {
         <app-move-track [steps]="steps()" />
-        <section class="card pl-how" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" [attr.aria-label]="w.make()">
-          <h2><span class="pl-num">1</span>{{ w.make() }}</h2>
+        <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="w.make()">
+          <h2>{{ w.make() }}<app-info [text]="w.note()" /></h2>
           <ol>@for (s of w.steps(); track s) {<li>{{ s }}</li>}</ol>
-          <p class="meta">{{ w.note() }}</p>
-          @if (w.opens?.anywhere) {<div class="pl-agent"><a class="btn small" [href]="opens()" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="out" [s]="14" /></a></div>}
-          <div class="pl-agent"><app-agent-line [for]="from()" /></div>
-        </section>
-        <form class="card pl-form" [class.waits]="!!api.cat()?.sample" [attr.inert]="api.cat()?.sample ? '' : null" (submit)="$event.preventDefault(); connect()" autocomplete="off" [attr.aria-label]="paste()">
-          <h2><span class="pl-num">2</span>{{ paste() }}</h2>
+          <div class="mv-act">@if (w.opens?.anywhere) {<a class="btn small" [href]="opens()" target="_blank" rel="noopener">{{ w.opens!.label() }}<app-i m="out" [s]="14" /></a>}<app-agent-line [for]="from()" /></div>
           @for (b of w.boxes; track b.key) {
             <label>
               <span>{{ b.label() }}</span>@if (b.tip) {<span class="meta pl-tip">{{ b.tip() }}</span>}
@@ -58,19 +53,17 @@ import { Secret } from '../marks/secret';
           @if (said() && !said()!.fields.length) {<p class="form-error" role="alert">{{ said()!.text }}</p>}
           <div class="mv-act">
             <button type="submit" class="btn" [class.primary]="!api.cat()?.sample" [disabled]="!ready() || busy()"><app-i [m]="busy() ? 'wait' : 'then'" [s]="18" />{{ busy() ? t('pull.checking', 'Checking the key') : t('pull.connect', 'Connect and pull') }}</button>
-            @if (w.boxes.length) {<span class="pl-sealed"><app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}</span>}
+            <span class="pl-sealed">@if (w.boxes.length) {<app-i m="promise" [s]="16" />{{ t('pull.sealed', 'Sealed, never shown again') }}}<app-info [text]="v.then?.() ?? t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: v.name() })" /></span>
           </div>
-          <p class="meta">{{ v.then?.() ?? t('pull.then', 'It pulls a copy, a page at a time within {name}’s limits, and changes nothing there. Nothing moves in until you have looked over the mapping and tried it.', { name: v.name() }) }}</p>
           @if (w.other) {<button type="button" class="btn small pl-switch" (click)="at.set(at() + 1)">{{ w.other() }}</button>}
         </form>
         <section class="card pl-what" aria-labelledby="pl-what">
           <h2 id="pl-what">{{ t('pull.sf.what', 'What comes across') }}</h2>
-          <p class="mv-cols" aria-hidden="true"><span>{{ v.name() }}</span><span></span><span>{{ t('move.here', 'Here') }}</span></p>
-          <ul>@for (x of v.brings; track $index) {<li><span class="pl-theirs">{{ x[0]() }}</span><app-i m="then" [s]="14" [b]="true" /><span>{{ x[1]() }}</span></li>}</ul>
-          <dl class="pl-not">
-            <dt>{{ t('pull.rebuild', 'Listed to rebuild here, not moved') }}</dt><dd>{{ v.rebuild() }}</dd>
-            <dt>{{ t('pull.stays', 'Stays behind') }}</dt><dd>{{ v.stays() }}</dd>
-          </dl>
+          <ul>
+            @for (x of v.brings; track $index) {<li><app-i m="done" [s]="16" [b]="true" /><span>{{ x[0]() }}@if (x[1]; as here) {<span class="meta"><app-i m="then" [s]="12" [b]="true" />{{ here() }}</span>}</span></li>}
+            <li class="not"><app-i m="by-hand" [s]="16" /><span>{{ v.rebuild() }}<span class="meta">{{ t('pull.rebuild', 'Listed to rebuild') }}</span></span></li>
+            <li class="not"><app-i m="close" [s]="16" [b]="true" /><span>{{ v.stays() }}<span class="meta">{{ t('pull.stays', 'Stays behind') }}</span></span></li>
+          </ul>
         </section>
         @if (v.file; as f) {
           <div class="pl-or"><app-i m="doc" [s]="18" /><span>@for (p of f.how(slot('q')); track $index) {@if (p.slot) {<b>{{ f.ask() }}</b>} @else {{{ p.text }}}}</span><a class="btn small" routerLink="/setup/import" fragment="drop">{{ f.go() }}<app-i m="go" [s]="14" /></a></div>
@@ -94,7 +87,6 @@ export class SetupPull {
   protected readonly typed = signal<Credentials>({});
   protected readonly said = signal<{ fields: string[]; text: string } | undefined>(undefined);
   protected readonly busy = signal(false);
-  protected readonly paste = computed(() => this.way()?.boxes.length ? t('pull.paste', 'Paste it here') : t('pull.begin', 'Then begin'));
   protected readonly ready = computed(() => !!this.way()?.boxes.every(b => (this.typed()[b.key] ?? '').trim()));
   protected readonly opens = computed(() => {
     const a = (this.typed().address ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];

@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { Api, linkedApps } from '../api';
-import { parts, slot, t } from '../i18n';
+import { parts, slot, t, told } from '../i18n';
 import { Add, Glyph, Late, Tile } from '../marks/marks';
 import { Hold } from '../marks/hold';
 import { Pop } from '../marks/pop';
@@ -11,6 +11,7 @@ import { asItIs, groups, kind, kinds, verbOf } from './kinds';
 import { FlowIf } from './if';
 import { linesIn, linesOf, valuesSaid } from './lines';
 import { FlowMatch } from './match';
+import { FlowMenu } from './menu';
 import { FlowStart } from './start';
 import { FlowStep, Said } from './step';
 import { FlowTerms } from './terms';
@@ -19,7 +20,7 @@ import { Word, Words, asks, need, vowel, when } from './words';
 
 @Component({
   selector: 'app-flow-rail',
-  imports: [Add, FlowIf, FlowMatch, FlowStart, FlowStep, FlowTerms, Glyph, Hold, Late, NgTemplateOutlet, Pop, Tile, Words],
+  imports: [Add, FlowIf, FlowMatch, FlowMenu, FlowStart, FlowStep, FlowTerms, Glyph, Hold, Late, NgTemplateOutlet, Pop, Tile, Words],
   host: { style: 'display:contents' },
   template: `
     @let s = draft.spec()!;
@@ -136,7 +137,7 @@ import { Word, Words, asks, need, vowel, when } from './words';
     </ng-template>
 
     <app-pop #adder role="menu" [label]="t('flow.page.add', 'Add a step')" look="cmenu fw-kinds" [fits]="true">
-      @for (g of offered(); track g[0]) {<div class="fw-kg" role="group" [attr.aria-label]="g[0]"><p class="cmenu-head" aria-hidden="true">{{ g[0] }}</p>@for (k of g[1]; track k.do) {@if (!(['wait', 'ask', 'each'].includes(k.do) && inEach())) {<button type="button" role="menuitem" (click)="draft.add(k.do, into)"><app-i [m]="k.glyph" [s]="18" />{{ k.add }}</button>}}</div>}
+      @if (adder.open()) {<app-flow-menu [of]="offered()" (chose)="draft.add($event, into)" />}
     </app-pop>
   `,
 })
@@ -155,11 +156,11 @@ export class FlowRail {
   protected dragged?: Row;
   protected over?: Row;
 
-  protected readonly offered = computed(() => {
+  protected offered() {
     const object = this.draft.spec()?.object, about = ['assign', 'comment', 'watch', 'unwatch', 'set', 'clone', 'link', 'unlink', 'delete', 'ask'];
-    const all = kinds().filter(k => !k.old && (k.do !== 'elsewhere' || linkedApps().length) && (!k.app || linkedApps().some(a => a.slug === k.app)) && (object || !about.includes(k.do)) && (!k.on || k.on.includes(object ?? '')));
-    return groups().map(g => [g[1], all.filter(k => k.group === g[0])] as const);
-  });
+    const all = kinds().filter(k => !k.old && (k.do !== 'elsewhere' || linkedApps().length) && (!k.app || linkedApps().some(a => a.slug === k.app)) && (object || !about.includes(k.do)) && (!k.on || k.on.includes(object ?? '')) && !(['wait', 'ask', 'each'].includes(k.do) && this.inEach()));
+    return groups().map(g => [g[1], all.filter(k => k.group === g[0]).map(k => ({ name: k.do, label: k.add, glyph: k.glyph }))] as const);
+  }
   protected inEach() { return this.into.length > 0 && this.draft.tree().all.some(r => r.step.do === 'each' && r.at.every((x, n) => this.into[n] === x)); }
 
   protected readonly whenWords = computed(() => when(this.api, this.draft.spec()!, this.draft.names()));
@@ -242,4 +243,4 @@ export class FlowRail {
   }
 }
 
-export const didSay = (d: Done) => (d.said ? t(d.said.key, d.did ?? '', d.said.args) : d.did ?? '');
+export const didSay = (d: Done) => (d.said ? told(d.said.key, d.did ?? '', d.said.args) : d.did ?? '');

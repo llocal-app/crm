@@ -81,7 +81,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
             </app-pop>
           }
           @if (board()?.may_change) {<button type="button" class="btn" (click)="edit()">{{ t('common.edit', 'Edit') }}</button>}
-          <button type="button" class="btn hide-phone" (click)="create()">{{ words.create() }}</button>
+          <button type="button" class="btn primary hide-phone" (click)="create()">{{ words.create() }}</button>
         </div>
       }
     </header>

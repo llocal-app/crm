@@ -48,6 +48,9 @@ func (m Msg) String() string { return m.In("en") }
 // App is what {app} stands for in every message: an app says its own name as it starts.
 var App = T("app.name", "the app")
 
+// Calls says a message's English in the app's own words, where its people know a thing by another name.
+var Calls = func(english string) string { return english }
+
 // Pattern is the message's pattern in a language: its translation, or the English.
 func (m Msg) Pattern(lang string) string {
 	p := m.pattern(lang)
@@ -63,7 +66,7 @@ func (m Msg) pattern(lang string) string {
 	if p, ok := catalog(lang)[m.Key]; ok {
 		return p
 	}
-	return m.Text
+	return Calls(m.Text)
 }
 
 // In says the message in a language.

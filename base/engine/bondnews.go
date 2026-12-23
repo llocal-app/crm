@@ -208,6 +208,10 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 			return Ignore(err, sql.ErrNoRows)
 		}
 		ended, whose := n.Did == newsGone || n.Did == newsParted, strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·")
+		if n.Did == newsGone && n.Words == "" && e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM external_ref x JOIN import_run r ON r.id = x.import_run_id WHERE x.record_id = ? AND r.kind = 'sample'`, n.ID) == nil {
+			w.Events = append(w.Events, Event{b.Object, n.ID}, Event{Object: "bond"})
+			return w.takenOut(b, n.ID, n.From, id)
+		}
 		if h.Now = h.Was; ended {
 			if err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?), called = ? WHERE id = ?`, w.Now, Nullable(ClipTo(n.Words, 300)), id); err == nil && !gone {
 				err = w.mark(b, n.ID, n.From, n.Did, nil, whose)
@@ -239,6 +243,32 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 		}
 		return w.heard(b, h)
 	})
+}
+
+// takenOut leaves nothing here of a sample's link to one that went as a whole, without the bin: its line, its history, and what was made
+// for the other samples' records.
+func (w *Work) takenOut(b *Bond, record, there, bond int64) error {
+	made, err := w.IDs(`SELECT record_id FROM external_ref WHERE ref LIKE ? || '%'`, madeFor+b.App+":")
+	if err != nil {
+		return err
+	}
+	for _, id := range made {
+		o, err := w.Kind(id)
+		if err == nil {
+			err = CmpErr(w.C.Forget(w.Ctx, w.Tx, o, id), w.Exec(`DELETE FROM record WHERE id = ?`, id))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := w.Exec(`DELETE FROM external_ref WHERE ref LIKE ? || '%'`, pairedWith+b.App+":"); err != nil {
+		return err
+	}
+	// Marked as gone before it is deleted, it is told of to nobody.
+	if err := CmpErr(w.Exec(`UPDATE bond SET gone_at = ? WHERE id = ?`, w.Now, bond), w.Exec(`DELETE FROM bond WHERE id = ?`, bond)); err != nil {
+		return err
+	}
+	return CmpErr(w.Exec(`DELETE FROM field_history WHERE record_id = ? AND event = 'bond' AND old_value = ?`, record, fmt.Sprintf("%s %s %d", b.App, b.Kind, there)), w.boundBy(b, record, nil))
 }
 
 func (w *Work) saidThere(b *Bond, n News, whose string) (err error) {

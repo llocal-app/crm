@@ -337,3 +337,88 @@ func TestAnIssueThatIsTheSameAsAnother(t *testing.T) {
 		t.Errorf("to someone who may not read it there, the bell says %v", got)
 	}
 }
+
+// Beside a linked app's sample, two of the sample's cases are linked to that one's issues: whichever came first, once, and to nothing real.
+// A sample taken out goes from both sides, and leaves no word of it.
+func TestTheSampleMeetsTheTrackers(t *testing.T) {
+	e, theirs := moving(t), &theirIssues{}
+	e.Siblings = theirs
+	ok(t, e.AskLinked(ctx))
+	must(e.LoadSample(ctx, ana))(t)
+	namesake := must(e.Create(ctx, ana, "case", map[string]any{"subject": "Two invoices for one order"}))(t)
+	links := func(when string, want int, refs string) {
+		t.Helper()
+		n := must(e.LinkSample(ctx, ana))(t)
+		var got string
+		ok(t, e.DB().QueryRow(`SELECT coalesce(group_concat(ref, ' '), '') FROM (SELECT ref FROM bond WHERE gone_at IS NULL ORDER BY ref)`).Scan(&got))
+		if stray := e.count(t, `SELECT count(*) FROM bond WHERE record_id = ?`, namesake); n != want || got != refs || stray != 0 {
+			t.Errorf("%s: %d linked, to %q, %d of a real case; want %d, to %q", when, n, got, stray, want, refs)
+		}
+	}
+	of := func(ref int64) (kase int64) {
+		ok(t, e.DB().QueryRow(`SELECT record_id FROM bond WHERE ref = ?`, ref).Scan(&kase))
+		return
+	}
+	links("with no sample there", 0, "")
+	theirs.from = 900
+	links("once there is one", 2, "932 943")
+	links("asked again", 0, "932 943")
+	ok(t, e.Part(ctx, ana, "case", of(943), tracker, issue, 943))
+	links("one of them unlinked by Ana", 0, "932")
+	kase := of(932)
+	must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, base.News{Object: "case", ID: kase, Kind: issue, From: 932, Did: "gone"}))(t)
+	if n := e.count(t, `SELECT (SELECT count(*) FROM bond WHERE record_id = ?1) + (SELECT count(*) FROM field_history WHERE event = 'bond' AND record_id = ?1)`, kase); n != 0 {
+		t.Errorf("%d lines are left of a link to a sample that was taken out there", n)
+	}
+	theirs.from = 1900
+	links("a sample put in there anew", 1, "1932")
+	e.drain(t)
+	theirs.told = nil
+	must(e.RemoveSample(ctx, ana))(t)
+	if e.drain(t); fmt.Sprint(theirs.told) != "[gone 1932]" {
+		t.Errorf("the sample taken out here, the linked app was told %v", theirs.told)
+	}
+}
+
+// theirIssues stands in for the linked app's sample: beside each record of it there is a real one of the same name, which comes first.
+type theirIssues struct {
+	from int64 // the first of its ids, or none of it is in
+	told []string
+}
+
+func (s *theirIssues) Linked(context.Context) ([]base.Sibling, error) {
+	return []base.Sibling{{Slug: tracker, Name: "Projects", Address: "https://projects.example"}}, nil
+}
+
+func (s *theirIssues) AsThem(_ context.Context, _ *base.Viewer, _, tool string, args any) (string, error) {
+	raw, _ := json.Marshal(args)
+	var in struct {
+		Q, Object string
+		ID        int64
+		IDs       []int64
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return "", err
+	}
+	var out any
+	switch tool {
+	case "search":
+		out = []map[string]any{{"id": 5, "object": in.Object, "title": in.Q}, {"id": s.from + int64(len(in.Q)), "object": in.Object, "title": in.Q, "is_sample": s.from > 0}}
+	case "bind_record":
+		out = base.Taken{Record: base.LinkedRecord{ID: in.ID}, Stand: base.Stand{Tone: "progress"}}
+	default:
+		records := []base.LinkedRecord{}
+		for _, id := range in.IDs {
+			records = append(records, base.LinkedRecord{ID: id, Title: "Theirs"})
+		}
+		out = map[string]any{"ids": in.IDs, "records": records}
+	}
+	said, err := json.Marshal(out)
+	return string(said), err
+}
+
+func (s *theirIssues) AsUs(_ context.Context, _, _ string, args any) (string, error) {
+	n := args.(base.News)
+	s.told = append(s.told, fmt.Sprint(n.Did, " ", n.ID))
+	return `{"is_bound": true}`, nil
+}

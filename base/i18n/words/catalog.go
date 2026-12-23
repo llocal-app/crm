@@ -147,7 +147,8 @@ func (l Layer) write(t *testing.T, lang string, messages map[string]string) {
 }
 
 // Hold checks each layer's catalogs, the lowest first: en.json has just what the layer's code says
-// and no layer under it does, and every other language says all of it, with the same values. said is
+// and no layer under it does, but for what an app calls by a name of its own (i18n.Calls), and every other language says all of it,
+// with the same values. said is
 // the English of what lies under them all. With I18N_WRITE set it writes en.json first, and moves
 // a message's translations to the layer its code is in now.
 func Hold(t *testing.T, said map[string]string, layers ...Layer) {
@@ -166,6 +167,11 @@ func Hold(t *testing.T, said map[string]string, layers ...Layer) {
 	}
 	for _, l := range layers {
 		code := l.messages(t, said)
+		for key, english := range said {
+			if own := i18n.Calls(english); own != english && key != "@" {
+				code[key] = own
+			}
+		}
 		code["@"] = header
 		if os.Getenv("I18N_WRITE") != "" {
 			l.write(t, "en", code)
