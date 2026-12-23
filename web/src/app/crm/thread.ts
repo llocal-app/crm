@@ -41,7 +41,7 @@ export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!l
       @if (t.items.length > 1) {<app-count [n]="t.items.length" [title]="t.items.length + ' messages'" />}
       @if (object() === 'account' && t.via; as v) {<a class="via" [routerLink]="['/o', v.object, v.id]"><app-tile [object]="v.object" size="xs" />{{ v.name }}</a>}
       @if (yours()) {<span class="th-turn">{{ yourTurn() }}</span>}
-      @if (isPrivate()) {
+      @if (isPrivate() && !api.cat()?.alone) {
         @if (mine()) {<button type="button" class="th-priv" aria-pressed="true" aria-label="Share with the team" title="Only you read this thread. Press to share it with the team" (click)="setPrivate(false)"><app-i m="internal" [s]="14" />{{ onlyYou() }}<span class="th-share">{{ share() }}</span></button>}
         @else {<span class="th-priv" title="Only you read this thread"><app-i m="internal" [s]="14" />{{ onlyYou() }}</span>}
       }
@@ -99,7 +99,7 @@ export const owed = (t: ThreadView) => { const last = t.items.at(-1); return !!l
         @if (m.url && opens(m); as word) {<a role="menuitem" [href]="m.url" target="_blank" rel="noopener noreferrer"><app-i m="out" [s]="18" />{{ word }}</a>}
         @if (m.mail.is_mine) {<button type="button" role="menuitem" (click)="save(m)"><app-i m="export" [s]="18" />Save to record</button>}
         @if (!m.out && m.mail.from; as f) {<button type="button" role="menuitem" (click)="ignore(f)"><app-i m="blocks" [s]="18" />Stop keeping mail from {{ f.address }}</button>}
-        @if (mine()) {<button type="button" role="menuitem" (click)="setPrivate(!isPrivate())"><app-i [m]="isPrivate() ? 'people' : 'internal'" [s]="18" />{{ isPrivate() ? 'Share with the team' : 'Only I read this thread' }}</button>}
+        @if (mine() && !api.cat()?.alone) {<button type="button" role="menuitem" (click)="setPrivate(!isPrivate())"><app-i [m]="isPrivate() ? 'people' : 'internal'" [s]="18" />{{ isPrivate() ? 'Share with the team' : 'Only I read this thread' }}</button>}
         @if (captured(m)) {<hr /><button type="button" role="menuitem" class="danger" (click)="unsell()"><app-i m="delete" [s]="18" />{{ notSalesWord() }}</button>}
       }
     </app-pop>
@@ -156,7 +156,8 @@ export class Thread {
   /** Whom a message went to; on a phone by their first name, which fits the line whole. */
   protected toLine(m: Msg, short = false) {
     const to = m.mail.to, name = to[0] && (to[0].name || to[0].address), first = name && short ? firstOf(name) : name, more = to.length + m.mail.cc.length - 1;
-    return !first ? '' : more > 0 ? `to ${first} and ${more} more` : `to ${first}`;
+    const said = !first ? '' : more > 0 ? `to ${first} and ${more} more` : `to ${first}`;
+    return m.mail.through ? t('mail.to_through', '{to}, through {address}', { to: said, address: m.mail.through }) : said;
   }
   protected everyone(m: Msg) {
     const list = (word: string, of: Who[]) => (of.length ? [`${word}: ${of.map(w => w.address).join(', ')}`] : []);

@@ -18,6 +18,8 @@ add('notice', 'booking', {
     return { gone: did === 'cancelled', text: was ? t('bell.booking_moved', 'From {was} to {at}', { was: dayTime(was), at: dayTime(at) }) : dayTime(at) };
   },
 });
+add('notice', 'wrote', { glyph: 'mail', line: () => parts('bell.wrote', '{record} wrote to you', both), under: n => (n.body ? { text: n.body } : undefined) });
+add('notice', 'mailbox', { glyph: 'mail', line: n => parts('bell.mailbox', '{address} must be connected again', { address: n.body ?? '' }), opens: { link: ['/connections'] } });
 add('notice', 'quote', { glyph: 'doc', line: n => parts('bell.quote', '{answer, select, accepted {The customer accepted {record}} declined {The customer declined {record}} other {The customer asked about {record}}}', { ...both, answer: n.body ?? '' }) });
 add('notice', 'sla_warning', { line: () => parts('bell.sla_warning', 'Close to its promise: {record}', both) });
 add('notice', 'sla_breach', { line: () => parts('bell.sla_breach', 'Missed its promise: {record}', both) });

@@ -82,7 +82,7 @@ func (b standInBox) Window(_ context.Context, from, to time.Time, at string) ([]
 		return nil, at, b.s.Unhealthy
 	}
 	var in []Message
-	for _, m := range b.s.past[b.address] {
+	for _, m := range slices.Concat(b.s.past[b.address], b.s.in[b.address]) {
 		if !m.Date.Before(from) && m.Date.Before(to) {
 			in = append(in, m)
 		}
@@ -120,12 +120,13 @@ func (b standInBox) Raw(_ context.Context, key string) (io.ReadCloser, error) {
 	return nil, Refusing(404, i18n.T("mailbox.gone", "The mailbox no longer has that message."))
 }
 
-func (e *Engine) Practice(ctx context.Context, v *Viewer, kind, address string) (connection int64, err error) {
+// Practice connects a mailbox at the stand-in, which may write as the other addresses too.
+func (e *Engine) Practice(ctx context.Context, v *Viewer, kind, address string, others ...string) (connection int64, err error) {
 	if err := OnlyAdmin(v); err != nil {
 		return 0, err
 	}
 	b := &Box{Address: strings.ToLower(strings.TrimSpace(address)), System: "standin", Kind: kind, User: sql.NullInt64{Int64: v.ID, Valid: kind == "personal"}}
-	if !EmailForm.MatchString(b.Address) {
+	if slices.ContainsFunc(append(others, b.Address), func(a string) bool { return !EmailForm.MatchString(strings.ToLower(a)) }) {
 		return 0, RefusingOn("address", i18n.T("mailbox.address", "A mailbox's address is an email address, like support@example.com."))
 	}
 	err = e.Write(ctx, v, func(w *Work) error {
@@ -146,6 +147,11 @@ func (e *Engine) Practice(ctx context.Context, v *Viewer, kind, address string) 
 		}
 		if err := w.boxJoined(b); err != nil {
 			return err
+		}
+		for _, a := range others {
+			if err := w.Exec(`INSERT INTO mailbox_address (mailbox_id, address) VALUES (?, lower(?)) ON CONFLICT DO NOTHING`, b.ID, a); err != nil {
+				return err
+			}
 		}
 		w.Events = append(w.Events, Event{Object: "connection", ID: 0})
 		return w.Audit("connection", "made", b.Address, map[string]any{"system": "standin", "mailbox": kind})

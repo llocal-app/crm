@@ -251,11 +251,15 @@ test('Connections: the company’s Google app is set up step by step, tested, an
   await fits(page);
   await shot(page, '31-connections');
 
-  // The path: what to enter at Google, each value one press to copy, and what a gmail.com address means, said first.
+  // The path: whom the app is for, said first, then what to enter at Google, each value one press to copy.
   // With nothing set up the first press is Set up; an app set up and not yet tested opens its path by itself.
   const guide = page.getByRole('region', { name: 'Set up Google' });
   if (fresh) await google.getByRole('button', { name: 'Set up' }).click();
   else if (real.apps[0].state === 'ready') await google.getByRole('button', { name: 'How it is set up' }).click();
+  await guide.getByRole('radio', { name: 'Me alone, on gmail.com' }).click();
+  await expect(guide).toContainText('Personal mode');
+  await expect(guide).not.toContainText('Audience');
+  await guide.getByRole('radio', { name: 'A company' }).click();
   await expect(guide).toContainText('every 7 days');
   await expect(guide).toContainText('https://crm.alderwood.example/api/connect/return');
   // For someone who has never opened a console: where to press, a button to the page, permissions in words, and the setting their kind of account can choose.
@@ -266,7 +270,7 @@ test('Connections: the company’s Google app is set up step by step, tested, an
   await expect(guide.getByLabel('Permissions')).toContainText('gmail.readonly');
   await expect(guide.getByLabel('Permissions')).toContainText('userinfo.email');
   await expect(guide).not.toContainText('googleapis.com/auth');
-  await expect(guide).toContainText('With a gmail.com address Internal can’t be picked: pick External');
+  await expect(guide).toContainText('For several people with gmail.com addresses pick External');
   // A project in another organisation is External too, never made internal; one kept already will do; Google's new agent box stays unticked.
   await expect(guide).toContainText('never Make internal then');
   await expect(guide).toContainText('or pick one the company keeps for it');

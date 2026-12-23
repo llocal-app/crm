@@ -60,7 +60,7 @@ demo() {
 specs() {
   local urls= last=$((port + jobs)) p desk
   cd web
-  crm "$port"
+  crm "$port" -email ada.pine@gmail.com -name 'Ada Pine'
   for p in $(seq $((port + 1)) $last); do
     cp -r "$work/seed" "$work/data-$p"
     crm "$p" -people "$root/web/e2e/people.json"

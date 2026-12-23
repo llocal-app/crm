@@ -481,7 +481,9 @@ step being acted on (the last, while closing) takes the ring, and the current on
     under them (`Nothing on this record for` and the chips), and Send waits until each is written
     over. On a computer the bookmark says `Template` beside it. The clip attaches **files**, from
     the record or from the computer (which puts them on the record first); the first file brings
-    the limit with it as a share bar, its words (`9 of 10 · 21 MB of 25 MB`) only near it. The foot: Cancel, the two tools, where it goes from, and **Send** with its key,
+    the limit with it as a share bar, its words (`9 of 10 · 21 MB of 25 MB`) only near it. Whoever's mailbox writes as several addresses has a row over To, **From**: an answer starts at the one
+    that was written to, a new mail at the mailbox's own choice. The foot: Cancel, the two tools, `Remind me` (with no answer in 1,
+    3, 7 or 14 days, a task to follow up; picked, it says when, in the accent), where it goes from when there is one address, and **Send** with its key,
     the one filled button, never washed out: pressed with nobody to send to, no subject, no
     words or an empty merge field, it sends nothing, says what is missing on that line
     (`Add a subject`) and puts the caret there. While only the signature stands in the
@@ -1701,8 +1703,10 @@ a card that is Working. Google, Microsoft 365 and the Support inbox
 come first, then Slack (`Messages and /crm`), Zoom (`Meetings`) and Microsoft Teams (`Cards in
 channels`), each the same card. Setting up the company's own app is a
 path of steps down the page, each with its state (a green tick, your circle on the one that is
-yours now, a grey dot), and what a personal address means said first, in amber (`A personal
-gmail.com address must connect again every 7 days`). Step one shows exactly what to enter at
+yours now, a grey dot). Google's says first whom the app is for, `Me alone, on gmail.com` or `A
+company`, and its first step follows: one person with a gmail.com address is offered Google's
+Personal type, which never ends. With one person in the CRM there is no Test: connecting their
+mailbox is it, so they sign in once. Step one shows exactly what to enter at
 the provider, each value one press to copy: the app's name, the return address, every
 permission (and Copy all). Then Google's client file is dropped or chosen (a file that is not
 one is refused in the server's words); Microsoft's two IDs are typed and the certificate
@@ -1772,9 +1776,13 @@ person's own mailbox as one card with the same mark and states; `Needs you` with
 (filled) when the provider no longer honours it. Not connected: your face, a dotted link and
 the envelope, one line, and Connect my mailbox (filled); from the menu, with one system to
 connect to, the press goes straight to the provider. Then the person's signature, a few lines
-kept when the field is left, which stand under every mail they write here. Under it three promises with the shield:
+kept when the field is left, which stand under every mail they write here. On the card, **Writes as**: each address
+the mailbox may write as, the first what a new mail goes from, and at Google the way to add one there. Where
+anyone can have an address at its domain, **Strangers’ mail**: `Keep it all`, or `Only to…` with the addresses and
+domains as chips, begun with the person's own domain; what that leaves out goes from From outside at once and is read
+back when they change their mind. Beside it three promises with the shield:
 only mail with people in the CRM is kept, a thread from your mailbox is yours to keep to
-yourself, nothing is added to what you send.
+yourself, nothing is added to what you send. With one person here nothing says who sees a thread, there or on it.
 
 **Company data** (on Bring your agent, under the checklist and not a step of it). One card: the
 company mark, `Fill in company data` with its (i) (what the agent does and never does), one line
@@ -2112,7 +2120,9 @@ it opens a panel under it, over the page, which stays as it is (a sheet on a pho
 what it holds): "Notifications", and "Mark all read" once they are here and any are unread. Each notice is one line: the colleague's face, their first
 name and what they did (`mentioned you on`, `gave you`, `updated`), the record with its tile, and
 when at the right; a notice with no colleague (a task come due) has the date glyph instead of a
-face. A task still open after its day is said to be late, not due, with the late mark and its
+face. Mail from a lead or a contact is told to whose mailbox it came to (`Carol Reed wrote to you`, its subject
+under it): once a thread until it is opened or answered, never during a first sync, and never a stranger's. A mailbox its provider
+no longer opens says so too, and leads to My mailbox. A task still open after its day is said to be late, not due, with the late mark and its
 day, and what it is about quietly under it, so two tasks of one name never read as one notice
 twice; a case is named by its subject, never by its number alone. An unread notice is washed in the accent and its record is bolder. Pressing a notice reads
 it and opens its record. A colleague doing the same on the same record again is one notice
