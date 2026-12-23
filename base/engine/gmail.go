@@ -238,7 +238,7 @@ func (u *untilQuote) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-func (g gmail) SendsAs(ctx context.Context) ([]SendsAs, error) {
+func (g gmail) sendsAs(ctx context.Context) ([]SendsAs, error) {
 	var l struct {
 		SendAs []struct {
 			SendAsEmail, DisplayName, VerificationStatus string

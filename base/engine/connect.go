@@ -496,7 +496,7 @@ func (e *Engine) Connections(ctx context.Context, v *Viewer) ([]Connection, erro
 		}
 		for i := range c.Mailboxes {
 			var err error
-			if c.Mailboxes[i].SendsAs, err = e.SendsAs(ctx, c.Mailboxes[i].ID); err != nil {
+			if c.Mailboxes[i].SendsAs, err = e.sendsAs(ctx, c.Mailboxes[i].ID); err != nil {
 				return nil, err
 			}
 		}

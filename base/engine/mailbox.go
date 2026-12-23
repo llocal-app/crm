@@ -120,12 +120,9 @@ func (e *Engine) Joined(step func(*Work, *Box) error) { e.boxJoined = append(e.b
 
 func (w *Work) boxJoined(b *Box) error {
 	if b.Passed {
-		if err := w.Exec(`DELETE FROM mailbox_address WHERE mailbox_id = ?`, b.ID); err != nil {
+		if err := w.Exec(`DELETE FROM mailbox_address WHERE mailbox_id = ? AND address <> ?`, b.ID, b.Address); err != nil {
 			return err
 		}
-	}
-	if err := w.Exec(`INSERT INTO mailbox_address (mailbox_id, address, is_default) VALUES (?, ?, 1) ON CONFLICT DO NOTHING`, b.ID, b.Address); err != nil {
-		return err
 	}
 	for _, step := range w.e.boxJoined {
 		if err := step(w, b); err != nil {

@@ -7,6 +7,8 @@ CREATE TABLE mailbox_address (
   PRIMARY KEY (mailbox_id, address)
 ) STRICT, WITHOUT ROWID;
 INSERT INTO mailbox_address (mailbox_id, address, is_default) SELECT id, address, 1 FROM mailbox;
+CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox
+  BEGIN INSERT INTO mailbox_address (mailbox_id, address, is_default) VALUES (NEW.id, NEW.address, 1); END;
 
 ALTER TABLE outbox ADD COLUMN from_address TEXT;   -- one of its mailbox's. NULL: the mailbox's own
 ALTER TABLE item ADD COLUMN first_key INTEGER;     -- the key of the id it was written with, where it left under another: an answer may name either

@@ -15,8 +15,7 @@ type SendsAs struct {
 	Default bool   `json:"is_default"`
 }
 
-// SendsAs are the addresses a mailbox may write as, the one it writes from by itself first.
-func (e *Engine) SendsAs(ctx context.Context, mailbox int64) ([]SendsAs, error) {
+func (e *Engine) sendsAs(ctx context.Context, mailbox int64) ([]SendsAs, error) {
 	out := []SendsAs{}
 	err := Each(ctx, e.db, `SELECT a.address, coalesce(nullif(a.name, ''), u.name, ''), a.is_default FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id LEFT JOIN _user u ON u.id = m.user_id
 		WHERE a.mailbox_id = ? ORDER BY a.is_default DESC, a.address`, []any{mailbox}, func(rows *sql.Rows) error {
@@ -31,12 +30,12 @@ func (e *Engine) SendsAs(ctx context.Context, mailbox int64) ([]SendsAs, error) 
 // readAddresses asks for them at each pass: one just added there is looked for here at once.
 func (e *Engine) readAddresses(ctx context.Context, b *Box, box Mailbox) error {
 	s, ok := box.(interface {
-		SendsAs(context.Context) ([]SendsAs, error)
+		sendsAs(context.Context) ([]SendsAs, error)
 	})
 	if !ok {
 		return nil
 	}
-	got, err := s.SendsAs(ctx)
+	got, err := s.sendsAs(ctx)
 	if err != nil || len(got) == 0 {
 		return Ignore(err, ErrGone)
 	}
