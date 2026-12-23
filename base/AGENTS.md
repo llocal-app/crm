@@ -344,6 +344,9 @@ What a page of an app's own is made of:
 - `<app-present object="visit" [id]="id" />` (`record/present.ts`) is who else has the record open;
 - `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days.
 
+A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
+record's page says what its head and its menu offer.
+
 A page that would lose something unsaved says so with `Leaving.hold` (`web/leaving.ts`) and has `canDeactivate: [leaves]` on its
 route; the frame asks.
 
@@ -371,6 +374,7 @@ that needs it, so the first load carries none.
 | `record` | `record`, `row` | a `RecordKind`: the head's acts, the lists and their lines |
 | `search` | `hit` | a search result's own line |
 | `launch` | `launch` | a record in "Search or go to" drawn the app's own way: the component `is` takes it as `rec`, with what was typed as `q`, and `reads` names its fields |
+| `launch` | `commands` | what "Search or go to" does from anywhere as it is typed, as New lead: a function that gives them, each only while it may be done |
 | `bell` | `notice` | a kind of notice's glyph, line and link |
 | `report` | `report`, `gadget` | the field a quota is set on, what its hours count; how a gadget of its own is drawn |
 | `same` | `same` | what a merge shows, and which rules may merge alone |

@@ -22,6 +22,8 @@ export function inLang<T>(name: string, make: (l: string) => T): T {
   return made.get(k);
 }
 
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L').toLocaleLowerCase(lang());
+
 export let order = '';
 // useDates puts the day, month and year in a company's own order: the day first, or iso. Without one they are as the language has them.
 export const useDates = (to = '') => (order = to);
