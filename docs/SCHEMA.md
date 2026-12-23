@@ -1595,7 +1595,7 @@ CREATE INDEX conversation_held ON conversation (held_until) WHERE held_until IS 
 CREATE INDEX conversation_private ON conversation (private_user_id) WHERE private_user_id IS NOT NULL;
 ```
 
-A note or a logged call is a conversation of one item. A mail thread is one of many. A case
+A note or a logged call is a conversation of one item, and of the replies to it. A mail thread is one of many. A case
 owns exactly one (`support_case.conversation_id`), which holds its mail both ways and its
 internal notes. `item_count` and `last_item_at` are kept by the engine when an item is
 written.
@@ -1629,6 +1629,7 @@ CREATE TABLE item (
   doc               TEXT,                    -- a note's words as a document, where they are more than body's plain ones
   source_owner_id   INTEGER REFERENCES source_owner(id),   -- who wrote what a move brought, while they are not here
   first_key         INTEGER,                 -- the key of the id it was written with, where it left under another: an answer may name either
+  answers_id        INTEGER,                 -- a note: the one it replies to, in the same conversation, which may be in the bin
   CHECK ((ref IS NULL) = (ref_key IS NULL))
 ) STRICT;
 CREATE INDEX item_conversation ON item (conversation_id, occurred_at);

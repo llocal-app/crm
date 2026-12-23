@@ -87,6 +87,15 @@ func (w *Work) binItem(id, conversation int64, whole bool) error {
 	if err != nil {
 		return err
 	}
+	if whole {
+		// What went of this thread before comes back to it, and is read, as it was at its end.
+		talk, _ := json.Marshal(b["conversation"])
+		links, _ := json.Marshal(b["conversation_link"])
+		if err := w.Exec(`UPDATE item_bin SET kept = json_set(kept, '$.conversation', json(?), '$.conversation_link', json(?))
+			WHERE record_id IN (SELECT record_id FROM conversation_link WHERE conversation_id = ?3) AND kept->>'$.item[0].conversation_id' = ?3`, string(talk), string(links), conversation); err != nil {
+			return err
+		}
+	}
 	if err := w.Exec(`UPDATE file SET is_draft = 1 WHERE item_id = ? AND EXISTS (SELECT 1 FROM conversation WHERE id = ? AND audience IS NOT NULL)`, id, conversation); err != nil {
 		return err
 	}
@@ -158,7 +167,8 @@ func (s *Select) theirBin() string {
 	if !s.v.Admin {
 		removed = fmt.Sprintf("b.deleted_by = %d", me)
 	}
-	kept := `coalesce(b.kept->>'$.conversation[0].audience', (SELECT audience FROM conversation WHERE id = b.kept->>'$.item[0].conversation_id'))`
+	const thread = `FROM conversation WHERE id = b.kept->>'$.item[0].conversation_id'`
+	kept := `iif(EXISTS (SELECT 1 ` + thread + `), (SELECT audience ` + thread + `), b.kept->>'$.conversation[0].audience')`
 	return fmt.Sprintf("(b.created_by = %d OR %s AND %s) AND (r.id IS NULL OR (%s) IS 1)", me, removed, s.keptFor(kept, "b.record_id"), s.Whichever("r"))
 }
 

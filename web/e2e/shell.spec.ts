@@ -60,6 +60,18 @@ test('the launcher: its key, an old system’s word, arrows, Enter and Escape', 
   await page.getByRole('option', { name: /Brightwater Hotel Group/ }).hover();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Brightwater Hotel Group' })).toBeVisible();
+
+  // It does what is typed too: what the record's page offers, and a new record from anywhere.
+  await page.keyboard.press('ControlOrMeta+k');
+  await field.pressSequentially('call');
+  await expect(page.getByRole('option', { name: /^Log a call Brightwater/ })).toHaveAttribute('aria-selected', 'true');
+  await shot(page, '07d-search-commands', false);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('app-composer form')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await field.pressSequentially('new lead');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'New lead' })).toBeVisible();
 });
 
 test('the filter sheet, search and an account on a phone', { tag: '@phone' }, async ({ page }) => {

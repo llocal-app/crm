@@ -47,6 +47,6 @@
   .lscrim{display:none}
 }
 @media (max-width:639.98px){
-  .launcher{position:absolute;inset:auto;top:100%;left:0;right:0;height:calc(100dvh - 100%);min-height:calc(100dvh - 56px)}
+  .launcher{position:absolute;inset:auto;top:100%;left:0;right:0;margin:0;height:calc(100dvh - 100%);min-height:calc(100dvh - 56px)}
 }
 @media (max-width:639.98px){.launcher.launcher{padding-left:6px;padding-right:6px}}

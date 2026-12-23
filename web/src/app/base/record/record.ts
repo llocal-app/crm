@@ -1,5 +1,5 @@
 import { NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
-import { Component, ElementRef, Signal, ViewEncapsulation, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Signal, ViewEncapsulation, computed, effect, inject, input, resource, signal, untracked, viewChild } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Toasts } from '../../ui';
@@ -18,6 +18,7 @@ import { State } from '../marks/state';
 import { made, partOf } from '../parts';
 import { SameLine } from '../same/line';
 import { SameMerge } from '../same/merge';
+import { Command, Commands } from '../shell/commands';
 import { Shell } from '../shell/shell';
 import { Composer } from '../talk/composer';
 import { TimelineOf } from '../talk/timeline';
@@ -25,7 +26,7 @@ import { About } from './about';
 import { Next, Past, Path, RecordApi, RelatedList } from './api';
 import { Approvals } from './approvals';
 import { Closed, Closing } from './closing';
-import { Act, RecordKind, RecordView, Way } from './kind';
+import { Act, Doing, RecordKind, RecordView, Way } from './kind';
 import { RunFlow } from './run-flow';
 
 interface Step { key: string | number; name: string; state: 'done' | 'now' | 'next'; days?: number; stage?: Stage; value?: string }
@@ -486,7 +487,28 @@ export class RecordPage implements RecordView {
   protected dialed(href: string) { return this.acts().some(a => a.filled && a.href === href); }
   protected readonly spare = computed(() => this.acts().filter(a => !a.filled).map(a => (a.short ? { ...a, name: a.word, word: a.short } : a)));
 
+  private readonly more = viewChild<ElementRef<HTMLElement>>('mb');
+  // What the page offers in its head and its menu, by name.
+  private readonly commands = computed<Command[]>(() => {
+    const r = this.rec(), o = this.o(), may = this.mayChange(), me = this.api.me()!, says = this.title();
+    if (!r || !o) return [];
+    const does = (label: string, glyph: Meaning, run: () => void) => ({ label, glyph, says, run });
+    const doing = ({ word, glyph, link, query, run }: Doing) => (link ? [does(word, glyph, () => this.router.navigate(link, { queryParams: query }))] : run ? [does(word, glyph, run)] : []);
+    return [
+      ...this.acts().flatMap(a => (a.run ? [does(a.name ?? a.word, a.glyph ?? 'done', () => a.run!(this.more()!.nativeElement))] : [])),
+      ...(may ? [does(this.kind().talk.words().write, 'note', () => this.writing.set('note')), ...this.kind().talk.writes().map(w => does(w.act, w.glyph, () => this.writing.set(w.key))), does(t('common.edit', 'Edit'), 'edit', () => this.editing.set(true))] : []),
+      ...(may && this.s().owner && !this.api.cat()?.alone ? [
+        ...(r['owner_id'] === me.id ? [] : [does(t('record.assign_me', 'Assign to me'), 'owner', () => { this.held.set({ owner_id: me.id, 'owner_id.name': me.name }); this.changeOwner(); })]),
+        { ...does(t('record.change_owner', 'Change owner'), 'owner', () => this.startHand()), also: t('record.owner_also', 'assign hand over') },
+      ] : []),
+      ...this.kind().menu().flatMap(doing),
+      ...(o.may.create ? [does(t('record.clone', 'Clone'), 'copy', () => this.clone(r))] : []),
+      does(this.following() ? t('record.unfollow', 'Unfollow') : t('record.follow', 'Follow'), 'follow', () => this.follow()),
+    ];
+  });
+
   constructor() {
+    inject(Commands).add(this.commands, inject(DestroyRef));
     effect(() => {
       this.kind();
       if (!this.known()) return;
