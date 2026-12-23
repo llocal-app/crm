@@ -1,6 +1,8 @@
+import { HttpClient } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, computed, effect, inject, input, linkedSignal, output, signal, untracked, viewChild } from '@angular/core';
 import { Api, Field, Filter, Obj } from '../api';
+import { namesLike } from '../names';
 import { either, list } from '../format';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
@@ -45,6 +47,7 @@ export class Choose {
   readonly all = input(false);
   readonly changed = output<unknown[]>();
   private readonly api = inject(Api);
+  private readonly http = inject(HttpClient);
   private readonly draft = inject(FlowDraft, { optional: true });
   private readonly pop = viewChild(Pop);
   protected readonly t = t;
@@ -87,7 +90,7 @@ export class Choose {
     const at = o?.fields.find(f => f.lookup === kept?.object && f.name === kept?.object + '_id'), place = object === kept?.object ? 'id' : at?.name;
     // What may be nobody's own is everybody's where it is.
     const here = !place || !within.length ? [] : at && !at.is_required ? [{ op: 'or', value: [{ field: place, op: 'in', value: within }, { field: place, op: 'blank' }] } as Filter] : [{ field: place, op: 'in', value: within }];
-    if (q && !(place && within.length)) return (await this.api.names(object, q)).map(h => ({ value: h.id, label: h.name, of: h.title }));
+    if (q && !(place && within.length)) return (await namesLike(this.http, object, q)).map(h => ({ value: h.id, label: h.name, of: h.title }));
     const page = await this.api.list(object, { fields: ['name', ...(title ? [title] : []), ...(place ? [place] : [])], sort: title ? ['-id'] : ['name'], limit: 50, q: q || undefined, filters: here });
     return page.records.map(r => ({ value: r['id'], label: String(r['name'] ?? ''), of: title ? r[title] : within.length !== 1 ? r[place + '.name'] : undefined }));
   }
