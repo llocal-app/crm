@@ -27,10 +27,10 @@ export interface SetupKind {
   shared?: { name: string; on: string[]; label: Said };
   hours?: { info: Said; all: Said; link: string };
   year?: Said;
+  /** The tiles of Setup's home, in their order: those here, and the app's own. The small say one thing. */
+  home: ('agent' | 'objects' | 'flows' | 'pipelines' | 'access' | 'storage' | 'same' | 'company' | 'audit' | 'bin' | (string & {}))[];
+  small?: string[];
   tiles: Record<string, Type<unknown>>;
-  leads?: Type<unknown>;
-  later?: ('objects' | 'flows' | 'pipelines' | 'same')[];
-  without?: 'same'[];
   needs?: (pipes: Signal<SetupPipeline[] | undefined>) => Signal<Need[] | undefined>;
   company?: Type<unknown>;
   person?: Type<unknown>;

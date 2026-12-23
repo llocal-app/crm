@@ -15,7 +15,8 @@ export interface Way { make: Said; steps: () => string[]; note: Said; boxes: Box
 export interface Vendor {
   name: Said;
   ways: Way[];
-  brings: [theirs: Said, here: Said][];
+  /** What comes, and what it is here where that is another thing. */
+  brings: [theirs: Said, here?: Said][];
   stays: Said;
   rebuild: Said;
   reads: Said;

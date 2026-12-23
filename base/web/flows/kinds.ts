@@ -18,7 +18,7 @@ interface Own<S> { on?: string[]; before?: string; part?: Type<unknown>; one: Sa
 /** `app` is the linked app a step acts in, or a start is told of by: offered while that is linked, the start to a flow of the whole company. */
 /** `doing` is the verb of one step as it is set, where that is less than `verb` says of the kind. */
 export interface OwnStep extends Own<Step> { verb: Said; doing?: (s: Step) => string; glyph: Meaning; add: Said; group?: Group; app?: string; fresh?: Partial<Step> }
-export interface OwnTrigger extends Own<Detail> { label: Said; app?: string; why(run: Run): string }
+export interface OwnTrigger extends Own<Detail> { label: Said; glyph: Meaning; group?: StartGroup; app?: string; why(run: Run): string }
 /** `many` is one that says which records a step finds, as well as whether the one at hand holds. One `beside` the fields is offered with them. */
 export interface OwnCondition { add: Said; beside?: boolean; on?: string[]; many?: 'only' | 'too'; one?: Said; load?: () => Promise<Choice[]>; fresh: Partial<Filter>; part: Type<unknown>; says(f: Filter, api: Api, names: Names): Word[] }
 /** A way of an app's own to say which records: what a step is given when it is chosen. */
@@ -96,18 +96,25 @@ export const kinds = (): StepKind[] => {
 export const verbOf = (s: Step): string => ownStep(s.do)?.doing?.(s) ?? kind(s.do).verb;
 export const kind = (name: string): StepKind => kinds().find(k => k.do === name) ?? { do: name, verb: name, glyph: 'flow', add: name, group: 'values' };
 
-export const triggers = (object: string | undefined, kept = false): [string, string][] => {
-  const clock: [string, string] = ['time_of_day', object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable')], called: [string, string] = ['called', object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called')];
-  if (!object) return kept ? [clock, called] : [clock, called, ['set_up', t('flow.on.set_up', 'When a setting changes')]];
-  const all: [string, string][] = [
-    ['made', t('flow.on.made', 'is made')], ['changed', t('flow.on.changed', 'changes')], ['made_or_changed', t('flow.on.either', 'is made or changes')], ['field_becomes', t('flow.on.becomes', 'changes a field to a value')],
-    ['date_near', t('flow.on.date', 'has a date coming or gone')], ['activity', t('flow.on_activity', 'has an activity logged')], ['by_hand', t('flow.on_hand', 'is run by hand')],
-    ['assigned', t('flow.on.assigned', 'is assigned')], ['linked', t('flow.on.linked', 'is linked')], ['unlinked', t('flow.on.unlinked', 'is unlinked')], clock, called,
-    ['deleted', t('flow.on_deleted', 'is deleted')], ['restored', t('flow.on_restored', 'is restored')], ['any_change', t('flow.on_any', 'is made, changed, deleted or restored')],
+export type StartGroup = 'record' | 'time' | 'outside';
+export interface Start { name: string; label: string; glyph: Meaning; group: StartGroup }
+export const startGroups = (): [StartGroup, string][] => [['record', t('flow.start.record', 'What happens to it')], ['time', t('flow.start.time', 'Time, or by hand')], ['outside', t('flow.start.outside', 'From outside')]];
+export const triggers = (object: string | undefined, kept = false): Start[] => {
+  const all: Start[] = [
+    { name: 'made', group: 'record', glyph: 'new', label: t('flow.on.made', 'is made') }, { name: 'changed', group: 'record', glyph: 'edit', label: t('flow.on.changed', 'changes') },
+    { name: 'made_or_changed', group: 'record', glyph: 'edit', label: t('flow.on.either', 'is made or changes') }, { name: 'field_becomes', group: 'record', glyph: 'adjust', label: t('flow.on.becomes', 'changes a field to a value') },
+    { name: 'date_near', group: 'time', glyph: 'date', label: t('flow.on.date', 'has a date coming or gone') }, { name: 'activity', group: 'record', glyph: 'chat', label: t('flow.on_activity', 'has an activity logged') },
+    { name: 'by_hand', group: 'time', glyph: 'by-hand', label: t('flow.on_hand', 'is run by hand') }, { name: 'assigned', group: 'record', glyph: 'assign', label: t('flow.on.assigned', 'is assigned') },
+    { name: 'linked', group: 'record', glyph: 'link', label: t('flow.on.linked', 'is linked') }, { name: 'unlinked', group: 'record', glyph: 'apart', label: t('flow.on.unlinked', 'is unlinked') },
+    { name: 'time_of_day', group: 'time', glyph: 'repeats', label: object ? t('flow.on.timetable', 'on a timetable') : t('flow.on.time_alone', 'On a timetable') },
+    { name: 'called', group: 'outside', glyph: 'web', label: object ? t('flow.on.called', 'when its address is called') : t('flow.on.called_alone', 'When its address is called') },
+    { name: 'deleted', group: 'record', glyph: 'delete', label: t('flow.on_deleted', 'is deleted') }, { name: 'restored', group: 'record', glyph: 'undo', label: t('flow.on_restored', 'is restored') },
+    { name: 'any_change', group: 'record', glyph: 'history', label: t('flow.on_any', 'is made, changed, deleted or restored') }, { name: 'set_up', group: 'outside', glyph: 'setup', label: t('flow.on.set_up', 'When a setting changes') },
   ];
-  for (const [name, k] of Object.entries(own().triggers)) if ((!k.on || k.on.includes(object)) && (!k.app || !kept && linkedApps().some(a => a.slug === k.app))) all.splice(all.findIndex(x => x[0] === k.before), 0, [name, k.label()]);
-  return all.filter(([name]) => !own().without?.includes('on ' + name));
+  for (const [name, k] of Object.entries(own().triggers)) if ((!k.on || k.on.includes(object ?? '')) && (!k.app || !kept && linkedApps().some(a => a.slug === k.app))) all.splice(all.findIndex(x => x.name === k.before), 0, { name, label: k.label(), glyph: k.glyph, group: k.group ?? 'record' });
+  return all.filter(({ name }) => (object ? name !== 'set_up' : ['time_of_day', 'called', ...(kept ? [] : ['set_up'])].includes(name)) && !own().without?.includes('on ' + name));
 };
+export const startGlyph = (v: { object?: string; trigger: string }): Meaning => ownTrigger(v.trigger)?.glyph ?? triggers(v.object).find(x => x.name === v.trigger)?.glyph ?? 'when';
 export const settles = (): [string, string][] => [['company', t('flow.set.company', 'Company settings')], ...(own().settles?.() ?? [])];
 export const asItIs = (trigger: string) => !['made', 'changed', 'made_or_changed', 'field_becomes', 'assigned', 'deleted', 'restored', 'any_change'].includes(trigger);
 export const activities = (): [string, string][] => own().activities?.() ?? [['email_in', t('flow.mail_in', 'Mail in')], ['email_out', t('flow.mail_out', 'Mail out')], ['call', t('flow.call', 'Call')], ['meeting', t('flow.meeting', 'Meeting')], ['note', t('flow.note', 'Note')], ['chat_in', t('flow.chat_in', 'Slack in')], ['chat_out', t('flow.chat_out', 'Slack out')]];
