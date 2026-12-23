@@ -42,6 +42,7 @@ type Engine struct {
 	hurried   atomic.Int32
 	runner    sync.Mutex
 	Outside   func(netip.AddrPort) bool
+	Free      func() (int64, error) // what is left of the disk, in bytes
 	PullHosts func(vendor, host string) bool
 	PullTLS   *tls.Config
 	sameRows  atomic.Pointer[[]*sameRow]
@@ -189,7 +190,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
-	e.PullHosts = e.VendorHost
+	e.PullHosts, e.Free = e.VendorHost, e.free
 	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing}, parts...) {
 		part(e)
 	}

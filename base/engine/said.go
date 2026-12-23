@@ -36,6 +36,25 @@ func (e *Engine) SaidTo(ctx context.Context, q Queryer, c *Catalog, v *Viewer, f
 	return strings.Join(names, ", "), nil
 }
 
+// AsRead is a change kept in words, as somebody may read it: a name of what they can't see is left out.
+func (e *Engine) AsRead(ctx context.Context, q Queryer, c *Catalog, v *Viewer, f *Field, was [2]any) ([2]any, error) {
+	if e.scoped[f.Lookup] == nil {
+		return was, nil
+	}
+	for i, called := range was {
+		if called == nil {
+			continue
+		}
+		seen, _, err := e.idsOf(ctx, q, c, v, Query{Object: f.Lookup, Filters: []Filter{{"name", "=", called}}}, 1)
+		if err != nil {
+			return was, err
+		} else if len(seen) == 0 {
+			was[i] = nil
+		}
+	}
+	return was, nil
+}
+
 func (c *Catalog) Said(ctx context.Context, q Queryer, f *Field, v any) string {
 	if v == nil || v == "" {
 		return ""

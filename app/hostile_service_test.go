@@ -113,7 +113,7 @@ func TestMailThatIsNotWhatItSeems(t *testing.T) {
 		Files: []engine.Attachment{engine.Carried("video.mov", bytes.Repeat([]byte("v"), base.FileMost+1)), engine.Carried("photo.jpg", []byte("\xff\xd8\xff\xe0photo"))}})
 	victim := c.caseOf("Ice machine leaking")
 	said := c.conversation(sue, victim["id"])
-	if len(said) != 1 || len(said[0]["files"].([]any)) != 1 || !strings.Contains(said[0]["body"].(string), "video.mov was over 25 MB, so it was not kept.") {
+	if len(said) != 1 || len(said[0]["files"].([]any)) != 1 || !strings.Contains(said[0]["body"].(string), "video.mov was not kept. A file that comes by mail is 25 MB at most.") {
 		t.Errorf("a mail with an attachment over the limit: %v", said)
 	}
 	cases := func() int { return c.count(`SELECT count(*) FROM support_case`) }

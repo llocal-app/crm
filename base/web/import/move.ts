@@ -433,7 +433,7 @@ export class SetupMove {
   protected finishNext() { const ch = this.check(), p = this.plan(); return !!ch && !!p && !(ch.look + ch.differ) && !this.toRebuild(p); }
   protected names(made: Made[]) {
     const objects = new Set(made.filter(x => !x.field).map(x => x.object));
-    const all = made.filter(x => !x.field || !objects.has(x.object)).map(x => (x.field ? t('move.made.field', '{name} on {object}', { name: x.label, object: this.label(x.object) }) : x.label));
+    const all = made.filter(x => !x.value && (!x.field || !objects.has(x.object))).map(x => (x.field ? t('move.made.field', '{name} on {object}', { name: x.label, object: this.label(x.object) }) : x.label));
     return list(all.length > 6 ? [...all.slice(0, 5), t('move.people.more', '{n} more', { n: all.length - 5 })] : all);
   }
   protected madeNames(p: ImportPlan) { return p.made?.length ? this.names(p.made) : ''; }

@@ -3,8 +3,10 @@ package engine
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -121,7 +123,15 @@ func TestARichField(t *testing.T) {
 }
 
 func TestANoteKeptToATeam(t *testing.T) {
-	t.Parallel()
+	for _, what := range []string{"a note", "a reply"} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			keptToATeam(t, what == "a reply")
+		})
+	}
+}
+
+func keptToATeam(t *testing.T, reply bool) {
 	e, ctx := newApp(t)(harbor, func(e *Engine) { e.KeptTo(Teams, Roles(map[string]string{"captain": "Captains"})) }), context.Background()
 	teams := map[int64][]int64{1: {1}, 2: {1}, 3: nil}
 	e.People = func(_ context.Context, id int64) (*Viewer, error) {
@@ -159,6 +169,11 @@ func TestANoteKeptToATeam(t *testing.T) {
 		if _, err := e.WriteNote(ctx, ada, n); err == nil {
 			t.Errorf("a note kept to %s was written", what)
 		}
+	}
+	if reply {
+		note.Answers, err = e.WriteNote(ctx, bo, Note{Records: note.Records, Body: "What of her hull?", Audience: "team:1"})
+		must(err)
+		note.Subject, note.Audience = "", ""
 	}
 	item, err := e.WriteNote(ctx, ada, note)
 	must(err)
@@ -234,4 +249,96 @@ func TestANoteKeptToATeam(t *testing.T) {
 	}
 }
 
+// A reply stands under the note it answers, one level deep, and is that note's in who reads it, whatever becomes of either.
+func TestReplies(t *testing.T) {
+	t.Parallel()
+	e, ctx := newApp(t)(harbor, func(e *Engine) { e.KeptTo(Teams) }), context.Background()
+	teams := map[int64][]int64{1: {1}, 2: {1}, 3: nil}
+	person := func(id int64) *Viewer {
+		return &Viewer{ID: id, Name: map[int64]string{1: "Ada", 2: "Bo", 3: "Cal"}[id], Admin: true, Roles: []string{"hand"}, Teams: teams[id]}
+	}
+	e.People = func(_ context.Context, id int64) (*Viewer, error) { return person(id), nil }
+	if _, err := e.db.Exec(`INSERT INTO _group (id, llocal_id, name) VALUES (1, 'y', 'Yard'); INSERT INTO _user_group VALUES (1, 1), (2, 1)`); err != nil {
+		t.Fatal(err)
+	}
+	boat := first(e.Create(ctx, person(1), "boat", map[string]any{"name": "Tern", "length": 8}))
+	other := first(e.Create(ctx, person(1), "boat", map[string]any{"name": "Gull", "length": 6}))
+	ids := map[string]int64{}
+	write := func(who int64, words, answers string, more ...string) error {
+		at := 10 * len(ids)
+		if words == "Between" {
+			at = 5
+		}
+		n := Note{Records: []int64{boat}, Body: Prose(words), Answers: ids[answers], OccurredAt: fmt.Sprintf("2026-12-09T09:%02d:00Z", at)}
+		if len(more) > 0 {
+			n.Audience = more[0]
+		}
+		id, err := e.WriteNote(ctx, person(who), n)
+		if err == nil {
+			ids[words] = id
+		}
+		return err
+	}
+	reads := func(who int64) string {
+		var out []string
+		for _, one := range first(e.Timeline(ctx, person(who), "boat", boat, []string{"note"}, "", 0)).Past {
+			said := cmp.Or(Str(one["body"]), "gone")
+			replies, _ := one["replies"].([]map[string]any)
+			for _, r := range replies {
+				said += " < " + Str(r["body"])
+			}
+			out = append(out, said)
+		}
+		return strings.Join(out, "; ")
+	}
+	yard, wider := "team:1", Edit{Audience: new(string)}
+	for _, step := range []struct {
+		does string
+		do   func() error
+		want string // what it is refused with, or, after a colon, what Bo and Cal read then
+	}{
+		{"a note to the yard", func() error { return write(1, "Rot", "", yard) }, ": Rot | "},
+		{"answered", func() error { return write(2, "Where", "Rot") }, ": Rot < Where | "},
+		{"and the answer answered", func() error { return write(1, "Aft", "Where", yard) }, ": Rot < Where < Aft | "},
+		{"by someone it isn't kept to", func() error { return write(3, "What rot", "Rot") }, "isn't yours to see"},
+		{"kept to others than it is", func() error { return write(1, "All hands", "Rot", "user:1") }, "from what it answers"},
+		{"on another boat", func() error {
+			return second(e.WriteNote(ctx, person(1), Note{Records: []int64{other}, Body: "Here", Answers: ids["Rot"]}))
+		}, "no such activity"},
+		{"a reply opened wider", func() error { return e.ChangeActivity(ctx, person(2), ids["Where"], wider) }, "from what it answers"},
+		{"the note opened, and its replies with it", func() error { return e.ChangeActivity(ctx, person(1), ids["Rot"], wider) }, ": Rot < Where < Aft | Rot < Where < Aft"},
+		{"and kept again", func() error { return e.ChangeActivity(ctx, person(1), ids["Rot"], Edit{Audience: &yard}) }, ": Rot < Where < Aft | "},
+		{"whoever answered it leaves the yard", func() error { teams[2] = nil; return nil }, ":  | "},
+		{"and is back", func() error { teams[2] = []int64{1}; return nil }, ": Rot < Where < Aft | "},
+		{"the note goes, and its replies stay where it was", func() error {
+			return errors.Join(write(3, "Between", ""), e.DeleteActivity(ctx, person(1), ids["Rot"]))
+		}, ": Between; gone < Where < Aft | Between"},
+		{"it comes back to them", func() error {
+			return errors.Join(e.DeleteActivity(ctx, person(3), ids["Between"]), e.RestoreActivity(ctx, person(1), ids["Rot"]))
+		}, ": Rot < Where < Aft | "},
+		{"all of it goes", func() error {
+			return errors.Join(e.DeleteActivity(ctx, person(1), ids["Rot"]), e.DeleteActivity(ctx, person(1), ids["Aft"]), e.DeleteActivity(ctx, person(2), ids["Where"]))
+		}, ":  | "},
+		{"and is kept to them in the bin", func() error {
+			if all := asJSON(first(e.BinnedActivities(ctx, person(3)))); strings.Contains(all, "Rot") || strings.Contains(all, "Aft") || strings.Contains(all, "Where") {
+				return fmt.Errorf("Cal reads %s", all)
+			}
+			return e.RestoreActivity(ctx, person(3), ids["Rot"])
+		}, "isn't in the Recycle Bin"},
+		{"the first of them back, kept as it was", func() error { return e.RestoreActivity(ctx, person(1), ids["Rot"]) }, ": Rot | "},
+		{"and a reply, to its place", func() error { return e.RestoreActivity(ctx, person(1), ids["Aft"]) }, ": Rot < Aft | "},
+	} {
+		err := step.do()
+		if after, fine := strings.CutPrefix(step.want, ": "); fine && err == nil {
+			if got := reads(2) + " | " + reads(3); got != after {
+				t.Errorf("%s: %s; want %s", step.does, got, after)
+			}
+		} else if fine || err == nil || !strings.Contains(err.Error(), step.want) {
+			t.Errorf("%s: %v; want %s", step.does, err, step.want)
+		}
+	}
+}
+
 func first[T any](v T, _ error) T { return v }
+
+func second[T any](_ T, err error) error { return err }

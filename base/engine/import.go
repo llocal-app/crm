@@ -173,6 +173,9 @@ type Made struct {
 	Object string `json:"object"`
 	Field  string `json:"field,omitempty"`
 	Label  string `json:"label"`
+	// Value is a choice the field was given, or one that took the name it had there: Was is how it stood.
+	Value string `json:"value,omitempty"`
+	Was   *Value `json:"was,omitempty"`
 }
 
 type Summary struct {
@@ -232,7 +235,7 @@ func (e *Engine) free() (int64, error) {
 }
 
 func (e *Engine) roomFor(need int64, what string) error {
-	free, err := e.free()
+	free, err := e.Free()
 	if err != nil {
 		return err
 	}
