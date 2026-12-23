@@ -127,7 +127,7 @@ func (p *page) mark(name, mark string, end bool, rest string) {
 	}
 	p.marks = slices.DeleteFunc(p.marks, func(m Mark) bool { return m.Type == mark })
 	if href := strings.TrimSpace(settings(rest)["href"]); !end && (mark != "link" || Safe(href)) {
-		p.marks = append(p.marks, Mark{mark, saying(Attrs{Href: href})})
+		p.marks = append(p.marks, Mark{mark, With(Attrs{Href: href})})
 	}
 }
 
@@ -159,7 +159,7 @@ func (p *page) block(kind string, end bool, attrs Attrs) {
 		}
 	}
 	if len(p.open) < deepest {
-		p.open = append(p.open, Node{Type: kind, Attrs: saying(attrs)})
+		p.open = append(p.open, Node{Type: kind, Attrs: With(attrs)})
 	}
 }
 

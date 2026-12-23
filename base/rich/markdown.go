@@ -152,13 +152,13 @@ func (k kept) readList(lines []string, i, depth int) (Node, int) {
 		if m[3] != "" {
 			kind = "orderedList"
 		} else if done := task.FindStringSubmatch(own[0]); done != nil {
-			kind, entry = "taskList", Node{Type: "taskItem", Attrs: saying(Attrs{Done: done[1] != " "})}
+			kind, entry = "taskList", Node{Type: "taskItem", Attrs: With(Attrs{Done: done[1] != " "})}
 			own[0] = own[0][len(done[0]):]
 		}
 		if list.Type == "" {
 			list.Type = kind
 			if start, _ := strconv.Atoi(m[3]); start != 1 {
-				list.Attrs = saying(Attrs{Start: start})
+				list.Attrs = With(Attrs{Start: start})
 			}
 		} else if list.Type != kind {
 			break
@@ -214,7 +214,7 @@ func (k kept) expand(lines []string, depth int) Node {
 	text = strings.TrimSuffix(strings.TrimSpace(text), "</details>")
 	n := Node{Type: "expand"}
 	if m := summary.FindStringSubmatch(text); m != nil {
-		n.Attrs = saying(Attrs{Title: words(Node{Content: phrase(m[1])})})
+		n.Attrs = With(Attrs{Title: words(Node{Content: phrase(m[1])})})
 		text = text[len(m[0]):]
 	}
 	n.Content = filled(k.read(strings.Split(text, "\n"), depth+1))
@@ -263,7 +263,7 @@ func cells(line string) []string {
 }
 
 func code(language, text string) Node {
-	n := Node{Type: "codeBlock", Attrs: saying(Attrs{Language: language})}
+	n := Node{Type: "codeBlock", Attrs: With(Attrs{Language: language})}
 	if text != "" {
 		n.Content = []Node{Text(text)}
 	}

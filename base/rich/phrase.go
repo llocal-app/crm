@@ -317,7 +317,7 @@ func (p *phrases) tag(rest string) int {
 			return len(m[0])
 		case mark != "" && m[1] == "":
 			p.open(m[0], mark, 1, true)
-			p.out[len(p.out)-1].Attrs = saying(Attrs{Color: m[3]})
+			p.out[len(p.out)-1].Attrs = With(Attrs{Color: m[3]})
 			return len(m[0])
 		case mark != "" && p.close(mark, 1) == 0 || mark == "color":
 			return len(m[0])
@@ -360,5 +360,5 @@ func alike(a, b []Mark) bool {
 }
 
 func (m Mark) is(other Mark) bool {
-	return m.Type == other.Type && (m.Attrs == other.Attrs || m.Attrs.said() == other.Attrs.said())
+	return m.Type == other.Type && (m.Attrs == other.Attrs || m.Attrs.Said() == other.Attrs.Said())
 }

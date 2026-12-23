@@ -104,10 +104,10 @@ func Read(raw []byte) (Node, error) {
 func (n *Node) check(depth int) error {
 	s := shapes[n.Type]
 	ok := true
-	if a := n.Attrs.said(); s.attrs == nil {
+	if a := n.Attrs.Said(); s.attrs == nil {
 		n.Attrs = nil
 	} else if a, ok = s.attrs(a); ok {
-		n.Attrs = saying(a)
+		n.Attrs = With(a)
 	} else {
 		return fmt.Errorf("a %s has attributes it cannot have", n.Type)
 	}
@@ -141,7 +141,7 @@ func (n *Node) check(depth int) error {
 func (n *Node) checkMarks() error {
 	for i := range n.Marks {
 		m := &n.Marks[i]
-		href, color := m.Attrs.said().Href, m.Attrs.said().Color
+		href, color := m.Attrs.Said().Href, m.Attrs.Said().Color
 		m.Attrs = nil
 		switch {
 		case !slices.Contains(marks, m.Type):
