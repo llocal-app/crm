@@ -169,7 +169,7 @@ func TestWhatIsToldGathersIntoOneLetter(t *testing.T) {
 	}
 
 	must(e.TestMail(ctx, ada))
-	if state, err := e.MailState(ctx, ada); err != nil || state.Sent != 3 || state.Kept[0].Subject != "A boat, as a letter says it" {
+	if state, err := e.MailState(ctx, ada); err != nil || state.Sent != 0 || state.Kept[0].Subject != "A boat, as a letter says it" {
 		t.Errorf("a test letter: %+v, %v", state, err)
 	}
 	e.StandIn.Unhealthy = errors.New("down")

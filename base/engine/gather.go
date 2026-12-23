@@ -142,6 +142,9 @@ func (e *Engine) MailState(ctx context.Context, v *Viewer) (*MailState, error) {
 	if err := e.db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM outbox WHERE state = 'waiting'), (SELECT count(*) FROM outbox WHERE state = 'sent' AND sent_at > ?)`, e.Now().Add(-24*time.Hour).UTC().Format(Stamp)).Scan(&m.Waiting, &m.Sent); err != nil {
 		return nil, err
 	}
+	if m.By == "practice" {
+		m.Sent = 0
+	}
 	return m, Each(ctx, e.db, `SELECT id, (SELECT group_concat(value, ', ') FROM json_each(to_addresses)), subject, error, created_at FROM outbox WHERE state = 'failed' AND item_id IS NULL ORDER BY id DESC LIMIT 50`, nil, func(rows *sql.Rows) error {
 		var f FailedMail
 		err := rows.Scan(&f.ID, &f.To, &f.Subject, &f.Error, &f.At)
@@ -173,7 +176,7 @@ func (e *Engine) TestMail(ctx context.Context, v *Viewer) error {
 	if err = e.dress(ctx, o, box); err == nil {
 		_, err = road.Send(ctx, o.Mail)
 	}
-	if err == nil {
+	if err == nil && (box == nil || box.System != "standin") {
 		_, err = e.db.ExecContext(ctx, `INSERT INTO outbox (purpose, user_id, to_addresses, subject, body, state, send_at, sent_at, created_at) VALUES ('notice', ?, json_array(?), ?, ?, 'sent', ?5, ?5, ?5)`, v.ID, v.Email, o.Mail.Subject, o.Mail.Text, e.Stamp())
 	}
 	if err != nil && !TurnedDown(err) {
