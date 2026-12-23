@@ -2,7 +2,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpErrorResponse, HttpHeaders, httpResource } from '@angular/common/http';
 import { PLATFORM_ID, Service, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format';
+import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone } from './format-shell';
 import { lang, say, t, useLanguage } from './i18n';
 import { app } from './manifest';
 import type { Meaning } from './marks/marks-shell';
