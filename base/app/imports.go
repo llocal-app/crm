@@ -198,7 +198,7 @@ func (a *App) importTools(on shared) {
 			"has their records here (to 0: kept under their name until they join; is_team: a team there, matched when a team of its name is here). problem on a line is what must be " +
 			"fixed before loading, and nearest, for each stage there with none here, the stage here nearest it (a value of + makes it a new stage); adds are the picklist values it " +
 			"will add; no_match says a field is left out because nothing here is like it, and note second with by that another field there fills it. People are matched by email, " +
-			"then by name (matched_by); a record with no owner there is the mover's. Also what it moves by kind (of: records, " +
+			"then by name (matched_by); a record with no owner there has none here, or is the mover's where every record has an owner. Also what it moves by kind (of: records, " +
 			"activities, files), what the mapping has made in Setup (made), the disk it will take against what is free, whether a schedule runs {app}'s work (runs_by_itself: if not, it " +
 			"advances only while a page of {app} is open), and what does not move (automations, reports) to rebuild.",
 		Input: Args(run)})

@@ -470,24 +470,9 @@ func (l *loader) shown(ctx context.Context, f *Field, v any) any {
 	return v
 }
 
-func (e *Engine) touched(ctx context.Context, l *loader) (int64, error) {
-	var ids []int64
-	err := Each(ctx, l.stage, `SELECT DISTINCT record_id FROM import_row WHERE (state = 'updated' OR state = 'merged' AND note NOT LIKE '%' || ?) AND record_id IS NOT NULL ORDER BY record_id`, []any{mergedBefore}, func(rows *sql.Rows) error {
-		var id int64
-		err := rows.Scan(&id)
-		ids = append(ids, id)
-		return err
-	})
-	n := int64(len(ids))
-	for chunk := range slices.Chunk(ids, 500) {
-		if err != nil {
-			break
-		}
-		var made int64
-		err = e.db.QueryRowContext(ctx, fmt.Sprintf(`SELECT count(DISTINCT record_id) FROM external_ref WHERE import_run_id = ? AND record_id IN (%s)`, Ints(chunk)), l.r.ID).Scan(&made)
-		n -= made
-	}
-	return n, err
+// touched is how many records that were here before the move changed.
+func (e *Engine) touched(ctx context.Context, l *loader) (n int64, err error) {
+	return n, e.db.QueryRowContext(ctx, `SELECT count(DISTINCT record_id) FROM import_changed WHERE import_run_id = ?1 AND now NOT IN ('{}', 'null') AND record_id NOT IN (SELECT record_id FROM external_ref WHERE import_run_id = ?1)`, l.r.ID).Scan(&n)
 }
 
 // calledThere is a line as somebody there knows it, where the system it is from says so.
