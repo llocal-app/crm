@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -106,12 +107,12 @@ func newPair(t *testing.T) *pair {
 	open := func(name, object, kind, other string) *Engine {
 		e := newApp(t)(define.App{Roles: []define.Role{{Name: "hand", May: "create read edit delete"}}, Objects: []define.Object{{
 			Name: object, Label: strings.ToUpper(object[:1]) + object[1:], Access: "private",
-			Fields: []define.Field{define.Text("name", "Name"), define.Pick("state", "State", "Afloat", "Ashore").Default("Afloat"), define.Bound(kind+"s_open", "Open "+kind+"s")},
+			Fields: []define.Field{define.Text("name", "Name"), define.Pick("state", "State", "Afloat", "Ashore", "Sunk").Default("Afloat"), define.Bound(kind+"s_open", "Open "+kind+"s"), define.Stands(kind+"s_stand", "Its "+kind+"s", "Going on", "Done", "Out", "Dropped")},
 		}}}, func(e *Engine) {
 			e.Introduces(object, Introduction{Reads: []string{"name", "state"}, Says: func(row map[string]any, _ string) LinkedRecord {
-				return LinkedRecord{Title: Str(row["name"]), Status: Str(row["state"]), Stand: map[any]Stand{"Afloat": {Tone: "progress"}, "Ashore": {Tone: "done", Over: true}}[row["state"]]}
+				return LinkedRecord{Title: Str(row["name"]), Status: Str(row["state"]), Stand: map[any]Stand{"Afloat": {Tone: "progress"}, "Ashore": {Tone: "done", Over: true}, "Sunk": {Tone: "dropped", Over: true}}[row["state"]]}
 			}})
-			e.Bonds(Bond{Object: object, App: other, Kind: kind, Count: kind + "s_open", Heard: func(_ *Work, h Heard) error {
+			e.Bonds(Bond{Object: object, App: other, Kind: kind, Count: kind + "s_open", Stands: kind + "s_stand", Heard: func(_ *Work, h Heard) error {
 				if h.Did == "changed" && h.Was == h.Now {
 					return nil
 				}
@@ -183,9 +184,28 @@ func (p *pair) page(e *Engine, who int64, object string, id int64) string {
 			said = append(said, "(parted)")
 		}
 	}
-	for what, is := range map[string]bool{"+hidden": all[0].Hidden, "+silent": all[0].Silent, "+lost": all[0].Lost} {
+	for what, is := range map[string]bool{"+hidden": all[0].Hidden, "+silent": all[0].Silent, "+lost " + strings.Join(all[0].Lost, " and "): len(all[0].Lost) > 0} {
 		if is {
 			said = append(said, what)
+		}
+	}
+	return strings.Join(said, ", ")
+}
+
+// past is what someone reads in a record's history of what was linked to it, the first last.
+func (p *pair) past(e *Engine, who int64, object string, id int64) string {
+	p.t.Helper()
+	lines, err := e.History(p.t.Context(), ofPair[who], object, id)
+	p.ok(err)
+	all, err := e.BoundTo(p.t.Context(), ofPair[who], object, id)
+	p.ok(err)
+	var said []string
+	for _, x := range lines {
+		if x.Event == "bond" {
+			if x.Old != nil || x.App != "Quay" {
+				p.t.Errorf("a line of history gives away %v of %s", x.Old, x.App)
+			}
+			said = append(said, strings.TrimSpace(fmt.Sprint(cmp.Or(Str(x.Via), Str(x.ByName)), " ", x.New, " ", cmp.Or(all[0].Named[x.ID].Title, "?"))))
 		}
 	}
 	return strings.Join(said, ", ")
@@ -278,8 +298,33 @@ func TestWhoSeesWhatIsLinked(t *testing.T) {
 		}
 	}
 
+	p.ok(p.yard.Update(ctx, ada, "chore", refit, map[string]any{"state": "Sunk"}, nil))
+	p.work()
+	for who, want := range map[int64]string{1: "Gull:dropped Tern:open, dropped: Gull", 2: "Tern:open, dropped: ", 3: "Gull:dropped, dropped: Gull"} {
+		var said, dropped []string
+		for list, q := range map[*[]string]Query{&said: {Fields: []string{"name", "chores_stand"}}, &dropped: {Fields: []string{"name"}, Filters: []Filter{{"chores_stand", "=", "dropped"}}}} {
+			q.Object, q.Sort = "boat", []string{"name"}
+			page, err := p.quay.List(ctx, ofPair[who], q)
+			p.ok(err)
+			for _, r := range page.Records {
+				*list = append(*list, strings.TrimSuffix(fmt.Sprint(r["name"], ":", r["chores_stand"]), ":<nil>"))
+			}
+		}
+		if got := strings.Join(said, " ") + ", dropped: " + strings.Join(dropped, " "); got != want {
+			t.Errorf("once Refit is dropped, %s's list says %s; want %s", ofPair[who].Name, got, want)
+		}
+	}
+	if ends, err := p.quay.BoundTo(ctx, cal, "boat", gull); err != nil || len(ends[0].Records[0].Ends) != 2 || ends[0].Records[0].Ends[1].Tone != "dropped" {
+		t.Errorf("how what is bound to Gull ended: %v, %v", ends, err)
+	}
+	p.ok(p.yard.Update(ctx, ada, "chore", refit, map[string]any{"state": "Afloat"}, nil))
+	p.work()
+
 	if _, err := p.quay.Bind(ctx, bo, "boat", tern, "yard", "chore", refit); err == nil {
 		t.Error("Bo linked a chore Bo can't read")
+	}
+	if _, err := p.quay.AskBound(ctx, "boat", tern, "yard", "chore", refit); err == nil {
+		t.Error("with nobody there an app linked a chore it may not change")
 	}
 	refused("Bo parting what Bo can't read", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", refit), "Nothing like that")
 	refused("Bo parting what isn't there", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", 999), "Nothing like that")
@@ -349,6 +394,23 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	if said != "Sails to @Bo" || by != "Ada · Quay" {
 		t.Errorf("the note there says %q, by %q", said, by)
 	}
+	for _, x := range []struct {
+		e      *Engine
+		object string
+		id     int64
+		who    int64
+		want   string
+	}{{p.quay, "boat", tern, 1, "sent 1, came from []"}, {p.yard, "chore", refit, 1, "sent 0, came from [Tern]"}, {p.yard, "chore", refit, 2, "sent 0, came from []"}} {
+		all, err := x.e.BoundTo(ctx, ofPair[x.who], x.object, x.id)
+		p.ok(err)
+		from := []string{}
+		for _, one := range all[0].Notes {
+			from = append(from, one.Title)
+		}
+		if got := fmt.Sprintf("sent %d, came from %v", len(all[0].Sent), from); got != x.want {
+			t.Errorf("%s's page of the %s says of its notes: %s; want %s", ofPair[x.who].Name, x.object, got, x.want)
+		}
+	}
 	p.ok(p.quay.Write(ctx, ada, func(w *Work) error { return w.Rebind(tern, gull) }))
 	p.heardOf("a merge", "chore became: progress to progress")
 	if knew := p.yard.Exists(ctx, p.yard.db, `SELECT 1 FROM bond_reader`); knew == nil {
@@ -358,7 +420,7 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	p.ok(err)
 	p.ok(p.quay.Delete(ctx, ada, "boat", gull))
 	p.heardOf("a boat binned", "chore gone: progress to progress")
-	if got, others := p.page(p.yard, 1, "chore", refit), p.page(p.yard, 2, "chore", refit); got != "+lost" || others != "" {
+	if got, others := p.page(p.yard, 1, "chore", refit), p.page(p.yard, 2, "chore", refit); got != "+lost Gull" || others != "" {
 		t.Errorf("a chore whose boat is in the bin says %q, and to one who never read it %q", got, others)
 	}
 	p.ok(p.quay.Restore(ctx, ada, gull))
@@ -367,9 +429,14 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 		t.Errorf("a chore whose boat came back says %q", got)
 	}
 	p.ok(p.quay.Part(ctx, ada, "boat", gull, "yard", "chore", refit))
-	p.heardOf("parting", "chore gone: progress to progress")
+	p.heardOf("parting", "chore parted: progress to progress")
 	if got := p.page(p.yard, 1, "chore", refit); got != "Gull Afloat, (parted)" {
 		t.Errorf("a chore parted from its boat says %q", got)
+	}
+	for who, want := range map[int64]string{1: "Ada · Quay parted Gull, Quay back Gull, Quay gone Gull, quay bound Tern", 2: "Ada · Quay parted ?, Quay back ?, Quay gone ?, quay bound ?"} {
+		if got := p.past(p.yard, who, "chore", refit); got != want {
+			t.Errorf("%s reads in the chore's history: %s; want %s", ofPair[who].Name, got, want)
+		}
 	}
 	change(p.yard, "chore", refit, map[string]any{"name": "Refitting"})
 	p.heardOf("what was parted there")

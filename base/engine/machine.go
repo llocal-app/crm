@@ -42,11 +42,11 @@ func (e *Engine) machine(ctx context.Context, q Queryer, named string) (*Viewer,
 const linkedApp = "app"
 
 func (e *Engine) LinkedApp(slug string) *Viewer {
-	name := slug
-	if s := e.sibling(slug); s != nil {
-		name = s.Name
+	s := e.sibling(slug)
+	if s == nil {
+		s = &Sibling{Name: slug}
 	}
-	return &Viewer{Name: name, Roles: e.LinkRoles, Admin: slices.Contains(e.LinkRoles, "admin"), Through: name, Machine: linkedApp + ":" + slug}
+	return &Viewer{Name: s.Name, Roles: e.LinkRoles, Admin: slices.Contains(e.LinkRoles, "admin"), Through: s.Name, Machine: linkedApp + ":" + slug, Linked: s.number}
 }
 
 func (e *Engine) whoever(ctx context.Context, q Queryer, person int64, machine string) (*Viewer, error) {

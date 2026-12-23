@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -25,19 +26,26 @@ type LinkedRecord struct {
 	Title   string `json:"title"`
 	Status  string `json:"status,omitempty"`
 	Address string `json:"address"`
+	Look    string `json:"look,omitempty"` // the tone its app draws the status in
 	Whose   string `json:"whose,omitempty"`
 	Since   string `json:"since,omitempty"`
 	Worth   int64  `json:"worth,omitempty"`
 	Note    string `json:"note,omitempty"`
 	Parted  string `json:"parted_at,omitempty"`
 	Sample  bool   `json:"is_sample,omitempty"`
+	Ends    []End  `json:"ends,omitempty"`
 	Stand
 }
 
 // Stand is all that is kept here of a linked app's record.
 type Stand struct {
-	Tone string `json:"tone,omitempty"` // todo, progress or done
+	Tone string `json:"tone,omitempty"` // todo, progress, done, out: done, and where it was meant to go, or dropped: over, not done
 	Over bool   `json:"is_over,omitempty"`
+}
+
+type End struct {
+	At   string `json:"at"`
+	Tone string `json:"tone"`
 }
 
 type Introduction struct {
@@ -50,10 +58,11 @@ func (e *Engine) Introduces(object string, how Introduction) { e.introductions[o
 
 type Bond struct {
 	Object, App, Kind string
-	Count             string
-	May               func(ctx context.Context, v *Viewer, record int64) error
-	Heard             func(w *Work, h Heard) error
-	Said              func(w *Work, record int64, words Prose) error
+	// Count is a field of define.Bound's, and Stands one of define.Stands.
+	Count, Stands string
+	May           func(ctx context.Context, v *Viewer, record int64) error
+	Heard         func(w *Work, h Heard) error
+	Said          func(w *Work, record int64, words Prose) (item int64, err error)
 }
 
 type Heard struct {
@@ -208,26 +217,55 @@ type Bound struct {
 	Records []LinkedRecord `json:"records"`
 	// Hidden: something is bound that this reader may not read there. Nothing more is said of it, how many least of all.
 	Hidden bool `json:"is_hidden,omitempty"`
-	// Lost: something this reader was last said to read there was bound, and is no more.
-	Lost   bool `json:"is_lost,omitempty"`
-	Silent bool `json:"is_silent,omitempty"`
-	May    bool `json:"may_bind,omitempty"`
+	// Lost is what this reader was last said to read there and is no more, by what it was called.
+	Lost   []string `json:"lost,omitempty"`
+	Silent bool     `json:"is_silent,omitempty"`
+	May    bool     `json:"may_bind,omitempty"`
+	// Named are those this reader may read of what the record's history tells of, by its lines, and Notes of what the notes that
+	// came from there were said on. Sent are the notes that went there.
+	Named map[int64]LinkedRecord `json:"named,omitempty"`
+	Notes map[int64]LinkedRecord `json:"notes,omitempty"`
+	Sent  []int64                `json:"sent,omitempty"`
 }
 
 type bondRow struct {
-	there  int64
-	parted string
-	knew   bool
+	there          int64
+	parted, called string
+	knew           bool
+	ends           []End
 }
 
 func (e *Engine) bondsOf(ctx context.Context, v *Viewer, b *Bond, record int64) (out []bondRow, err error) {
-	return out, Each(ctx, e.Reader(ctx), `SELECT b.ref, coalesce(b.gone_at, ''), EXISTS (SELECT 1 FROM bond_reader WHERE bond_id = b.id AND user_id = ?) FROM bond b WHERE b.record_id = ? AND b.app = ? AND b.kind = ? ORDER BY b.id`,
+	return out, Each(ctx, e.Reader(ctx), `SELECT b.ref, coalesce(b.gone_at, ''), coalesce(b.called, ''), b.ends, EXISTS (SELECT 1 FROM bond_reader WHERE bond_id = b.id AND user_id = ?) FROM bond b WHERE b.record_id = ? AND b.app = ? AND b.kind = ? ORDER BY b.id`,
 		[]any{v.Self(), record, b.App, b.Kind}, func(rows *sql.Rows) error {
 			var x bondRow
-			err := rows.Scan(&x.there, &x.parted, &x.knew)
+			var ends []byte
+			err := rows.Scan(&x.there, &x.parted, &x.called, &ends, &x.knew)
 			out = append(out, x)
+			return CmpErr(err, json.Unmarshal(ends, &out[len(out)-1].ends))
+		})
+}
+
+// told are the lines of a record's history, and its notes, that are of a linked app's records, and which of those each is of.
+func (e *Engine) told(ctx context.Context, b *Bond, record int64) (lines, notes map[int64]int64, sent []int64, err error) {
+	lines, notes = map[int64]int64{}, map[int64]int64{}
+	of := b.App + " " + b.Kind + " "
+	err = Each(ctx, e.Reader(ctx), `SELECT 1, id, CAST(substr(old_value, ?1) AS INTEGER) FROM (SELECT id, old_value FROM field_history WHERE record_id = ?2 AND event = 'bond' AND substr(old_value, 1, ?1 - 1) = ?3 ORDER BY id DESC LIMIT 50)
+		UNION ALL SELECT 2, item_id, coalesce(ref, 0) FROM (SELECT item_id, ref FROM bond_item WHERE record_id = ?2 AND (app IS NULL OR app = ?4 AND kind = ?5) ORDER BY item_id DESC LIMIT 200)`,
+		[]any{len(of) + 1, record, of, b.App, b.Kind}, func(rows *sql.Rows) error {
+			var what, id, ref int64
+			err := rows.Scan(&what, &id, &ref)
+			switch {
+			case what == 1:
+				lines[id] = ref
+			case ref == 0:
+				sent = append(sent, id)
+			default:
+				notes[id] = ref
+			}
 			return err
 		})
+	return lines, notes, sent, err
 }
 
 func (e *Engine) BoundTo(ctx context.Context, v *Viewer, object string, record int64) ([]Bound, error) {
@@ -254,26 +292,44 @@ func (e *Engine) boundTo(ctx context.Context, v *Viewer, b *Bond, app *Sibling, 
 	if err != nil {
 		return nil, err
 	}
-	one := &Bound{App: *app, Kind: b.Kind, Records: []LinkedRecord{}, May: v.Present() && b.May(ctx, v, record) == nil}
-	ids := make([]int64, len(rows))
-	for i, x := range rows {
-		ids[i] = x.there
+	lines, notes, sent, err := e.told(ctx, b, record)
+	if err != nil {
+		return nil, err
 	}
-	now, err := e.ReadThere(ctx, v, b.App, b.Kind, ids)
+	one := &Bound{App: *app, Kind: b.Kind, Records: []LinkedRecord{}, May: v.Present() && b.May(ctx, v, record) == nil, Sent: sent}
+	asks := map[int64]bool{}
+	for _, x := range rows {
+		asks[x.there] = true
+	}
+	for _, of := range []map[int64]int64{lines, notes} {
+		for _, ref := range of {
+			asks[ref] = true
+		}
+	}
+	now, err := e.ReadThere(ctx, v, b.App, b.Kind, slices.Sorted(maps.Keys(asks)))
 	one.Silent = err != nil
 	for _, x := range rows {
 		is, reads := now[x.there]
-		switch is.Parted = x.parted; {
+		switch is.Parted, is.Ends = x.parted, x.ends; {
 		case reads:
 			one.Records = append(one.Records, is)
 		case err == nil && x.parted == "":
 			one.Hidden = true
 		case err == nil && x.knew:
-			one.Lost = true
+			one.Lost = append(one.Lost, x.called)
+		}
+	}
+	one.Named, one.Notes = map[int64]LinkedRecord{}, map[int64]LinkedRecord{}
+	for named, of := range map[*map[int64]LinkedRecord]map[int64]int64{&one.Named: lines, &one.Notes: notes} {
+		for id, ref := range of {
+			if is, reads := now[ref]; reads {
+				(*named)[id] = is
+			}
 		}
 	}
 	slices.SortStableFunc(one.Records, func(a, b LinkedRecord) int {
-		return cmp.Or(cmp.Compare(a.Parted, b.Parted), cmp.Compare(a.Since, b.Since))
+		over := func(x LinkedRecord) int { return map[bool]int{true: 1}[x.Over] }
+		return cmp.Or(cmp.Compare(a.Parted, b.Parted), cmp.Compare(over(a), over(b)), cmp.Compare(a.Since, b.Since))
 	})
 	return one, nil
 }
@@ -290,7 +346,22 @@ func (s *Select) waits(b *Bond, rec string) string {
 	return fmt.Sprintf(`(SELECT nullif(count(*), 0) FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.is_over = 0 AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.sighted(s.v, "w"))
 }
 
+// stands is how what is bound to a record stands, for whoever reads it there: what is still to be done of it before what is done.
+func (s *Select) stands(b *Bond, rec string) string {
+	return fmt.Sprintf(`(SELECT CASE min(CASE w.tone WHEN 'done' THEN 1 WHEN 'out' THEN 2 WHEN 'dropped' THEN 3 ELSE 0 END) WHEN 0 THEN 'open' WHEN 1 THEN 'done' WHEN 2 THEN 'out' WHEN 3 THEN 'dropped' END
+		FROM bond w WHERE w.record_id = %s.id AND w.app = '%s' AND w.kind = '%s' AND w.gone_at IS NULL AND %s)`, rec, b.App, b.Kind, s.e.sighted(s.v, "w"))
+}
+
 func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*LinkedRecord, error) {
+	return e.bindTo(ctx, v, object, record, app, kind, there, "bound")
+}
+
+// BindMade is Bind for one that was made there from the record here, as its history says.
+func (e *Engine) BindMade(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64) (*LinkedRecord, error) {
+	return e.bindTo(ctx, v, object, record, app, kind, there, "made")
+}
+
+func (e *Engine) bindTo(ctx context.Context, v *Viewer, object string, record int64, app, kind string, there int64, did string) (*LinkedRecord, error) {
 	to := e.sibling(app)
 	if to == nil {
 		return nil, notLinked()
@@ -307,11 +378,33 @@ func (e *Engine) Bind(ctx context.Context, v *Viewer, object string, record int6
 	if err := json.Unmarshal([]byte(said), &is); err != nil {
 		return nil, err
 	}
-	if err := e.Write(ctx, v, func(w *Work) error { return w.bind(b, record, there, is.Stand) }); err != nil {
+	if err := e.Write(ctx, v, func(w *Work) error { return w.bind(b, record, there, is.Stand, did) }); err != nil {
 		return nil, err
 	}
 	is.Record = to.has(is.Record, kind)
 	return &is.Record, nil
+}
+
+// AskBound is the half of a bond a flow's step asks for ahead of its write, with nobody there, and KeepMade the half it writes.
+func (e *Engine) AskBound(ctx context.Context, object string, record int64, app, kind string, there int64) (Stand, error) {
+	var is Taken
+	mine, err := e.introduced(ctx, nil, object, []int64{record}, e.Catalog().Company.Language)
+	if err != nil || len(mine) == 0 {
+		return is.Stand, CmpErr(err, notLinked())
+	}
+	said, err := e.Siblings.AsUs(ctx, app, "bind_record", map[string]any{"object": kind, "id": there, "kind": object, "from": record, "stand": mine[0].Stand})
+	if err == nil {
+		err = json.Unmarshal([]byte(said), &is)
+	}
+	return is.Stand, err
+}
+
+func (w *Work) KeepMade(object string, record int64, app, kind string, there int64, stand Stand) error {
+	b, err := w.e.bond(object, app, kind)
+	if err != nil {
+		return err
+	}
+	return w.bind(b, record, there, stand, "made")
 }
 
 type Taken struct {
@@ -324,7 +417,7 @@ func (e *Engine) TakeBond(ctx context.Context, v *Viewer, app, object string, re
 	if err != nil {
 		return nil, err
 	}
-	if err := e.Write(ctx, v, func(w *Work) error { return w.bind(b, record, there, stand) }); err != nil {
+	if err := e.Write(ctx, v, func(w *Work) error { return w.bind(b, record, there, stand, "bound") }); err != nil {
 		return nil, err
 	}
 	shown, err := e.introduced(ctx, v, object, []int64{record}, lang)
@@ -349,26 +442,49 @@ func (e *Engine) binds(ctx context.Context, v *Viewer, app, object string, recor
 	return b, mine[0].Stand, nil
 }
 
-func (w *Work) bind(b *Bond, record, there int64, stand Stand) error {
+func (w *Work) bind(b *Bond, record, there int64, stand Stand, did string) error {
 	const this = `record_id = ? AND app = ? AND kind = ? AND ref = ?`
 	already, err := w.IDs(`SELECT id FROM bond WHERE gone_at IS NULL AND `+this, record, b.App, b.Kind, there)
 	if err != nil {
 		return err
 	}
-	if err := w.Exec(`INSERT INTO bond (object, record_id, app, kind, ref, tone, is_over, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT DO UPDATE SET tone = excluded.tone, is_over = excluded.is_over, gone_at = NULL`, b.Object, record, b.App, b.Kind, there, stand.Tone, stand.Over, w.Now, w.Me()); err != nil {
+	if err := w.Exec(`INSERT INTO bond (object, record_id, app, kind, ref, tone, is_over, moved_at, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9)
+		ON CONFLICT DO UPDATE SET tone = excluded.tone, is_over = excluded.is_over, moved_at = excluded.moved_at, gone_at = NULL, called = NULL`, b.Object, record, b.App, b.Kind, there, stand.Tone, stand.Over, w.Now, w.Me()); err != nil {
 		return err
 	}
 	// Parted and bound again before the other app was told of it, it is told of neither.
-	if err := w.Exec(`DELETE FROM bond_news WHERE did = 'gone' AND about = ? AND app = ? AND kind = ? AND ref = ?`, record, b.App, b.Kind, there); err != nil {
+	if err := w.Exec(`DELETE FROM bond_news WHERE did IN ('gone', 'parted') AND about = ? AND app = ? AND kind = ? AND ref = ?`, record, b.App, b.Kind, there); err != nil {
 		return err
 	}
 	// Whoever binds the two reads both, or one of the apps had refused.
-	if err := w.Exec(`INSERT INTO bond_reader (bond_id, user_id) SELECT id, ? FROM bond WHERE `+this+` ON CONFLICT DO NOTHING`, w.V.Self(), record, b.App, b.Kind, there); err != nil || len(already) > 0 {
+	if w.V.Present() {
+		if err := w.Exec(`INSERT INTO bond_reader (bond_id, user_id) SELECT id, ? FROM bond WHERE `+this+` ON CONFLICT DO NOTHING`, w.V.Self(), record, b.App, b.Kind, there); err != nil {
+			return err
+		}
+	}
+	if len(already) > 0 {
+		return nil
+	}
+	if err := w.mark(b, record, there, did, w.Me(), w.Through()); err != nil {
 		return err
 	}
 	w.Events = append(w.Events, Event{b.Object, record}, Event{Object: "bond"})
 	return w.heard(b, Heard{Record: record, Did: "bound", Now: stand})
+}
+
+// mark puts what became of a bond in the history of the record here, by ids alone: BoundTo names it to who reads it there.
+func (w *Work) mark(b *Bond, record, there int64, did string, by, through any) error {
+	return w.Exec(`INSERT INTO field_history (record_id, event, old_value, new_value, changed_at, changed_by, through) VALUES (?, 'bond', ?, ?, ?, ?, ?)`,
+		record, fmt.Sprintf("%s %s %d", b.App, b.Kind, there), did, w.Now, by, through)
+}
+
+// bondApp is the app a line of history is of. Which record it is stays unsaid: its reader may not read it there.
+func (e *Engine) bondApp(of any) string {
+	slug, _, _ := strings.Cut(Str(of), " ")
+	if s := e.sibling(slug); s != nil {
+		return s.Name
+	}
+	return slug
 }
 
 func (w *Work) heard(b *Bond, h Heard) error {
@@ -404,18 +520,38 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
-		is, err := w.IDs(`SELECT id FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ?`, record, app, kind, there)
-		if err != nil {
-			return err
-		} else if _, reads := now[there]; !reads || len(is) == 0 {
+		var id int64
+		var gone bool
+		err := w.Tx.QueryRowContext(w.Ctx, `SELECT id, gone_at IS NOT NULL FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND ref = ?`, record, app, kind, there).Scan(&id, &gone)
+		if _, reads := now[there]; err == sql.ErrNoRows || err == nil && !reads {
 			return Refusing(404, i18n.T("bond.none", "Nothing like that is linked here."))
+		} else if err != nil {
+			return err
 		}
 		w.Events = append(w.Events, Event{object, record}, Event{Object: "bond"})
-		return w.Exec(`DELETE FROM bond WHERE id = ?`, is[0])
+		if !gone {
+			if err := CmpErr(w.tellLater([]any{newsParted, "", w.V.Name, nil}, `b.id = ?`, id), w.mark(b, record, there, newsParted, w.Me(), w.Through())); err != nil {
+				return err
+			}
+			// Told of, it goes without telling once more.
+			if err := w.Exec(`UPDATE bond SET gone_at = ? WHERE id = ?`, w.Now, id); err != nil {
+				return err
+			}
+		}
+		return w.Exec(`DELETE FROM bond WHERE id = ?`, id)
 	})
 }
 
-const sightFor = 5 * time.Minute
+const (
+	sightFor = 5 * time.Minute
+	// endedFor is how long what is over there is still asked about, for what says how it ended.
+	endedFor = 90 * 24 * time.Hour
+)
+
+// asked is SQL for the bonds whose readers are asked about.
+func (e *Engine) asked() string {
+	return fmt.Sprintf("gone_at IS NULL AND (is_over = 0 OR moved_at > '%s')", e.Now().Add(-endedFor).UTC().Format(Stamp))
+}
 
 func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error) {
 	if !v.Present() {
@@ -423,7 +559,7 @@ func (e *Engine) Sight(ctx context.Context, v *Viewer) (changed bool, err error)
 	}
 	for _, app := range e.LinkedApps() {
 		var due bool
-		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bond WHERE app = ?1 AND gone_at IS NULL AND is_over = 0) AND NOT EXISTS (SELECT 1 FROM bond_asked WHERE app = ?1 AND user_id = ?2 AND until_at > ?3)`,
+		if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bond WHERE app = ?1 AND `+e.asked()+`) AND NOT EXISTS (SELECT 1 FROM bond_asked WHERE app = ?1 AND user_id = ?2 AND until_at > ?3)`,
 			app.Slug, v.ID, e.Now().Add(sightFor-time.Minute).UTC().Format(Stamp)).Scan(&due); err != nil {
 			return changed, err
 		}
@@ -460,8 +596,8 @@ func (w *Work) reading(b *Bond, reads []int64) (changed bool, err error) {
 		return false, err
 	}
 	for _, do := range []string{
-		`DELETE FROM bond_reader WHERE user_id = ?1 AND bond_id IN (SELECT id FROM bond WHERE gone_at IS NULL AND is_over = 0 AND app = ?2 AND kind = ?3 AND ref NOT IN (SELECT value FROM json_each(?4)))`,
-		`INSERT INTO bond_reader (user_id, bond_id) SELECT ?1, id FROM bond WHERE gone_at IS NULL AND is_over = 0 AND app = ?2 AND kind = ?3 AND ref IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`,
+		`DELETE FROM bond_reader WHERE user_id = ?1 AND bond_id IN (SELECT id FROM bond WHERE ` + w.e.asked() + ` AND app = ?2 AND kind = ?3 AND ref NOT IN (SELECT value FROM json_each(?4)))`,
+		`INSERT INTO bond_reader (user_id, bond_id) SELECT ?1, id FROM bond WHERE ` + w.e.asked() + ` AND app = ?2 AND kind = ?3 AND ref IN (SELECT value FROM json_each(?4)) ON CONFLICT DO NOTHING`,
 	} {
 		res, err := w.Tx.ExecContext(w.Ctx, do, w.V.ID, b.App, b.Kind, string(ids))
 		if err != nil {
@@ -474,7 +610,7 @@ func (w *Work) reading(b *Bond, reads []int64) (changed bool, err error) {
 }
 
 func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (reads []int64, err error) {
-	ids, err := idsIn(ctx, e.db, `SELECT DISTINCT ref FROM bond WHERE app = ? AND kind = ? AND gone_at IS NULL AND is_over = 0`, b.App, b.Kind)
+	ids, err := idsIn(ctx, e.db, `SELECT DISTINCT ref FROM bond WHERE app = ? AND kind = ? AND `+e.asked(), b.App, b.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -507,6 +643,9 @@ func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error
 			return err
 		}
 		for _, is := range all {
+			if is.Silent {
+				return Refusing(http.StatusServiceUnavailable, i18n.T("bond.away", "{name} can’t be reached just now, so nobody there would read this. Try again in a moment, or say it here alone.", "name", is.App.Name))
+			}
 			if slices.ContainsFunc(is.Records, func(x LinkedRecord) bool { return x.Parted == "" }) {
 				return nil
 			}
@@ -516,13 +655,16 @@ func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error
 }
 
 // MayPass is asked first, before the write: it calls out.
-func (w *Work) PassOn(words Prose, records ...int64) error {
+func (w *Work) PassOn(item int64, words Prose, records ...int64) error {
 	said, err := Abroad(w.Ctx, w.Tx, words)
 	if err != nil {
 		return err
 	}
 	if sent, _ := json.Marshal(said); len(sent) > link.Longest-4<<10 {
 		return RefusingOn("body", i18n.T("bond.too_long", "That is too long to be said in a linked app too. Shorten it, or say it here alone."))
+	}
+	if err := w.Exec(`INSERT INTO bond_item (item_id, record_id) SELECT ?, id FROM record WHERE id IN (`+Ints(records)+`)`, item); err != nil {
+		return err
 	}
 	return w.tellLater([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.record_id IN (`+Ints(records)+`)`)
 }

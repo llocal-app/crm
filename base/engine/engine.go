@@ -64,6 +64,7 @@ type Viewer struct {
 	Mates   []int64
 	Key     int64
 	Machine string // the key or address it came by. It writes under its maker's id, and is not its maker
+	Linked  int64  // the linked app that came by itself, by its number in linked_app
 	Admin   bool
 	Through string // what history shows it came by. An agent calls itself what it likes, so nothing is decided from this
 	Doing   string // the work the app does by itself, an import, a flow. Only code says so

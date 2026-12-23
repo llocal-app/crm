@@ -32,6 +32,7 @@ type News struct {
 
 const (
 	newsGone   = "gone"
+	newsParted = "parted"
 	newsBecame = "became"
 	newsSaid   = "said"
 )
@@ -42,6 +43,33 @@ func (w *Work) Relay(did string, records ...int64) error {
 
 func (w *Work) relay(did, where string, args ...any) error {
 	return w.tellLater([]any{did, "", "", nil}, where, args...)
+}
+
+// relayGone tells of a record that goes, and of what goes with it, by what each is called: afterwards nobody there can ask.
+func (w *Work) relayGone(id int64) error {
+	var all []LinkedRecord
+	if err := Each(w.Ctx, w.Tx, `SELECT DISTINCT b.object, b.record_id FROM bond b JOIN record r ON r.id = b.record_id WHERE b.gone_at IS NULL AND (r.id = ?1 OR r.deleted_with_id = ?1)`, []any{id}, func(rows *sql.Rows) error {
+		var x LinkedRecord
+		err := rows.Scan(&x.Kind, &x.ID)
+		all = append(all, x)
+		return err
+	}); err != nil {
+		return err
+	}
+	for _, x := range all {
+		// To a reader beside this write it is still there.
+		is, err := w.e.introduced(context.WithValue(w.Ctx, joined{}, nil), nil, x.Kind, []int64{x.ID}, w.C.Company.Language)
+		if err != nil {
+			return err
+		}
+		for _, one := range is {
+			x = one
+		}
+		if err := w.tellLater([]any{newsGone, strings.TrimSpace(x.Key + " " + x.Title), "", nil}, `b.gone_at IS NULL AND b.record_id = ?`, x.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // becoming goes before the bonds are moved.
@@ -96,7 +124,7 @@ func (e *Engine) bonding() {
 			if err := CmpErr(w.Exec(`DELETE FROM bond WHERE gone_at < ?`, old), w.Exec(`DELETE FROM bond_news WHERE created_at < ?`, old)); err != nil {
 				return err
 			}
-			return w.Exec(`DELETE FROM bond_reader WHERE bond_id IN (SELECT id FROM bond WHERE is_over = 1 AND gone_at IS NULL)`)
+			return w.Exec(`DELETE FROM bond_reader WHERE bond_id IN (SELECT id FROM bond WHERE gone_at IS NULL AND NOT (` + e.asked() + `))`)
 		})
 	}, e.Tonight)
 }
@@ -133,7 +161,8 @@ func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
 
 func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	of := cmp.Or(n.Now, n.From)
-	if n.Did != newsGone {
+	ended := n.Did == newsGone || n.Did == newsParted
+	if !ended {
 		stands, err := e.introduced(ctx, nil, n.Kind, []int64{of}, e.Catalog().Company.Language)
 		if err != nil || len(stands) == 0 {
 			return err
@@ -147,7 +176,7 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	var heard struct {
 		Known bool `json:"is_bound"`
 	}
-	if err := json.Unmarshal([]byte(said), &heard); err != nil || heard.Known || n.Did == newsGone {
+	if err := json.Unmarshal([]byte(said), &heard); err != nil || heard.Known || ended {
 		return err
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
@@ -170,11 +199,18 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 		if known = err == nil; err != nil {
 			return Ignore(err, sql.ErrNoRows)
 		}
-		if h.Now = h.Was; n.Did == newsGone {
-			err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?) WHERE id = ?`, w.Now, id)
+		ended, whose := n.Did == newsGone || n.Did == newsParted, strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·")
+		if h.Now = h.Was; ended {
+			if err = w.Exec(`UPDATE bond SET gone_at = coalesce(gone_at, ?), called = ? WHERE id = ?`, w.Now, Nullable(Cut(n.Words, 300)), id); err == nil && !gone {
+				err = w.mark(b, n.ID, n.From, n.Did, nil, whose)
+			}
 		} else {
 			h.Now = n.Stand
-			err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?, tone = ?, is_over = ?, gone_at = NULL WHERE id = ?`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, id)
+			moved := h.Now.Tone != h.Was.Tone
+			if err = w.Exec(`UPDATE OR REPLACE bond SET ref = ?1, tone = ?2, is_over = ?3, gone_at = NULL, called = NULL, moved_at = iif(?4, ?5, moved_at),
+				ends = iif(?4 AND ?3, json_insert(ends, '$[#]', json_object('at', ?5, 'tone', ?2)), ends) WHERE id = ?6`, cmp.Or(n.Now, n.From), h.Now.Tone, h.Now.Over, moved, w.Now, id); err == nil && gone {
+				err = w.mark(b, n.ID, n.From, "back", nil, whose)
+			}
 		}
 		if n.Did == newsBecame {
 			// Who read the one may not read what it became.
@@ -184,11 +220,11 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 			return err
 		}
 		if n.Did == newsSaid {
-			if err := w.saidThere(b, n); err != nil {
+			if err := w.saidThere(b, n, whose); err != nil {
 				return err
 			}
 		}
-		if gone || n.Did == newsGone || n.Did == newsBecame {
+		if gone || ended || n.Did == newsBecame {
 			w.Events = append(w.Events, Event{b.Object, n.ID}, Event{Object: "bond"})
 		} else {
 			w.Events = append(w.Events, Event{fmt.Sprintf("bond %d %s", id, b.Object), n.ID})
@@ -197,15 +233,20 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (k
 	})
 }
 
-func (w *Work) saidThere(b *Bond, n News) error {
+func (w *Work) saidThere(b *Bond, n News, whose string) (err error) {
 	was, as := w.V, *w.V
-	as.Through, as.Admin = strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·"), true
+	as.Through, as.Admin = whose, true
 	w.V = &as
 	defer func() { w.V = was }()
 	words := Prose(rich.FromMarkdown(n.Words).Loose(func(a rich.Attrs) string { return a.Name }).Markdown(unnamed))
+	var item int64
 	if b.Said != nil {
-		return b.Said(w, n.ID, words)
+		item, err = b.Said(w, n.ID, words)
+	} else {
+		item, err = w.Note(Note{Records: []int64{n.ID}, Body: words}, Manner{Kind: "note"})
 	}
-	_, err := w.Note(Note{Records: []int64{n.ID}, Body: words}, Manner{Kind: "note"})
-	return err
+	if err != nil {
+		return err
+	}
+	return w.Exec(`INSERT INTO bond_item (item_id, record_id, app, kind, ref) VALUES (?, ?, ?, ?, ?)`, item, n.ID, b.App, b.Kind, n.From)
 }

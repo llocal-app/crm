@@ -100,6 +100,14 @@ func Formula(name, label, gives, formula string) Field {
 // Bound counts the records of a linked app bound to a record, for each reader those they may read there. The engine's Bond names it.
 func Bound(name, label string) Field { return Formula(name, label, "number", "0").Unplaced() }
 
+// Stands is how what is bound to a record stands in a linked app, for each reader, in these words for what is still open, done,
+// done and out, and over without being done. The engine's Bond names it.
+func Stands(name, label, open, done, out, dropped string) Field {
+	f := Pick(name, label).ReadOnly().Unplaced()
+	f.Values = []Value{{Value: "open", Label: open}, {Value: "done", Label: done}, {Value: "out", Label: out}, {Value: "dropped", Label: dropped}}
+	return f
+}
+
 func Count(name, label, object, lookup string) Field {
 	return rollup(name, label, "count", object, lookup, "")
 }

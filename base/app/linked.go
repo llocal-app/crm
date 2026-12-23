@@ -95,14 +95,17 @@ func (a *App) linkedRoutes(on shared) {
 			From  int64        `json:"from"`
 			Stand engine.Stand `json:"stand"`
 		}
-		via, err := via(r)
+		from, err := via(r)
+		if m := kit.CurrentMachine(r); m != nil {
+			from, err = m.App, nil
+		}
 		if err == nil {
 			err = Sent(r, &in)
 		}
 		if err != nil {
 			return nil, err
 		}
-		return a.E.TakeBond(r.Context(), v, via, r.PathValue("object"), ID(r), in.Kind, in.From, in.Stand, a.Lang(r, v))
+		return a.E.TakeBond(r.Context(), v, from, r.PathValue("object"), ID(r), in.Kind, in.From, in.Stand, a.Lang(r, v))
 	}))
 	on.Post("/api/bound", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		m := kit.CurrentMachine(r)
@@ -127,7 +130,7 @@ func (a *App) linkedRoutes(on shared) {
 		Description: "For a linked app, never an agent: some of an object's records, by their ids, as it shows them beside its own, those the person may read. With only_ids, no more than which of them those are.",
 		Input:       Args("object? string", "ids? integers", "only_ids? boolean")})
 	on.Tool("POST /api/bound/{object}/{id}", kit.Tool{Name: "bind_record", Title: "Link a record of a linked app's",
-		Description: "For a linked app, never an agent: links one of its records to one here, as the person.",
+		Description: "For a linked app, never an agent: links one of its records to one here, as the person or as that app.",
 		Input:       Args("object string", "id integer", "kind string", "from integer", "stand object")})
 	on.Tool("POST /api/bound", kit.Tool{Name: "hear_bound", Title: "Hear of a linked record",
 		Description: "For a linked app, never an agent: how one of its records stands now, or what was said on it.",

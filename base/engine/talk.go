@@ -243,7 +243,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		}
 	}
 	if n.Passes {
-		if err := w.PassOn(n.Body, n.Records...); err != nil {
+		if err := w.PassOn(item, n.Body, n.Records...); err != nil {
 			return 0, err
 		}
 	}

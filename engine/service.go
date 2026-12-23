@@ -1097,7 +1097,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 				return err
 			}
 			if s.Passes {
-				if err := w.PassOn(s.Body, id); err != nil {
+				if err := w.PassOn(got.Item, s.Body, id); err != nil {
 					return err
 				}
 			}

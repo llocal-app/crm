@@ -374,7 +374,7 @@ func (e *Engine) fill(ctx context.Context, db Queryer, c *Catalog) error {
 		}
 		f.Unit = e.units[f.Object.Name+"."+f.Name]
 		for _, b := range e.bonds {
-			if f.Object.Name == b.Object && f.Name == b.Count {
+			if f.Object.Name == b.Object && (f.Name == b.Count || f.Name == b.Stands) {
 				f.bond, f.Bound, f.Formula = b, true, ""
 			}
 		}

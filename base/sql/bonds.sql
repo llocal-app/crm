@@ -6,9 +6,12 @@ CREATE TABLE bond (
   app         TEXT NOT NULL,      -- the linked app, what it calls the record, and its id there
   kind        TEXT NOT NULL,
   ref         INTEGER NOT NULL,
-  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress or done
+  tone        TEXT NOT NULL,      -- how it last stood there: todo, progress, done, out (done, and where it was meant to go) or dropped (over, not done)
   is_over     INTEGER NOT NULL DEFAULT 0 CHECK (is_over IN (0, 1)),
+  moved_at    TEXT NOT NULL CHECK (moved_at IS strftime('%Y-%m-%dT%H:%M:%SZ', moved_at)),   -- since when
+  ends        TEXT NOT NULL DEFAULT '[]',   -- JSON: each time it was over, and how: [{"at", "tone"}]
   gone_at     TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),   -- parted there, or deleted
+  called      TEXT,               -- what it was called there, once it is deleted: for its last readers
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id),
   UNIQUE (record_id, app, kind, ref)
@@ -30,6 +33,24 @@ CREATE TABLE bond_asked (
   PRIMARY KEY (user_id, app)
 ) STRICT, WITHOUT ROWID;
 
+-- Which notes came from a linked app, and what they were said on there; with no app, one said here that went there too.
+CREATE TABLE bond_item (
+  item_id    INTEGER NOT NULL REFERENCES item(id) ON DELETE CASCADE,
+  record_id  INTEGER NOT NULL REFERENCES record(id) ON DELETE CASCADE,
+  app        TEXT,
+  kind       TEXT,
+  ref        INTEGER,
+  PRIMARY KEY (item_id, record_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX bond_item_record ON bond_item (record_id);
+
+-- The apps there have been links to, by a number of ours, for what is given to one.
+CREATE TABLE linked_app (
+  id    INTEGER PRIMARY KEY,
+  slug  TEXT NOT NULL UNIQUE,
+  name  TEXT NOT NULL
+) STRICT;
+
 -- What a linked app is still to be told, in order. It outlives the record it is of.
 CREATE TABLE bond_news (
   id          INTEGER PRIMARY KEY,
@@ -38,9 +59,9 @@ CREATE TABLE bond_news (
   about       INTEGER NOT NULL,              -- the record here, and what it is bound to there
   kind        TEXT NOT NULL,
   ref         INTEGER NOT NULL,
-  did         TEXT NOT NULL,                 -- changed, gone, became, said, or a word of the app's own
-  words       TEXT NOT NULL DEFAULT '',      -- said: a note's, in Markdown, and whose
-  by_name     TEXT NOT NULL DEFAULT '',
+  did         TEXT NOT NULL,                 -- changed, parted, gone, became, said, or a word of the app's own
+  words       TEXT NOT NULL DEFAULT '',      -- said: a note's, in Markdown. gone: what it was called
+  by_name     TEXT NOT NULL DEFAULT '',      -- said, parted: whose doing
   became      INTEGER,                       -- became: the record it was merged into
   cause       TEXT NOT NULL DEFAULT '',      -- what set it off, if a linked app's call did
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))

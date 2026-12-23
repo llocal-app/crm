@@ -15,6 +15,7 @@ type Sibling struct {
 	Slug    string `json:"slug"`
 	Name    string `json:"name"`
 	Address string `json:"address"`
+	number  int64  // ours for it, in linked_app
 }
 
 // Siblings is the way to the linked apps' tools: AsThem as v, whose own request ctx must be of, AsUs as this app with nobody
@@ -65,10 +66,20 @@ func (e *Engine) AskLinked(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	was := slugs(e.LinkedApps())
-	if e.linked.Store(&all); slices.Equal(was, slugs(all)) {
+	if slices.EqualFunc(e.LinkedApps(), all, func(a, b Sibling) bool { return a.Slug == b.Slug && a.Name == b.Name && a.Address == b.Address }) {
 		return nil
 	}
+	if err := e.Write(ctx, nil, func(w *Work) error {
+		for i, s := range all {
+			if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO linked_app (slug, name) VALUES (?, ?) ON CONFLICT (slug) DO UPDATE SET name = excluded.name RETURNING id`, s.Slug, s.Name).Scan(&all[i].number); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	e.linked.Store(&all)
 	if err := CmpErr(e.Load(ctx), e.layFlows(ctx)); err != nil {
 		return err
 	}
