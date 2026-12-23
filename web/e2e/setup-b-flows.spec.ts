@@ -74,7 +74,7 @@ test('the ready-made lead assignment: its team chosen, switched on, a lead made,
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Work');
   await expect(page.locator('.wo-by')).toContainText('Doesn’t run by itself yet');
   // Both ends of the line say what they are; what waits is listed, each with when it runs next. What a write left due may be done already.
-  await expect(page.locator('.wo-e small')).toHaveText(['llocal’s schedule', 'This CRM']);
+  await expect(page.locator('.wo-e small')).toHaveText(['llocal’s schedule', 'This app']);
   await expect(page.locator('.wo-n > *').first()).toHaveText(/^\d+ due now$/);
   await expect(page.locator('.wo-k li').first()).toContainText(/[Dd]ue now|Next /);
   // Every kind of work in words: no code name.
