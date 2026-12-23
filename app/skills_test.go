@@ -25,7 +25,7 @@ import (
 func TestEachSkillIsWrittenForThisVersion(t *testing.T) {
 	listed := (&app.App{Spec: app.Spec{Name: "crm", Skills: assets.Skills}}).SkillList()
 	dirs, _ := filepath.Glob("skills/crm-*")
-	if len(dirs) != 14 {
+	if len(dirs) != 15 {
 		t.Fatalf("the skills: %v", dirs)
 	}
 	readme, _ := os.ReadFile("skills/README.md")
@@ -245,7 +245,7 @@ func TestTheSkillsAsATool(t *testing.T) {
 		list, failed := c.call(rep, "read_skill", nil)
 		var got struct{ Skills []app.Skill }
 		json.Unmarshal([]byte(list), &got)
-		if failed || len(got.Skills) != 14 || got.Skills[0].Name != "crm-agent-setup" {
+		if failed || len(got.Skills) != 15 || got.Skills[0].Name != "crm-agent-setup" {
 			t.Errorf("the list: %.300s", list)
 		}
 		one, failed := c.call(rep, "read_skill", map[string]any{"name": "crm-migrate-salesforce"})

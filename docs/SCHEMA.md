@@ -2287,7 +2287,7 @@ system, account and person): moved to another row or column, it does not open.
 ```sql
 CREATE TABLE integration (
   id          INTEGER PRIMARY KEY,
-  kind        TEXT NOT NULL UNIQUE,   -- google, microsoft, slack, zoom, salesforce, hubspot, zendesk, standin
+  kind        TEXT NOT NULL UNIQUE,   -- google, microsoft, slack, zoom, salesforce, hubspot, zendesk, standin, imap (mailboxes by password: no app, and 'draft' is switched off)
   client_id   TEXT NOT NULL DEFAULT '',     -- the app's id there
   tenant      TEXT NOT NULL DEFAULT '',     -- which tenant, account, org or subdomain there
   secret      BLOB,                         -- sealed: a client secret, a private key, a signing secret
@@ -2306,7 +2306,7 @@ CREATE TABLE connection (
   user_id          INTEGER REFERENCES _user(id),    -- who connected it
   account          TEXT NOT NULL,                -- who it is there: an address, a workspace, an org id
   granted          TEXT NOT NULL DEFAULT '',     -- what was granted, as that system names it
-  token            BLOB,                         -- sealed; NULL once revoked or removed
+  token            BLOB,                         -- sealed: tokens, or a mailbox's servers and password; NULL once revoked or removed
   expires_at       TEXT CHECK (expires_at IS strftime('%Y-%m-%dT%H:%M:%SZ', expires_at)),   -- must be connected again by then, where the system said so
   state            TEXT NOT NULL DEFAULT 'connected' CHECK (state IN ('connected', 'failing', 'reconnect', 'disconnected')),
   error            TEXT NOT NULL DEFAULT '',     -- in plain words, for Setup
@@ -2324,7 +2324,7 @@ CREATE TABLE mailbox (
   kind               TEXT NOT NULL DEFAULT 'personal',   -- personal, support
   user_id            INTEGER REFERENCES _user(id),     -- personal: whose
   team_id            INTEGER REFERENCES _group(id),    -- support: the team its cases go to
-  mail_position      TEXT NOT NULL DEFAULT '',      -- Gmail's history id, Graph's delta link
+  mail_position      TEXT NOT NULL DEFAULT '',      -- Gmail's history id, Graph's delta link; by password, each folder's validity and next number
   calendar_position  TEXT NOT NULL DEFAULT '',      -- Calendar's sync token, Graph's delta link
   filled_back_to_at  TEXT CHECK (filled_back_to_at IS strftime('%Y-%m-%dT%H:%M:%SZ', filled_back_to_at)),   -- the first sync works backwards a week a slice: how far it has got
   fill_back_to_at    TEXT CHECK (fill_back_to_at IS strftime('%Y-%m-%dT%H:%M:%SZ', fill_back_to_at)),   -- and where it stops
@@ -2346,6 +2346,8 @@ CREATE TABLE mailbox_address (            -- what a mailbox may write as: its ow
   address     TEXT NOT NULL CHECK (address = lower(address)),
   name        TEXT NOT NULL DEFAULT '',   -- what its system puts beside it; empty: the person's own
   is_default  INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),   -- what a new letter goes from
+  server      BLOB,                       -- sealed: a sending server of its own, its user and its key. NULL: the mailbox's own
+  error       TEXT NOT NULL DEFAULT '',   -- why that server would not take the key: nothing goes out through it until it has another
   PRIMARY KEY (mailbox_id, address)
 ) STRICT, WITHOUT ROWID;
 CREATE TRIGGER mailbox_own AFTER INSERT ON mailbox

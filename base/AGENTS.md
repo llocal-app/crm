@@ -207,6 +207,13 @@ and its form (`web/flows/kinds.ts`); `owner` is what the app calls a record's ow
   `Systems` adds another outside system whose calls go through `Provider`, to its own hosts alone.
 - What goes out is a row of `outbox` (`e.Post`), sent on the tick. `sender` picks its road, a mailbox
   by the order `Roads` gives its purpose; `Sending` may refuse it or add headers.
+- `ConnectByPassword` connects any mailbox by its address and a password, once its IMAP and SMTP servers both took it
+  (`engine/imap.go`, `imapbox.go`, `smtp.go`; `servers.go` finds them). It only looks: nothing there is marked, moved or
+  deleted. A server is dialled at a public address alone, on 993, 465 or 587, over TLS; every answer has a size and a time
+  it may take. A password is tried once and, refused, not again until there is another. `e.Owns` has an app say no to an
+  address, `AllowPasswords` switches the whole road off, and the form is `web/mail/password.ts`. Its mail is trusted as
+  someone's answer only where the provider's own verdict is known (`Login.verdict`). An address there may have a server of
+  its own (`WriteAs`). `mailtest` stands in for a host in tests, `cmd/mailhost` on a laptop, through `<NAME>_HOSTS`.
 - A mailbox writes as each address in `mailbox_address` (a connection's `sends_as`), which Gmail is asked for at every pass. A letter
   goes from its row's `from_address`, else a personal mailbox's default or a shared one's own, with the name beside it.
 - A mailbox that must be connected again rings its person with the kind `mailbox`, whose line the app draws.
