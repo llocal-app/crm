@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"net/http"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -92,6 +94,14 @@ func fewer(notes []note) []note {
 }
 
 func (h *Hub) tell() {
+	defer func() {
+		if crash := recover(); crash != nil {
+			log.Printf("telling pages: %v\n%s", crash, debug.Stack())
+			h.mu.Lock()
+			h.telling = false
+			h.mu.Unlock()
+		}
+	}()
 	for {
 		h.mu.Lock()
 		notes, open := fewer(h.waiting), map[string][]*page{}

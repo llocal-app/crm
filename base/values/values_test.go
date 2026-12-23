@@ -123,7 +123,7 @@ func TestATextHasAnEnd(t *testing.T) {
 		"written for the web, again":     {`{{long.replace("aaaa", "<").` + strings.TrimSuffix(times(9, "htmlEncode()."), ".") + ".length}}", " !too_long"},
 		"padded with a long one":         {`{{a.leftPad(1000, long).length}} {{a.rightPad(1000000000, "xy").length}}`, "1000 1000"},
 		"a list taken apart":             {`{{long.split("").size}} {{body.split("").size}}`, "90000  !too_long"},
-		"each of a list":                 {`{{many.replace("b", "` + times(50, "b") + `").size}}`, " !too_long"},
+		"each of a list":                 {`{{many.replace("b", "` + times(5, "b") + `").size}}`, " !too_long"},
 		"a list with a long one between": {"{{many.join(long).length}}", " !too_long"},
 		"every match":                    {`{{long.match("(` + times(20, "()") + `a)").size}}`, " !too_long"},
 		"a pattern without an end":       {`{{long.match("` + times(400, "a?a?") + `")}}`, " !no_function"},
