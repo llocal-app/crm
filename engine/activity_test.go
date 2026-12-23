@@ -542,8 +542,8 @@ func TestTheBell(t *testing.T) {
 	}
 }
 
-// Files: any type, decided by its bytes; kept once; only an image shows in the page; 25 MB
-// at most; read only by whoever may read the record.
+// Files: any type, decided by its bytes; kept once; only an image shows in the page; as large
+// as the company lets one be; read only by whoever may read the record.
 func TestFiles(t *testing.T) {
 	e := talking(t)
 	acme, _, deal := scene(t, e)
@@ -571,7 +571,12 @@ func TestFiles(t *testing.T) {
 			t.Errorf("%s is %+v", name, got)
 		}
 	}
-	refused(t, second(e.AddFile(ctx, ben, "account", acme, "big.bin", io.LimitReader(zeros{}, base.FileMost+1))), 413, "over 25 MB")
+	company := must(e.Company(ctx, ana))(t)
+	company.LargestFile = 2
+	ok(t, e.SetCompany(ctx, ana, *company))
+	refused(t, second(e.AddFile(ctx, ben, "account", acme, "big.bin", io.LimitReader(zeros{}, 3<<20))), 413, "over 2 MB")
+	company.LargestFile = 250
+	ok(t, e.SetCompany(ctx, ana, *company))
 	refused(t, second(e.AddFile(ctx, ben, "account", acme, "empty", strings.NewReader(""))), 400, "empty")
 	if got := must(e.AddFile(ctx, ben, "account", acme, "../../etc/passwd", strings.NewReader("x")))(t); got.Name != "passwd" {
 		t.Errorf("a name with a path in it: %q", got.Name)

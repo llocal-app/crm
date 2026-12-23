@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Service, inject } from '@angular/core';
+import { Injector, Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, Need, Rec, Stage, Tag, held } from '../api';
 import type { Around, Person } from '../editor/editor';
@@ -19,10 +19,14 @@ export interface RelatedList { object: string; field: string; label: string; cou
 export interface FlowToRun { id: number; name: string; inputs?: { name: string; label: string; kind: 'text' | 'number' | 'date' | 'yes' | 'choice'; choices?: string[]; needed?: boolean }[] }
 export interface Ran { started: number; run_ids: number[]; skipped: { record_id: number; why: 'gone' | 'waits' | 'unmet' | 'ran' }[]; url: string }
 
+/** What goes in one request: anything larger is sent in pieces. */
+export const whole = 8 << 20;
+
 @Service()
 export class RecordApi {
   private readonly http = inject(HttpClient);
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
 
   path(object: string, id: number) { return firstValueFrom(this.http.get<Path>(`/api/records/${object}/${id}/path`)); }
   next(object: string, id: number) { return firstValueFrom(this.http.get<Next>(`/api/records/${object}/${id}/next`)); }
@@ -48,7 +52,10 @@ export class RecordApi {
     };
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
-  addFile(object: string, id: number, file: File, draft = false) { return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } })); }
+  addFile(object: string, id: number, file: File, draft = false): Promise<FileInfo> {
+    if (file.size > whole) return import('./send').then(m => this.injector.get(m.Sending).send(object, id, file, draft));
+    return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } }));
+  }
   present(object: string, id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/${object}/${id}/presence`)); }
   here(object: string, id: number, typing = '') { return firstValueFrom(this.http.post(`/api/records/${object}/${id}/presence`, { typing })); }
   left(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}/presence`)); }

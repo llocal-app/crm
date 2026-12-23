@@ -76,7 +76,7 @@ confirmed*.
   `Authorization` header), to which the file is `PUT` in pieces of at most 4 MB with
   `Content-Range: bytes {start}-{end}/{total}`; 200 with `nextExpectedRanges` until the last,
   201. Then the draft is sent as any other. (learn.microsoft.com/graph/outlook-large-attachments,
-  read 2026-12-06.) The CRM's own largest file is 25 MB.
+  read 2026-12-06.) A letter's files are 25 MB at most here.
 
 ## Calendar
 
