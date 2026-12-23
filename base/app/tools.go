@@ -130,7 +130,7 @@ func (a *App) recordTools(on shared) {
 	on.Tool("POST /api/bin/{id}/restore", kit.Tool{Name: "restore_record", Title: "Restore a record",
 		Description: "Brings a record back from the Recycle Bin, with what went with it.", Input: Args("id integer: the record's id, from list_bin")})
 	on.Tool("POST /api/views/{object}", kit.Tool{Name: "save_view", Title: "Save a list view",
-		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view. It is the " +
+		Description: "Saves a list of an object's records as a view the person finds again: its name, filters, columns and sort. With id it changes that view: send the whole of it, for what is left out goes. It is the " +
 			"person's own (is_mine true) unless they are an Admin saving one for everyone; share says whom else it is for. Answers the view's id.",
 		Input: Args(Object, "name string: what the view is called", "is_mine? boolean: true for the person's own view",
 			"id? integer: an existing view to change, from describe_{name}", "scope? string: all, mine, my_teams, recent, watched, worked or starred", "columns? strings: field names, in order",

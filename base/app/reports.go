@@ -61,7 +61,7 @@ func (a *App) reportRoutes(on shared) {
 		Input: Args("name string: what the report is called", "definition object: the question, as run_report's definition describes it", "folder? string: a shared folder's name; left out, the person's alone", sharedWith)})
 	on.Tool("PUT /api/reports/{id}", kit.Tool{Name: "change_report", Title: "Change a saved report",
 		Description: "Replaces a saved report's name, folder and definition: its maker's to change, or an Admin's. A ready-made report stays as it is: save a copy with save_report.",
-		Input:       Args("id integer: the report's id", "name string", "definition object", "folder? string: a shared folder's name, or empty for the person's alone", sharedWith)})
+		Input:       Args("id integer: the report's id", "name string", "definition object", "folder? string: a shared folder's name, or empty for the person's alone; left out, it stays where it is", "shared? objects: whom it is shared with, as share takes them; left out, as it was")})
 	on.Tool("DELETE /api/reports/{id}", kit.Tool{Name: "delete_report", Title: "Delete a saved report",
 		Description: "Deletes a saved report for good, with its place on any dashboard and its schedules: its maker's to delete, or an Admin's. Ask the person first.",
 		Input:       Args("id integer: the report's id")})
@@ -340,7 +340,7 @@ func (a *App) reportRows(v *engine.Viewer, r *http.Request) (any, error) {
 func (a *App) saveReport(v *engine.Viewer, r *http.Request) (any, error) {
 	var in struct {
 		Name       string          `json:"name"`
-		Folder     string          `json:"folder"`
+		Folder     *string         `json:"folder"`
 		Definition engine.Report   `json:"definition"`
 		Shared     *[]engine.Share `json:"shared"`
 	}
@@ -360,7 +360,7 @@ func foldered(was, now string, shared *[]engine.Share) *[]engine.Share {
 	return &[]engine.Share{{With: engine.Everyone}}
 }
 
-func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, folder string, def engine.Report, shared *[]engine.Share) (*saved, error) {
+func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name string, folder *string, def engine.Report, shared *[]engine.Share) (*saved, error) {
 	if name = strings.TrimSpace(name); name == "" || len(name) > 120 {
 		return nil, engine.RefusingOn("name", i18n.T("report.named", "Give the report a name, of 120 letters at most."))
 	}
@@ -393,8 +393,9 @@ func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, 
 		}
 		was = kept.Folder
 	}
+	folder = cmp.Or(folder, &was)
 	err := a.E.Write(ctx, v, func(w *engine.Work) error {
-		in, err := folderOf(ctx, w.Tx, "report", folder)
+		in, err := folderOf(ctx, w.Tx, "report", *folder)
 		if err != nil {
 			return err
 		}
@@ -407,7 +408,7 @@ func (a *App) keepReport(ctx context.Context, v *engine.Viewer, id int64, name, 
 			name, in, o.ID, related, string(definition), w.Now, id); err != nil {
 			return err
 		}
-		if to := foldered(was, folder, shared); to != nil {
+		if to := foldered(was, *folder, shared); to != nil {
 			return w.Share("report", id, *to)
 		}
 		return nil

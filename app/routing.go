@@ -141,7 +141,7 @@ func (a *api) routingTools() {
 		Description: "For an Admin: renames a skill, retires it (is_active false: kept where it stands, given no more) or brings it back, and with people says exactly who holds it. Ask the person first.",
 		Input:       app.Args("id integer: the skill's id, from list_routing_skills", "name string", "is_active? boolean", "people? integers: everyone who holds it; those left out no longer do")})
 	a.Tool("PUT /api/setup/people/{id}/routing", kit.Tool{Name: "set_person_routing", Title: "Set a person's skills and capacity",
-		Description: "For an Admin: the skills a person holds and the most open cases they are given at once (capacity); past it, routing passes them over. most_open null is no limit. Ask the person first.",
+		Description: "For an Admin: the skills a person holds and the most open cases they are given at once (capacity); past it, routing passes them over. Send both, as read_routing has them: most_open left out or null is no limit. Ask the person first.",
 		Input:       app.Args("id integer: the person, from read_access", skillIDs, "most_open? integer: 1 to 999, or null for no limit")})
 	a.Tool("POST /api/setup/routing/rules", kit.Tool{Name: "add_routing_rule", Title: "Add a routing rule",
 		Description: "For an Admin: when a case meets criteria, it needs these skills. Read as a case is made and whenever a field it reads changes; one that no longer holds takes back the skills it gave. " +

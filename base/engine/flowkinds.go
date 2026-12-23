@@ -99,14 +99,14 @@ func eachStep(steps []Step, do func(*Step) error) error {
 }
 
 func (e *Engine) owned(spec *FlowSpec) (err error) {
-	if spec.Detail.Own, err = ownOf(spec.Detail.Own, e.flowTriggers[spec.Trigger].Own); err != nil {
+	if spec.Detail.Own, err = ownOf(e.flowTriggers[spec.Trigger].Own, spec.Detail.Own); err != nil {
 		return Refusing(400, i18n.T("flow.start_unread", "This start can't be read: {problem}.", "problem", err.Error()))
 	}
 	n := 0
 	return eachStep(spec.Steps, func(s *Step) error {
 		n++
 		if kind := e.stepKinds.of[s.Do]; kind != nil {
-			if s.Own, err = ownOf(s.Own, kind.Own); err != nil {
+			if s.Own, err = ownOf(kind.Own, s.Own); err != nil {
 				return Refusing(400, i18n.T("flow.step_unread", "Step {n} can't be read: {problem}.", "n", n, "problem", err.Error()))
 			}
 		}
