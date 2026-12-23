@@ -41,7 +41,11 @@ it: tell them to end it at the provider and make another.
 
 **Refused.** The CRM tries a password once. Have the person look for the usual causes before another: their
 ordinary password in place of an app password, or IMAP switched off in the provider's settings. After five
-refused in an hour the CRM stops trying for the rest of it, so that the provider doesn't shut it out.
+refused in an hour the CRM stops trying for the rest of it, and a provider that says there were too many is left
+alone for 15 minutes, so that it doesn't shut the CRM out.
+
+**An address that was someone else's here**, connected or not, is refused. An Admin may pass on one that nobody has
+any more.
 
 **Forwarded.** Mail at a domain on Cloudflare's Email Routing goes on to another mailbox. Connect that one,
 then add the address to it.
@@ -58,7 +62,7 @@ that was written to.
 
 `connection_status` says `connected` and when mail was last read. Have the person write one mail to
 themselves from a record and see it arrive. Undo: **Disconnect** on the card, which deletes the password, then
-end it at the provider.
+end it at the provider: until then a restored backup of the CRM would bring it back.
 
 ## End with its page
 

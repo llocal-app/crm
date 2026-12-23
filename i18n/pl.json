@@ -990,6 +990,7 @@
   "mail.to": "do: {who}",
   "mail.to_through": "{to}, przez {address}",
   "mail.was_to_go_at": "Miała wyjść {when}",
+  "mail.week_too_much": "Więcej poczty, niż mieści się w tygodniu.",
   "mail.whose_field": "{field} ({who})",
   "mail.write_as": "Adres, w Gmailu",
   "mail.write_as_about": "W ustawieniach Gmaila, przy „Wyślij pocztę jako”. Pojawi się tu po minucie.",

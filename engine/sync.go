@@ -13,6 +13,7 @@ import (
 	"time"
 
 	base "github.com/llocal-app/crm/base/engine"
+	"github.com/llocal-app/crm/base/i18n"
 )
 
 // A person's mailbox, kept in step: new mail first, then the first sync working back a week a

@@ -990,6 +990,7 @@
   "mail.to": "to {who}",
   "mail.to_through": "{to}, through {address}",
   "mail.was_to_go_at": "Was to go {when}",
+  "mail.week_too_much": "More mail than a week holds.",
   "mail.whose_field": "{who}’s {field, lower}",
   "mail.write_as": "Address, in Gmail",
   "mail.write_as_about": "In Gmail’s settings, under Send mail as. It is here a minute after.",
