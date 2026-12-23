@@ -173,7 +173,7 @@ export class App {
       else if (this.url() && e.urlAfterRedirects.split('?')[0] !== this.url().split('?')[0]) scrollTo(0, 0);
       this.from = this.url();
       this.url.set(e.urlAfterRedirects);
-      if (!e.urlAfterRedirects.startsWith('/setup')) this.shell.before.set(e.urlAfterRedirects);
+      if (!e.urlAfterRedirects.startsWith('/setup')) this.shell.leaves(e.urlAfterRedirects);
     });
     effect(() => {
       const url = this.url(), tabs = this.api.cat()?.tabs ?? [];
