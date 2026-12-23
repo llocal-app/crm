@@ -26,7 +26,7 @@ export interface SetupStage { id: number; name: string; category: string; probab
 export interface SetupPipeline { id: number; object: string; name: string; is_default?: boolean; is_active: boolean; stages: SetupStage[]; fields?: string[] }
 export interface Storage { database_bytes: number; files_bytes: number; files: number; room_bytes: number; objects: { object: string; label: string; count: number }[] }
 export interface AuditParts { people: { id: number; name: string }[]; areas: string[] }
-export interface AuditLine { id: number; changed_at: string; user_id: number | null; 'user_id.name': string | null; through: string | null; area: string; operation: string; target: string; detail: unknown; folded?: boolean }
+export interface AuditLine { id: number; changed_at: string; user_id: number | null; 'user_id.name': string | null; through: string | null; area: string; operation: string; target: string; detail: unknown }
 export interface Waiting { id: number; kind: 'field' | 'object'; object: string; name: string; label: string; type?: string; removed_at: string; goes_at: string }
 export interface Checked { gives?: string; pos?: number; error?: string; sample?: string | number | boolean; sample_of?: string }
 export interface Conversion { in_place: boolean; values: number; lost: number; examples: { value: unknown; count: number }[]; picklist_values?: string[] }

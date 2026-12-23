@@ -144,7 +144,8 @@ func (e *Engine) changedLately(ctx context.Context, v *Viewer, on map[int64]Hit,
 			return err
 		}
 		if f := c.FieldByID[field.Int64]; f != nil {
-			if e.Access.Field(v, f) == "hidden" {
+			// What is worked out follows from something somebody did, which is told.
+			if f.ReadOnly || f.Type == "rank" || e.Access.Field(v, f) == "hidden" {
 				return nil
 			}
 			t.Field = f.Name

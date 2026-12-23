@@ -84,6 +84,8 @@ own, by name:
   blank then in every list, filter, total, history and search, and keeps what it held; `ch.Refuse` adds what is wrong
   with a write to what else is;
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
+- `Guard(func(w, record) error)` is asked of a record before anything is put on it or taken off: the record itself, a note, a
+  reaction, a file, a follower and whatever hangs on it by a lookup, by every road;
 - what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`;
 - who may see and do what, where that isn't an owner's, a team's or a role's to say: `Scope`, under "Whose records";
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
@@ -108,7 +110,8 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
 - `SetupTables` are the tables of Setup a bundle carries, each once: `Held` the record fields that rest on its rows, `Of`
   the record its rows are part of, `Named` the column no two share, `IDs` what stands for the ids inside a document.
 - `Remarks` says in the check what the person should know of such a file.
-- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move.
+- `ExportPortion` writes part of the records with all they rest on. `BeginFrom` makes one anew, with no trace of a move. Its flows land
+  switched off, and it says which were on, for whoever began it to switch on.
 - `Unowned`: a record nobody had is nobody's; a `bundle.Line` may say the same of itself. `UndoneWhole`: an undo takes back
   what was made in Setup too.
 - `KeepsPlaces`: whoever isn't here, a person or a team, keeps a place by the name they had there. What was theirs points at it,
@@ -296,7 +299,7 @@ e.Reports(engine.ReportKind{Name: "laying_up", Title: i18n.T("laying_up.title", 
 	}})
 ```
 
-- `How` says how its figures are worked out, behind an (i) beside its title.
+- `How` says how its figures are worked out, behind an (i) beside its title. Where `Off` says so it isn't offered.
 - `engine.Point(n, func() []int64, …)` is a point whose records are looked for only once it is pressed; `a.Of(ids)` then says which it is all of.
 - `a.Like(ctx, engine.Report{Rows: …, Chart: …})` answers with a report of the records themselves, narrowed as this one was asked.
 - An input's `Type` is a field's, or `object`, `field` (one of `Lookup`'s fields, of the types in `Of`), or `saved` (a saved thing of the kind `Lookup`). `Blank` says
@@ -432,6 +435,7 @@ A part takes the `App` before the shared routes are made, and gives it what is t
   what a linked app's flows may use, in the roles `llocal.json` gives as `link_roles`;
 - `a.Setting`, one of a person's own settings; `a.Staged(objects…)`, whose stages ask for what they need;
   `a.Act`, an object's one next act; `a.Draft`, a kind of thing a move drafts;
+- `a.SettingWords`, what its settings are called in the sheet of the audit trail;
 - `a.Home`, `a.Ready` (reports and dashboards), `a.Checklist`, `a.Beside` (what a report's
   answer carries with it).
 

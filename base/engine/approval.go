@@ -121,17 +121,18 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 		out, changes = append(out, a), append(changes, changed)
 		return nil
 	})
-	for i := range out {
-		if err == nil && !e.Sees(ctx, v, Event{out[i].Object, out[i].Record}) {
-			out[i].Name = ""
-		} else if err == nil {
-			out[i].Name = e.Called(v, c.ByName[out[i].Object], out[i].Name)
+	yours := []Approval{}
+	for i, a := range out {
+		sees := err == nil && e.Sees(ctx, v, Event{a.Object, a.Record})
+		if err != nil || !sees && e.scoped[a.Object] != nil {
+			continue
+		} else if a.Name = e.Called(v, c.ByName[a.Object], a.Name); !sees {
+			a.Name = ""
 		}
-		if err == nil {
-			err = e.shown(ctx, v, &out[i], changes[i])
-		}
+		err = e.shown(ctx, v, &a, changes[i])
+		yours = append(yours, a)
 	}
-	return out, err
+	return yours, err
 }
 
 type Asked struct {
@@ -178,10 +179,21 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT a.record_id, a.flow_run_id, a.requested_by, a.approver_id, a.approver_team_id, a.state, a.held, v.flow_id, coalesce(r.cause->>'by', ''), a.kind, a.round
 			FROM approval a LEFT JOIN flow_run r ON r.id = a.flow_run_id LEFT JOIN flow_version v ON v.id = r.flow_version_id WHERE a.id = ?`, id).
 			Scan(&record, &run, &by, &approver, &team, &state, &held, &flowID, &machine, &kind, &round)
+		none := Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
 		if err == sql.ErrNoRows || err == nil && (!v.Admin || kind.Valid) && approver.Int64 != v.ID && !(team.Valid && slices.Contains(v.Teams, team.Int64)) {
-			return Refusing(404, i18n.T("approval.none", "There's no such approval waiting for you."))
+			return none
 		} else if err != nil {
 			return err
+		}
+		o, err := w.Kind(record)
+		if err != nil {
+			return err
+		}
+		// Where a scope says whose a record is, who can't see it any more has no say in it.
+		if w.e.scoped[o.Name] != nil {
+			if _, err := w.Readable(record); err != nil {
+				return CmpErr(turnedDown(err), none)
+			}
 		}
 		if state != "pending" {
 			return Refusing(409, i18n.T("approval.answered", "This was answered already."))
@@ -190,20 +202,13 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			return err
 		}
 		said := Nullable(strings.TrimSpace(comment))
-		if kind.Valid {
-			said = nil
-		}
 		if err := w.Exec(`INSERT INTO field_history (record_id, event, old_value, new_value, changed_at, changed_by, through) VALUES (?, 'approval', ?, ?, ?, ?, ?)`,
 			record, answer, said, w.Now, v.ID, w.Through()); err != nil {
 			return err
 		}
-		if o, err := w.Kind(record); err != nil {
-			return err
-		} else {
-			w.Events = append(w.Events, Event{o.Name, record})
-		}
+		w.Events = append(w.Events, Event{o.Name, record})
 		if kind.Valid {
-			if err := w.Exec(`DELETE FROM notification WHERE kind = 'approval' AND once = ?`, fmt.Sprint("approval:", id)); err != nil {
+			if err := w.hush("?", fmt.Sprint("approval:", id)); err != nil {
 				return err
 			}
 			return w.e.approved[kind.String](w, Decision{Record: record, Round: round.Int64, Approves: approve, Comment: strings.TrimSpace(comment)})
@@ -272,8 +277,17 @@ func (w *Work) Unask(kind string, record int64, whom ...int64) error {
 	if len(whom) > 0 {
 		which += ` AND approver_id IN (` + Ints(whom) + `)`
 	}
-	if err := w.Exec(`DELETE FROM notification WHERE kind = 'approval' AND once IN (SELECT 'approval:' || id FROM approval WHERE `+which+`)`, kind, record); err != nil {
+	if err := w.hush(`SELECT 'approval:' || id FROM approval WHERE `+which, kind, record); err != nil {
 		return err
 	}
 	return w.Exec(`UPDATE approval SET state = 'withdrawn' WHERE `+which, kind, record)
+}
+
+// hush takes the notices of questions that wait no more out of the bells that count them.
+func (w *Work) hush(questions string, args ...any) error {
+	rung, err := w.IDs(`DELETE FROM notification WHERE kind = 'approval' AND once IN (`+questions+`) RETURNING user_id`, args...)
+	for _, user := range rung {
+		w.Events = append(w.Events, Event{"notification", user})
+	}
+	return err
 }
