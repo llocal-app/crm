@@ -76,7 +76,7 @@ func checkValues(k *Checking, o *Object) {
 			}
 		} else if strings.Contains(text, "{{") {
 			k.st.values[name] = k.Message("values."+name, text)
-		} else if k.e.valuesNamed != nil && f.Lookup != "" && text != "" && strings.Trim(text, "0123456789;") != "" {
+		} else if k.e.valuesNamed != nil && text != "" && (f.Lookup != "" && strings.Trim(text, "0123456789;") != "" || f.Type == "stage" && k.stands(o, text)) {
 			k.st.values[name] = []MergePart{{Text: text}, {}}
 		} else if _, err := k.c.Value(f, v, false); err != nil {
 			k.Bad("values."+name, err)
@@ -84,6 +84,15 @@ func checkValues(k *Checking, o *Object) {
 			k.st.values[name] = v
 		}
 	}
+}
+
+// stands says whether a stage goes by a name where the flow is: everybody's, or the own of a place it is kept to.
+func (k *Checking) stands(o *Object, name string) bool {
+	return slices.ContainsFunc(k.c.Pipelines, func(p *Pipeline) bool {
+		return p.Object == o.Name && slices.ContainsFunc(p.Stages, func(s *Stage) bool {
+			return strings.EqualFold(s.Name, name) && (s.Place == nil || len(k.Within()) == 0 || slices.Contains(k.Within(), s.Place.ID))
+		})
+	})
 }
 
 func doSet(d *Doing) error {

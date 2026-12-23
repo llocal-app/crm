@@ -245,7 +245,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 		if sheet && om.Duplicates == "" {
 			om.Duplicates = "update"
 		}
-		first := map[string]int{}
+		first, fresh := map[string]int{}, []int{}
 		for _, sf := range so.Fields {
 			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name), Unsure: sf.Unsure && r.Summary.DayFirst == nil}
 			var keptField *FieldMap
@@ -260,6 +260,7 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 				fm.To, fm.Make, fm.Values = keptField.To, keptField.Make, keptField.Values
 			} else if !second[so.Name+"."+sf.Name] && !strings.HasPrefix(sf.Name, "standard::") {
 				fm.To, fm.Make = c.suggestField(&om, sf, m, sheet)
+				fresh = append(fresh, len(om.Fields))
 				if i, twice := first[fm.To]; twice && !fm.Make && fm.To != "on" && !c.sharedBy(om.To, fm.To) {
 					if says(sf.Name) <= says(om.Fields[i].Source) {
 						fm.To = ""
@@ -272,6 +273,9 @@ func (e *Engine) suggest(ctx context.Context, c *Catalog, r *ImportRun, kept *Ma
 				first[fm.To] = len(om.Fields)
 			}
 			om.Fields = append(om.Fields, fm)
+		}
+		if err := e.ownFields(ctx, c, r, &om, fresh); err != nil {
+			return out, err
 		}
 		out.Objects = append(out.Objects, om)
 	}
@@ -633,11 +637,15 @@ func (e *Engine) PreviewImportMapping(ctx context.Context, v *Viewer, id int64, 
 		if !om.Suggest {
 			continue
 		}
+		fresh := []int{}
 		om.Fields = nil
 		for _, sf := range so.Fields {
 			fm := FieldMap{Source: sf.Name, Type: sf.Type, Label: labelOf(sf.Label, sf.Name)}
 			fm.To, fm.Make = c.suggestField(om, sf, &p.Run.Manifest, p.Run.Kind == "spreadsheet")
-			om.Fields = append(om.Fields, fm)
+			om.Fields, fresh = append(om.Fields, fm), append(fresh, len(om.Fields))
+		}
+		if err := e.ownFields(ctx, c, p.Run, om, fresh); err != nil {
+			return nil, err
 		}
 	}
 	p.Mapping, p.Rows, p.Of, p.Problems = m, 0, Kinds{}, 0
@@ -801,6 +809,11 @@ func (e *Engine) review(ctx context.Context, c *Catalog, r *ImportRun, p *Import
 						for _, st := range pl.Stages {
 							seen = append(seen, st.Name)
 						}
+					}
+				}
+				if r.Kind == "spreadsheet" && f.Type == "stage" {
+					if seen, err = e.ownStages(ctx, c, db, om, fm, so, seen); err != nil {
+						return err
 					}
 				}
 				fm.Seen = seen
