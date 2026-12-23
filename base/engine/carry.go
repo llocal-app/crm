@@ -5,7 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"strings"
 
@@ -300,12 +302,18 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 	for i, now := range r.now.Views {
 		was, had := named(r.was.Views, now.Name)
 		kept, found := here(now.Name)
+		if !had && found || had && (!found || !same(kept, view(was)) || same(was, now)) {
+			continue
+		}
+		row, err := c.viewRow(o, view(now))
+		if refused := (*Error)(nil); errors.As(err, &refused) {
+			log.Printf("the view “%s” of %s is left out: %v", now.Name, strings.ToLower(o.Plural), refused)
+			continue
+		} else if err != nil {
+			return err
+		}
 		switch {
-		case !had && !found:
-			row, err := c.viewRow(o, view(now))
-			if err != nil {
-				return err
-			}
+		case !had:
 			if _, err := tx.ExecContext(ctx, `INSERT INTO _list_view (object_id, name, scope, filters, columns, sort, layout, board_field_id, group_field_id, position, is_standard, created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?12, ?12)`, append(append([]any{o.ID}, row...), i+1, i < r.now.Standard, e.Stamp())...); err != nil {
 				return err
@@ -313,11 +321,7 @@ func (e *Engine) carryViews(ctx context.Context, tx *sql.Tx, c *Catalog, o *Obje
 			if _, err := tx.ExecContext(ctx, `INSERT INTO share (kind, thing, audience) SELECT 'view', id, 'everyone' FROM _list_view WHERE id = last_insert_rowid() AND is_standard = 0`); err != nil {
 				return err
 			}
-		case had && found && same(kept, view(was)) && !same(was, now):
-			row, err := c.viewRow(o, view(now))
-			if err != nil {
-				return err
-			}
+		default:
 			if _, err := tx.ExecContext(ctx, `UPDATE _list_view SET name = ?, scope = ?, filters = ?, columns = ?, sort = ?, layout = ?, board_field_id = ?, group_field_id = ?, updated_at = ?
 				WHERE object_id = ? AND user_id IS NULL AND name = ?1`, append(row, e.Stamp(), o.ID)...); err != nil {
 				return err

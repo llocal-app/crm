@@ -65,7 +65,7 @@ func TestNobodyWaitsForAText(t *testing.T) {
 
 	asked = nil
 	for n := range 12 {
-		y.on(FlowSpec{Name: fmt.Sprint("If ", n), Object: "boat", Trigger: "changed", Terms: Terms{Match: []Filter{{slowly(readyWork/3) + "{{moment}}", "=", "never"}}}, Steps: logs("x")})
+		y.on(FlowSpec{Name: fmt.Sprint("If ", n), Object: "boat", Trigger: "changed", Terms: Terms{Match: []Filter{{slowly(700_000) + "{{moment}}", "=", "never"}}}, Steps: logs("x")})
 	}
 	light := y.on(FlowSpec{Name: "Light", Object: "boat", Trigger: "changed", Terms: Terms{Match: []Filter{{"{{Name}}", "=", "tern"}}}, Steps: logs("light")})
 	change()

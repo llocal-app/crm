@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/llocal-app/crm/base/define"
 )
 
 // Work the app never comes back from is given up like any other that fails, and says so. Goexit is that end for one runner.
@@ -210,8 +212,25 @@ func TestWhatIsKeptInMemoryHasASize(t *testing.T) {
 			t.Errorf("%s: %v; want %s", what, err, x.want)
 		}
 	}
+	if _, err := y.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?) INSERT INTO _list_view (object_id, name, scope, columns, position, user_id, created_at, updated_at)
+		SELECT (SELECT id FROM _object WHERE name = 'boat'), 'Moved ' || i, 'all', '[]', i, 1, '2026-03-06T09:00:00Z', '2026-03-06T09:00:00Z' FROM n; INSERT INTO share (kind, thing, audience) SELECT 'view', id, 'everyone' FROM _list_view WHERE name LIKE 'Moved %'`, viewsMost); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := y.SaveView(ctx, y.ada, "boat", mine); err != nil {
-		t.Error("somebody else's view, once Cal has as many as one may:", err)
+		t.Error("Ada's own view, once as many are for everybody:", err)
+	}
+}
+
+// A view that is too long stops nothing but itself.
+func TestALongViewIsLeftOut(t *testing.T) {
+	t.Parallel()
+	start := newApp(t)
+	start(harbor)
+	more := harbor
+	more.Objects = append(slices.Clone(harbor.Objects), define.Object{Name: "buoy", Label: "Buoy", Fields: []define.Field{define.Text("name", "Buoy")}, Views: []define.View{
+		{Name: "Far", Filters: []define.Filter{define.Where("name", "contains", strings.Repeat("a", 2*viewLongest))}}, {Name: "Near", Filters: []define.Filter{define.Where("name", "contains", "a")}}}})
+	if got := (&quay{Engine: start(more), t: t}).one(`SELECT group_concat(name) FROM _list_view WHERE name IN ('Far', 'Near')`); got != "Near" {
+		t.Errorf("made: %s", got)
 	}
 }
 

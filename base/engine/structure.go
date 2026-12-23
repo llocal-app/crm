@@ -996,10 +996,11 @@ func (e *Engine) SaveView(ctx context.Context, v *Viewer, object string, view Vi
 	id := view.ID
 	err = e.Write(ctx, v, func(w *Work) error {
 		if id == 0 {
+			// Those for everybody, which an Admin or a move makes, are no one person's.
 			var held int
-			if err := w.Tx.QueryRowContext(ctx, `SELECT count(*) FROM _list_view WHERE user_id = ?`, w.Me()).Scan(&held); err != nil {
+			if err := w.Tx.QueryRowContext(ctx, `SELECT count(*) FROM _list_view t WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM share WHERE kind = 'view' AND thing = t.id AND audience = ?)`, w.Me(), Everyone).Scan(&held); err != nil {
 				return err
-			} else if held >= viewsMost {
+			} else if held >= viewsMost && !slices.ContainsFunc(shares, func(s Share) bool { return s.With == Everyone }) {
 				return Refusing(400, i18n.T("view.most", "You have {n} views, and that is the most. Change one, or delete one.", "n", viewsMost))
 			}
 			if err := w.Tx.QueryRowContext(ctx, `INSERT INTO _list_view (name, scope, filters, columns, sort, layout, board_field_id, group_field_id, object_id, user_id, position, created_at, updated_at)
