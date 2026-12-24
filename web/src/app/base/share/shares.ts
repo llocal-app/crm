@@ -34,7 +34,8 @@ import { Offers, SharingApi } from './api';
               </button>
             }
           }
-          @if (!found().length) {<p class="meta sh-none">{{ t('input.none', 'No match') }}</p>}
+          @if (!offers()) {<p class="meta sh-none">{{ t('common.loading', 'Loading') }}</p>}
+          @else if (!found().length) {<p class="meta sh-none">{{ t('input.none', 'No match') }}</p>}
         </div>
       </div>
     </app-pop>
@@ -49,7 +50,7 @@ export class Shares {
   protected readonly t = t;
   private readonly api = inject(Api);
   protected readonly find = signal('');
-  private readonly offers = signal<Offers | undefined>(undefined);
+  protected readonly offers = signal<Offers | undefined>(undefined);
 
   constructor() {
     const sharing = inject(SharingApi);

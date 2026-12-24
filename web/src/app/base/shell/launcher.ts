@@ -153,6 +153,8 @@ export class Launcher {
   protected key(e: KeyboardEvent) {
     const n = this.rows().length;
     if (e.key === 'Escape') {
+      e.preventDefault();
+      this.typed('');
       this.close();
       return this.from?.focus();
     }

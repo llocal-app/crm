@@ -469,13 +469,19 @@ export class SetupMove {
 
   /** Refused because somebody else answered first, the page shows what stands now in place of what was pressed here. */
   protected async overtaken(e: unknown) { if ((e as HttpErrorResponse).status === 409) await this.load(true, true); }
+  private loads = 0;
+  private shown = 0;
+  // What was asked for before what is shown came too late to be shown.
   protected async load(quietly = false, anew = false) {
+    const turn = ++this.loads;
     if (!quietly) this.failedLoad.set('');
     try {
       const plan = await this.setup.importPlan(+this.id());
       const r = plan.run;
       const check = r.state === 'ready' || r.state === 'done' ? await this.setup.importCheck(r.id) : undefined;
       if (this.asksSame && (r.state === 'mapping' || r.state === 'ready') && r.is_pull) this.matches.set(await this.setup.matches(r.id));
+      if (turn < this.shown) return;
+      this.shown = turn;
       const keep = !anew && this.dirty();
       this.cut.set(false);
       this.plan.set(plan);
@@ -483,6 +489,7 @@ export class SetupMove {
       if (!keep && plan.mapping?.objects) this.map.set(structuredClone(plan.mapping));
       this.flowsOn.set(r.has_flows_on);
     } catch (e) {
+      if (turn < this.shown) return;
       if (!quietly || !this.plan()) return this.failedLoad.set(refusal(e).lines[0].text);
       this.cut.set(true);
       setTimeout(() => this.alive && this.load(true), 4000);
