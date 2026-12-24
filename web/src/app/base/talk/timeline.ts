@@ -360,10 +360,11 @@ export class TimelineOf {
   protected typed(doc: Doc) { this.words.set(doc); blank(doc) ? undraft(this.draft()) : draft(this.draft(), { doc }); }
   protected async reply(i: Item) {
     if (blank(this.words())) return;
+    const said = this.draft();
     try {
       await this.records.log(this.object(), this.id(), { kind: 'note', body: this.words(), answers: i.gone ? i.replies![0].id : i.id });
-      undraft(this.draft());
-      this.answer();
+      undraft(said);
+      if (this.draft() === said) this.answer();
       this.page().wrote();
     } catch (e) { this.refused(e); }
   }
@@ -376,7 +377,7 @@ export class TimelineOf {
   }
   protected async saveWords(i: Item) {
     if (i.kind === 'note' && blank(this.words())) return;
-    if (await this.put(i, this.words()!)) this.edit();
+    if (await this.put(i, this.words()!) && this.editing() === i.key) this.edit();
   }
   protected async put(i: Item, doc: Doc) {
     try {

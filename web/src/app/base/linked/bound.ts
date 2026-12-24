@@ -6,6 +6,7 @@ import { fullDay, waited } from '../format';
 import { t } from '../i18n';
 import { Glyph, Hidden, Status } from '../marks/marks';
 import { Toasts } from '../../ui/toasts';
+import { steady } from '../steady';
 import { Bound, LinkedApi, There } from './api';
 import { Logo } from './logo';
 
@@ -54,7 +55,7 @@ export class BoundLines {
   protected readonly day = fullDay;
   protected readonly tones = tones;
   protected readonly unfolded = signal(false);
-  readonly all = httpResource<Bound[]>(() => `/api/linked/${this.object()}/${this.id()}`);
+  readonly all = steady(httpResource<Bound[]>(() => `/api/linked/${this.object()}/${this.id()}`));
   readonly bound = computed(() => (this.all.hasValue() ? this.all.value() : []));
   /** How many the reader is shown, and whether there is anything to show at all. */
   readonly shown = computed(() => this.bound().flatMap(b => b.records).filter(r => !r.parted_at && !this.gone().has(r.id)).length);

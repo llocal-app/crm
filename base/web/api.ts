@@ -6,6 +6,7 @@ import { browserZone, money, seconds, short, spelled, stalled, useDates, useZone
 import { lang, say, t, useLanguage } from './i18n';
 import { app } from './manifest';
 import type { Meaning } from './marks/marks-shell';
+import { steady } from './steady';
 
 export type Rec = Record<string, any>;
 export interface Value { value: string; label: string; color?: string; meaning?: string; is_default?: boolean; is_active: boolean; when?: string[] }
@@ -100,7 +101,7 @@ export class Api {
   // Nothing is fetched while "/" is prerendered at build time: there is no server then.
   readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  readonly catalog = httpResource<Catalog>(() => (this.browser ? '/api/catalog' : undefined));
+  readonly catalog = steady(httpResource<Catalog>(() => (this.browser ? '/api/catalog' : undefined)));
   private readonly zoned = effect(() => { if (this.catalog.hasValue()) { const { time_zone, dates } = this.catalog.value().company; useZone(time_zone); useDates(dates); } });
   private readonly placed = effect(() => {
     const c = this.catalog.hasValue() && this.catalog.value();
