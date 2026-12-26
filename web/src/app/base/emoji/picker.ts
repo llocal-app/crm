@@ -175,13 +175,12 @@ export class EmojiPicker {
   protected pressed(e: Event) { const i = this.smileOf(e); if (i >= 0) this.pick(this.shown()[i]); }
   private pick(s: Smile) { this.emojis.use(s.is); this.picked.emit(this.emojis.put(s)); }
 
-  private gone = false;
-  protected go(key: string) { const list = this.list()!.nativeElement, was = list.scrollTop; list.scrollTop = list.querySelector<HTMLElement>(`[data-key=${key}]`)!.offsetTop; this.gone = list.scrollTop !== was; this.at.set(key); }
+  protected go(key: string) { const list = this.list()!.nativeElement; list.scrollTop = list.querySelector<HTMLElement>(`[data-key=${key}]`)!.offsetTop; }
   protected scrolled() {
+    if (this.words()) return;
+    const list = this.list()!.nativeElement, all = [...list.children] as HTMLElement[], over = list.scrollTop + list.clientHeight > list.scrollHeight - 4;
     // The last group may be too short to come to the top.
-    if (this.gone || this.words()) return void (this.gone = false);
-    const list = this.list()!.nativeElement, past = [...list.children].filter(s => (s as HTMLElement).offsetTop <= list.scrollTop + 8) as HTMLElement[];
-    if (past.length) this.at.set(past.at(-1)!.dataset['key']!);
+    this.at.set((over ? all : all.filter(s => s.offsetTop <= list.scrollTop + 8)).at(-1)!.dataset['key']!);
   }
   protected typedAs(s: Smile) { return s.names.slice(0, 3).map(n => `:${n}:`).join(' '); }
 }

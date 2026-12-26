@@ -249,8 +249,9 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 	for _, asked := range [][]string{numbered, mentioned} {
 		named := must(e.Names(ctx, v, asked))(t)
 		for _, n := range named {
-			id, _ := strconv.ParseInt(path.Base(n.Link), 10, 64)
-			seen[id] = true
+			if id, err := strconv.ParseInt(path.Base(n.Link), 10, 64); err == nil {
+				seen[id] = true
+			}
 		}
 		all = append(all, named)
 	}
