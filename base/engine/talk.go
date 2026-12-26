@@ -352,8 +352,12 @@ func (w *Work) mayHear(user, item int64) (bool, error) {
 }
 
 func (w *Work) mentionable(id, item int64, records []int64) error {
+	finds, err := w.e.finds(w.Ctx, w.Tx, w.C, w.V)
+	if err != nil {
+		return err
+	}
 	var name string
-	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil {
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT name FROM _user WHERE id = ? AND gone_at IS NULL`, id).Scan(&name); err != nil || !finds(id) {
 		return CmpErr(Ignore(err, sql.ErrNoRows), RefusingOn("mentions", i18n.T("talk.mention", "Mention someone who may open {app}.")))
 	}
 	them, err := w.person(id)

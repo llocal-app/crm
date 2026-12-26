@@ -42,12 +42,18 @@ func (e *Engine) Names(ctx context.Context, v *Viewer, of []string) (map[string]
 			keys = append(keys, what)
 		}
 	}
+	finds, err := e.finds(ctx, e.db, e.Catalog(), v)
+	if err != nil {
+		return nil, err
+	}
 	for kind, table := range map[string]string{"person": "_user", "team": "_group"} {
 		if err := Each(ctx, e.db, fmt.Sprintf(`SELECT id, name FROM %s WHERE id IN (%s)`, table, Ints(ids[kind])), nil, func(rows *sql.Rows) error {
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
-			out[fmt.Sprint(kind, "-", id)] = Known{Name: name}
+			if kind == "team" || finds(id) {
+				out[fmt.Sprint(kind, "-", id)] = Known{Name: name}
+			}
 			return err
 		}); err != nil {
 			return nil, err

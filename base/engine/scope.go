@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -26,9 +27,28 @@ func (e *Engine) Scope(of string, scope Scope) {
 	}
 }
 
-// PeopleFound says in SQL which people somebody finds who asks for people as such: in a list, a count, a report or by their
-// number. Whoever is named on what they may read is named to them all the same.
+// PeopleFound says in SQL which people somebody finds who asks for people as such: in a list, a count, a report, by their
+// number, among those to share with or among a record's readers. They mention nobody else and have nobody else follow a record.
+// Whoever is named on what they may read is named to them all the same.
 func (e *Engine) PeopleFound(found func(s *Select, rec string) string) { e.people = found }
+
+func (s *Select) finds(rec string) string {
+	if s.e.people == nil || s.free || s.v == nil {
+		return ""
+	}
+	return s.e.people(s, rec)
+}
+
+// finds is PeopleFound asked of one person after another.
+func (e *Engine) finds(ctx context.Context, q Queryer, c *Catalog, v *Viewer) (func(person int64) bool, error) {
+	s := e.Select(c, v, c.ByName["user"], false)
+	cond := s.finds("r")
+	if cond == "" {
+		return func(int64) bool { return true }, nil
+	}
+	ids, err := idsIn(ctx, q, "SELECT r.id FROM _user r WHERE "+cond, append(s.args, e.Params(c, v)...)...)
+	return func(person int64) bool { return slices.Contains(ids, person) }, err
+}
 
 // ofBoth asks something of a viewer, or of both where one does only what two may.
 func (s *Select) ofBoth(ask func() string) (said string) {

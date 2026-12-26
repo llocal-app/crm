@@ -97,11 +97,20 @@ func (e *Engine) Offers(ctx context.Context, v *Viewer) ([]Offer, error) {
 	for i, a := range e.sharedWith {
 		out[i] = Offer{With: a.Kind, Label: a.Label}
 		var err error
-		if out[i].Who, err = e.someone(ctx, e.db, a.offered(v)); err != nil {
+		if out[i].Who, err = e.offers(ctx, e.db, e.Catalog(), v, a); err != nil {
 			return nil, err
 		}
 	}
 	return out, nil
+}
+
+func (e *Engine) offers(ctx context.Context, q Queryer, c *Catalog, v *Viewer, a Audience) ([]Someone, error) {
+	all, err := e.someone(ctx, q, a.offered(v))
+	if err != nil || a.Kind != Colleagues.Kind {
+		return all, err
+	}
+	finds, err := e.finds(ctx, q, c, v)
+	return slices.DeleteFunc(all, func(one Someone) bool { return !finds(WholeNum(one.Whom)) }), err
 }
 
 func (e *Engine) someone(ctx context.Context, q Queryer, named string) ([]Someone, error) {
@@ -428,7 +437,7 @@ func (w *Work) mayShare(kind string, s Share) error {
 		if a.Kind != s.With {
 			continue
 		}
-		offered, err := w.e.someone(w.Ctx, w.Tx, a.offered(w.V))
+		offered, err := w.e.offers(w.Ctx, w.Tx, w.C, w.V, a)
 		if err != nil || slices.ContainsFunc(offered, func(one Someone) bool { return one.Whom == s.Whom }) {
 			return err
 		}

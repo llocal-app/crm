@@ -465,10 +465,11 @@ func (s *Select) restrict(q *Query) {
 	s.busy = q.Busy
 	if o.Kind == "kit" {
 		s.Where = append(s.Where, cmp.Or(map[string]string{"stage": "1"}[o.Name], s.e.traits[o.Name].Pick, "r.gone_at IS NULL"))
-		if o.Name == "user" && s.e.people != nil && !s.free && s.v != nil {
-			if found := s.e.people(s, "r"); found != "" {
-				s.Where = append(s.Where, found)
-			}
+		if o.Name != "user" {
+			return
+		}
+		if found := s.finds("r"); found != "" {
+			s.Where = append(s.Where, found)
 		}
 		return
 	}
