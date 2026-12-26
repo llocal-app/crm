@@ -156,7 +156,6 @@ export class Api {
     this.listen();
     effect(() => { if (this.cat()) untracked(() => this.countUnread()); });
     this.onChange(object => (object === 'notification' || object === '*') && this.countUnread());
-    setInterval(() => !document.hidden && this.work(), 60_000);
   }
   async work() { while ((await firstValueFrom(this.http.post<{ more: boolean }>('/api/work', {}))).more); }
 
@@ -249,38 +248,57 @@ export class Api {
     return () => this.heard.delete(hear);
   }
 
+  private readonly saying = new Set<(object: string, id: number, say: any) => void>();
+  /** What the app's server says to open pages in words of its own. After a cut too long to make up for, onChange hears '*' instead. */
+  onSaid(hear: (object: string, id: number, say: any) => void) {
+    this.saying.add(hear);
+    return () => this.saying.delete(hear);
+  }
+
   stir() { this.heard.forEach(h => h('*')); }
 
+  /** This page's own name, by which the server knows whose stream ends with what it has open. */
+  readonly page = Math.random().toString(36).slice(2);
+  /** How often its stream has opened, 0 while it never has: what a page says of itself it says again each time. */
+  readonly opened = signal(0);
+
   private listen() {
-    let events: EventSource | undefined;
-    let opened = false;
+    let events: EventSource | undefined, last = '', wait = 0, again: ReturnType<typeof setTimeout>, due: ReturnType<typeof setTimeout>;
+    const all = () => { this.catalog.reload(); this.stir(); };
+    const work = () => this.work().catch(() => { due = setTimeout(work, 60_000); });
+    const shut = () => { clearTimeout(again); clearTimeout(due); events?.close(); events = undefined; };
     const open = () => {
-      events = new EventSource('/api/events');
-      events.onopen = () => {
+      shut();
+      const mine = events = new EventSource(`/api/events?page=${this.page}${last && `&since=${last}`}`);
+      const hears = (event: string, hear: (e: MessageEvent<string>) => void) => mine.addEventListener(event, e => { last = e.lastEventId || last; hear(e); });
+      mine.onopen = () => {
+        wait = 0;
         this.offline.set(false);
-        if (opened) {
-          this.catalog.reload();
-          this.stir();
-        }
-        opened = true;
+        if (this.opened() && !last) all();
+        this.opened.update(n => n + 1);
       };
-      events.onerror = () => this.offline.set(!navigator.onLine || events?.readyState === EventSource.CLOSED);
-      events.onmessage = e => {
+      // One that was refused, as while the host starts again, is not tried again by the browser.
+      mine.onerror = () => {
+        const refused = mine.readyState === EventSource.CLOSED;
+        this.offline.set(!navigator.onLine || refused);
+        if (refused) again = setTimeout(open, wait = Math.min(2 * wait + 2000, 60_000));
+      };
+      hears('message', e => {
         // "bond 5 issue 7" is of the issue 7, told only to those who read what moved on in the linked app.
-        const [object, id] = String(e.data).replace(/^bond \d+ /, '').split(' ');
+        const [object, id] = e.data.replace(/^bond \d+ /, '').split(' ');
         if (object === 'catalog') this.catalog.reload();
         else this.heard.forEach(h => h(object, id ? Number(id) : undefined));
-      };
+      });
+      hears('said', e => { const { object, id, say } = JSON.parse(e.data); this.saying.forEach(h => h(object, id, say)); });
+      hears('missed', all);
+      hears('at', () => {});
+      hears('due', e => { clearTimeout(due); due = setTimeout(work, Math.min(+e.data, 2 ** 31 - 1)); });
     };
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        events?.close();
-        events = undefined;
-      } else if (!events) {
-        open();
-      }
+      if (!document.hidden) { if (!events || events.readyState === EventSource.CLOSED) open(); }
+      else if (!app.awake) shut();
     });
     addEventListener('offline', () => this.offline.set(true));
-    if (!document.hidden) open();
+    if (!document.hidden || app.awake) open();
   }
 }

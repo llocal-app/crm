@@ -47,6 +47,8 @@ export interface Manifest {
   apart?: Said;
   /** Where someone chooses what they are told of. */
   hears?: { link: string[]; query?: Params };
+  /** Its pages go on listening while they are hidden. */
+  awake?: boolean;
   setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;

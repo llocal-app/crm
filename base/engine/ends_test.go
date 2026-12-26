@@ -116,6 +116,35 @@ func TestStandingWorkIsNeverGivenUp(t *testing.T) {
 	pass(2*time.Hour, nothing)
 }
 
+// What comes round to look is asked for once there is something to find, and all else when it is due.
+func TestWorkIsAskedForWhenItFallsDue(t *testing.T) {
+	y := newYard(t)
+	y.Falls("rounds", `SELECT min(name) FROM lamp`)
+	at := func(clock string) string { return "2026-03-01T" + clock + ":00Z" }
+	if _, err := y.db.Exec(`DELETE FROM job; CREATE TABLE lamp (name TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ what, do, want string }{
+		{"nothing is due: a day later is soon enough to look", ``, "2026-03-02T18:00:00Z"},
+		{"rounds have nothing to find", `INSERT INTO job (kind, run_at) VALUES ('rounds', '` + at("17:01") + `')`, "2026-03-02T18:00:00Z"},
+		{"a letter waits", `INSERT INTO job (kind, run_at) VALUES ('letter', '` + at("21:00") + `')`, at("21:00")},
+		{"a lamp goes out before", `INSERT INTO lamp VALUES ('` + at("19:30") + `')`, at("19:30")},
+		{"rounds don't come sooner than they may", `UPDATE job SET run_at = '` + at("20:00") + `' WHERE kind = 'rounds'`, at("20:00")},
+		{"somebody is on them", `UPDATE job SET run_at = '` + at("17:01") + `', lease_ends_at = '` + at("22:00") + `' WHERE kind = 'rounds'`, at("21:00")},
+		{"they were given up", `UPDATE job SET failed_at = '` + at("18:00") + `' WHERE kind = 'letter'`, at("22:00")},
+	} {
+		_, err := y.db.Exec(step.do)
+		if got, failed := y.NextDue(y.ctx); err != nil || failed != nil || got.Format(Stamp) != step.want {
+			t.Errorf("%s: %s, not %s (%v, %v)", step.what, got.Format(Stamp), step.want, err, failed)
+		}
+	}
+	heard := make(chan time.Time, 9)
+	y.Due, y.Sleep = func(at time.Time) { heard <- at }, func(time.Duration) {}
+	if y.AtOnce(); (<-heard).Format(Stamp) != at("22:00") {
+		t.Error("whoever asks for work hears another time")
+	}
+}
+
 // An app that is asked to stop, as when it is updated, takes nothing up and waits for what it is at. What it doesn't live to see
 // done is as good as never begun, unless it called outside: that ends after the usual number, and a letter has one name for good.
 func TestAStopWaitsForWhatIsInHand(t *testing.T) {

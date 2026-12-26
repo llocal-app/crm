@@ -413,7 +413,9 @@ func (h *Hub) Present(on engine.Event, me int64) []Present {
 			found[p.person] = Present{ID: p.person, Name: p.called, Typing: typing}
 		}
 	}
-	return slices.SortedFunc(maps.Values(found), func(a, b Present) int { return strings.Compare(a.Name, b.Name) })
+	all := slices.AppendSeq([]Present{}, maps.Values(found))
+	slices.SortFunc(all, func(a, b Present) int { return strings.Compare(a.Name, b.Name) })
+	return all
 }
 
 func (h *Hub) listening(person int64) bool {

@@ -574,6 +574,7 @@ func (e *Engine) mails() {
 	e.Signal("unfiled", true)
 	e.Signal("sequence", false)
 	e.Repeat("sequence", e.runSequences, e.In(time.Minute))
+	e.Falls("sequence", `SELECT n.next_at FROM enrolment n JOIN sequence s ON s.id = n.sequence_id WHERE n.state = 'active' AND n.next_at IS NOT NULL AND s.is_active = 1 ORDER BY n.next_at LIMIT 1`)
 }
 
 // automatic are the kinds of mail no one wrote by hand to the person it goes to: what someone who

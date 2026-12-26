@@ -372,6 +372,7 @@ func TestPlansOnALargeFile(t *testing.T) {
 			ok(t, err)
 			return query, args
 		}, "line_item_opportunity", false, page},
+		{"when work falls due next", func() (string, []any) { return e.NextDueSQL(), nil }, "job_due, outbox_waiting, task_reminder, enrolment_due, sla_timer_due", false, page},
 	} {
 		query, args := shape.build()
 		plan := e.plan(t, query, args)

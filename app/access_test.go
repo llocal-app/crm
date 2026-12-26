@@ -227,9 +227,13 @@ func TestWhoHasVisited(t *testing.T) {
 	if got := seen(); got["Bo Rhee"] != nil || got["Vic Lund"] != nil {
 		t.Errorf("nobody has opened it yet: %v", got)
 	}
-	c.get(rep, "POST", "/api/work", nil)
+	shut := c.opens(rep, "desk")
 	if got := seen(); got["Bo Rhee"] == nil || got["Vic Lund"] != nil {
-		t.Errorf("Bo opened it: %v", got)
+		t.Errorf("Bo has it open: %v", got)
+	}
+	shut()
+	if got := seen(); got["Bo Rhee"] == nil || got["Vic Lund"] != nil {
+		t.Errorf("Bo had it open: %v", got)
 	}
 }
 

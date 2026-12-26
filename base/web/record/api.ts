@@ -58,8 +58,8 @@ export class RecordApi {
     return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } }));
   }
   present(object: string, id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/${object}/${id}/presence`)); }
-  here(object: string, id: number, typing = '') { return firstValueFrom(this.http.post(`/api/records/${object}/${id}/presence`, { typing })); }
-  left(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}/presence`)); }
+  here(object: string, id: number, typing = '') { return firstValueFrom(this.http.post(`/api/records/${object}/${id}/presence?page=${this.api.page}`, { typing })); }
+  left(object: string, id: number) { return firstValueFrom(this.http.delete(`/api/records/${object}/${id}/presence?page=${this.api.page}`)); }
   removeFile(id: number) { return firstValueFrom(this.http.delete(`/api/files/${id}`)); }
   history(object: string, id: number) { return firstValueFrom(this.http.get<Past[]>(`/api/records/${object}/${id}/history`)); }
   related(object: string, id: number) { return firstValueFrom(this.http.get<RelatedList[]>(`/api/records/${object}/${id}/related`)); }

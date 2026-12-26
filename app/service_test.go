@@ -179,7 +179,8 @@ func TestTheSupportDesk(t *testing.T) {
 	}
 
 	// Two agents see each other: Bea is not in Support but may read the case; Sue writes a reply.
-	c.ask(sue, "POST", fmt.Sprintf("/api/records/case/%.0f/presence", kase["id"]), map[string]any{"typing": "reply"})
+	c.opens(sue, "desk")
+	c.ask(sue, "POST", fmt.Sprintf("/api/records/case/%.0f/presence?page=desk", kase["id"]), map[string]any{"typing": "reply"})
 	here := c.get(ana, "GET", fmt.Sprintf("/api/records/case/%.0f/presence", kase["id"]), nil)["list"].([]any)
 	if len(here) != 1 || here[0].(map[string]any)["name"] != "Sue Kim" || here[0].(map[string]any)["typing"] != "reply" {
 		t.Errorf("who Ana sees on the case: %v", here)
@@ -187,7 +188,7 @@ func TestTheSupportDesk(t *testing.T) {
 	if mine := c.get(sue, "GET", fmt.Sprintf("/api/records/case/%.0f/presence", kase["id"]), nil)["list"].([]any); len(mine) != 0 {
 		t.Errorf("Sue sees herself: %v", mine)
 	}
-	c.ask(sue, "DELETE", fmt.Sprintf("/api/records/case/%.0f/presence", kase["id"]), nil)
+	c.ask(sue, "DELETE", fmt.Sprintf("/api/records/case/%.0f/presence?page=desk", kase["id"]), nil)
 	if here := c.get(ana, "GET", fmt.Sprintf("/api/records/case/%.0f/presence", kase["id"]), nil)["list"].([]any); len(here) != 0 {
 		t.Errorf("Sue left and is still there: %v", here)
 	}

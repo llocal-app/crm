@@ -373,14 +373,18 @@ func (e *Engine) lookNext() {
 	}()
 }
 
-// NextDue is when the work that falls due next does. What another is at has until its lease ends.
-func (e *Engine) NextDue(ctx context.Context) (time.Time, error) {
+func (e *Engine) NextDueSQL() string {
 	when := "run_at"
 	for kind, falls := range e.falls {
 		when = fmt.Sprintf("iif(kind = '%s', (%s), %s)", kind, falls, when)
 	}
+	return `SELECT min(at) FROM (SELECT max(run_at, coalesce(lease_ends_at, ''), ` + when + `) AS at FROM job WHERE failed_at IS NULL ORDER BY run_at LIMIT 50)`
+}
+
+// NextDue is when the work that falls due next does. What another is at has until its lease ends.
+func (e *Engine) NextDue(ctx context.Context) (time.Time, error) {
 	var at sql.NullString
-	if err := e.db.QueryRowContext(ctx, `SELECT min(at) FROM (SELECT max(run_at, coalesce(lease_ends_at, ''), `+when+`) AS at FROM job WHERE failed_at IS NULL ORDER BY run_at LIMIT 50)`).Scan(&at); err != nil {
+	if err := e.db.QueryRowContext(ctx, e.NextDueSQL()).Scan(&at); err != nil {
 		return time.Time{}, err
 	} else if !at.Valid {
 		return e.Now().Add(24 * time.Hour), nil
