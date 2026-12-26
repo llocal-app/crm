@@ -7,7 +7,7 @@ import { app } from '../manifest';
 /** Something written that hasn't gone: it waits for a connection, or was refused and why. */
 export interface Waits { client: string; path: string; body: Record<string, unknown>; at: number; why?: string }
 
-const away = (e: unknown) => e instanceof HttpErrorResponse && (e.status === 0 || (e.status > 501 && e.status < 505));
+const away = (e: unknown) => e instanceof HttpErrorResponse && (e.status === 0 || e.status === 401 || (e.status > 501 && e.status < 505));
 
 /**
  * What is written goes at once, in the order it was written, or once there is a connection, by whichever page is open then. Each has a

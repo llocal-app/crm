@@ -76,6 +76,8 @@ export class Installed {
       if (data.kept) this.old();
     });
     document.addEventListener('visibilitychange', async () => { if (!document.hidden && this.device() && (await this.shown()).length) this.save(); });
+    // A page opened on what is kept has no stream yet to tell it that nobody is signed in: the worker finds out by this, and sends it on.
+    for (const at of [window, document]) at.addEventListener(at === window ? 'online' : 'visibilitychange', () => { if (this.isOld && !document.hidden) this.me().catch(() => {}); });
   }
 
   /** There is a connection, and somebody signed in. */

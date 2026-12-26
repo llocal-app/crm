@@ -75,7 +75,14 @@ export class Installed {
       if (data.came) this.came.set({ topic: data.came });
       if (data.kept) this.old();
     });
-    document.addEventListener('visibilitychange', async () => { if (!document.hidden && this.device() && (await this.shown()).length) this.save(); });
+    // A page opened on what is kept has no stream to tell it that nobody is signed in any more: by this the worker finds out, and sends it on.
+    const looks = () => { if (this.isOld) this.me().catch(() => {}); };
+    addEventListener('online', looks);
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) return;
+      looks();
+      if (this.device() && (await this.shown()).length) this.save();
+    });
   }
 
   /** There is a connection, and somebody signed in. */

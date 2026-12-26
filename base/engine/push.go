@@ -121,7 +121,8 @@ func (e *Engine) pushTo(ctx context.Context, person, device int64, n push.Notice
 	if e.Exists(ctx, e.db, `SELECT 1 FROM user_setting WHERE user_id = ? AND push_words = 0`, person) == nil {
 		n.Title, n.Body, n.Ask = e.Title, i18n.T("push.wordless", "You have something new.").In(e.speaks(ctx, person)), ""
 	}
-	out := told{Declares: 8030, Badge: badge, Mutable: n.Ask != "", Notice: &toldNotice{Title: ClipTo(n.Title, titleMost-1), Body: ClipTo(n.Body, lettersMost-1), Tag: n.Topic, Opens: e.Address(n.Page)}}
+	// Apple's shows one by itself, unless the app's worker is to ask for its words, or to say that a trial came.
+	out := told{Declares: 8030, Badge: badge, Mutable: n.Ask != "" || device != 0, Notice: &toldNotice{Title: ClipTo(n.Title, titleMost-1), Body: ClipTo(n.Body, lettersMost-1), Tag: n.Topic, Opens: e.Address(n.Page)}}
 	out.Notice.Data.Page, out.Notice.Data.Ask = n.Page, n.Ask
 	say, err := json.Marshal(out)
 	if err != nil {

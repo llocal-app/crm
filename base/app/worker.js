@@ -32,15 +32,19 @@ if (keeps) addEventListener('fetch', e => {
 
 const file = async request => (await caches.match(request, { cacheName: shell })) ?? (await caches.match(request)) ?? fetch(request);
 
+// The pages opened on what is kept: only what they ask next says that nobody is signed in any more.
+const unsure = new Set();
+
 async function page(e) {
-  const kept = await caches.match('/', { cacheName: shell });
+  const kept = (await isOpen()) && (await caches.match('/', { cacheName: shell }));
   try {
-    const got = await Promise.race([e.preloadResponse, new Promise((_, late) => kept && setTimeout(late, 5000))]);
+    const got = await Promise.race([e.preloadResponse.then(got => got ?? fetch(e.request)), new Promise((_, late) => kept && setTimeout(late, 5000))]);
     if (got.type === 'opaqueredirect') e.waitUntil(whose());
     if (got.status === 403) e.waitUntil(shut());
     if (!kept || !down(got)) return got;
   } catch {}
-  return kept ?? Response.error();
+  unsure.add(e.resultingClientId);
+  return kept || Response.error();
 }
 
 /** What an address answered last, when it can't be asked. */
@@ -48,13 +52,19 @@ async function answer(e) {
   const { request } = e, got = await fetch(request).catch(() => undefined);
   if (got && !down(got)) {
     if (path(request) === '/_llocal/me') await whose(got.clone());
-    e.waitUntil(keep(request, got.clone()));
+    e.waitUntil(got.status === 401 && unsure.delete(e.clientId) ? asksWho(e.clientId) : keep(request, got.clone()));
     return got;
   }
   const kept = (await whose()) && (await caches.match(request, { cacheName: 'kept', ignoreVary: true }));
   if (!kept) return got ?? Response.error();
   (await clients.get(e.clientId))?.postMessage({ kept: true });
   return new Response(kept.body, { headers: { 'Content-Type': kept.headers.get('Content-Type'), 'X-Kept': '1' } });
+}
+
+async function asksWho(id) {
+  await shut();
+  const page = await clients.get(id);
+  await page?.navigate(page.url);
 }
 
 addEventListener('message', e => {
@@ -64,9 +74,10 @@ addEventListener('message', e => {
 
 // What is kept is somebody's: `/whose` in it says whose, and that it is shut once nobody is signed in. Shut, it takes nothing more until they are back.
 const alone = does => navigator.locks.request('kept', does), itsOwner = () => caches.match('/whose', { cacheName: 'kept' });
+const isOpen = async () => (await itsOwner())?.headers.has('X-Shut') === false;
 
 const keep = (request, got) => (got.status === 401 ? shut() : alone(async () => {
-  if ((await itsOwner())?.headers.has('X-Shut') !== false) return;
+  if (!(await isOpen())) return;
   const kept = await caches.open('kept');
   await kept.delete(request, { ignoreVary: true });
   if (!got.ok) return;
@@ -93,7 +104,7 @@ async function whose(me) {
   return is;
 }
 
-addEventListener('push', e => e.waitUntil(came(e.data?.json() ?? { notification: e.notification })));
+addEventListener('push', e => e.waitUntil(came(e.data?.json() ?? { notification: e.notification, app_badge: e.appBadge ?? undefined })));
 
 async function came({ notification: said, back, app_badge: badge }) {
   if (badge !== undefined) navigator.setAppBadge?.(badge).catch(() => {});
