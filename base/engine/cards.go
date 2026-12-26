@@ -228,7 +228,7 @@ func (e *Engine) recordCards(ctx context.Context, v *Viewer, object string, ids 
 			if words, err := e.cardWords(ctx, c, v, f, row, lang); err != nil {
 				return nil, err
 			} else if words != "" && len(card.Facts) < map[bool]int{true: factsMost, false: factsUsual}[chosen] {
-				card.Facts = append(card.Facts, [2]string{f.Label, ClipTo(words, 200)})
+				card.Facts = append(card.Facts, [2]string{SentenceCase(f.Label), ClipTo(words, 200)})
 			}
 		}
 		out[id] = card
