@@ -151,9 +151,10 @@ func (e *Engine) HearCards(ctx context.Context, v *Viewer, app string, news []Ca
 				return err
 			}
 		}
+		told := map[string]bool{}
 		for _, n := range news {
-			if stale := (Event{Object: "card " + n.Address}); !slices.Contains(w.Events, stale) {
-				w.Events = append(w.Events, stale)
+			if !told[n.Address] {
+				told[n.Address], w.Events = true, append(w.Events, Event{Object: "card " + n.Address})
 			}
 		}
 		return nil

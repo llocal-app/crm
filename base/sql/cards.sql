@@ -6,7 +6,7 @@ DROP TRIGGER bond_deleted;
 CREATE TRIGGER bond_deleted AFTER DELETE ON bond WHEN OLD.gone_at IS NULL BEGIN
   INSERT INTO bond_news (app, object, about, kind, ref, did, created_at) VALUES (OLD.app, OLD.object, OLD.record_id, OLD.kind, OLD.ref, 'gone', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
   INSERT INTO job (kind, about, run_at) VALUES ('bond_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-    ON CONFLICT (kind, about) DO UPDATE SET run_at = iif(progress ->> 'shut' > 0, run_at, min(run_at, excluded.run_at));
+    ON CONFLICT (kind, about) DO UPDATE SET lease_ends_at = NULL, run_at = iif(progress ->> 'shut' > 0, run_at, min(run_at, excluded.run_at));
 END;
 
 -- The records a linked app shows its people, each by the address it was first given.
@@ -39,5 +39,5 @@ CREATE UNIQUE INDEX card_news_changed ON card_news (app, address) WHERE did = 'c
 CREATE TRIGGER card_watch_deleted AFTER DELETE ON card_watch WHEN NOT EXISTS (SELECT 1 FROM record WHERE id = OLD.record_id) BEGIN
   INSERT INTO card_news (app, address, did, created_at) VALUES (OLD.app, OLD.address, 'gone', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
   INSERT INTO job (kind, about, run_at) VALUES ('card_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
-    ON CONFLICT (kind, about) DO UPDATE SET run_at = iif(progress ->> 'shut' > 0, run_at, min(run_at, excluded.run_at));
+    ON CONFLICT (kind, about) DO UPDATE SET lease_ends_at = NULL, run_at = iif(progress ->> 'shut' > 0, run_at, min(run_at, excluded.run_at));
 END;
