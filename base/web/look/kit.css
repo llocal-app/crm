@@ -14,9 +14,9 @@
   [data-look="dark"] {
     color-scheme: dark;
 
-    --ground: color-mix(in oklch, var(--accent-fill) 5%, #111318);
-    --surface: color-mix(in oklch, var(--accent-fill) 4%, #1f2229);
-    --raised: #3b404b;
+    --ground: color-mix(in oklab, var(--accent-fill) 5%, #111318);
+    --surface: color-mix(in oklab, var(--accent-fill) 4%, #1f2229);
+    --raised: #4a505e;
     --ink: #eceef2;
     --ink-soft: #bfc4ce;
     --ink-mute: #a4abb8;
@@ -35,9 +35,9 @@
     --accent-fill: color-mix(in oklch, var(--accent) 88%, #000);
     --accent-fill-hover: var(--accent);
     --accent-ink: color-mix(in oklch, var(--accent) 45%, #fff);
-    --accent-wash: color-mix(in oklch, var(--accent-fill) 15%, var(--surface));
-    --accent-tint: color-mix(in oklch, var(--accent-fill) 30%, var(--surface));
-    --accent-line: color-mix(in oklch, var(--accent-fill) 65%, var(--surface));
+    --accent-wash: color-mix(in oklab, var(--accent-fill) 15%, var(--surface));
+    --accent-tint: color-mix(in oklab, var(--accent-fill) 30%, var(--surface));
+    --accent-line: color-mix(in oklab, var(--accent-fill) 65%, var(--surface));
 
     --good: #56c08a;
     --good-wash: #1c3329;
@@ -58,12 +58,14 @@
   @supports (color: oklch(from red l c h)) {
     [data-look="dark"] {
       --accent-fill: oklch(from var(--accent) clamp(0.47, l, 0.51) c h);
-      --accent-fill-hover: oklch(from var(--accent) calc(clamp(0.47, l, 0.51) + 0.04) c h);
+      --accent-fill-hover: oklch(from var(--accent) calc(clamp(0.47, l, 0.51) + 0.035) c h);
       --accent-ink: oklch(from var(--accent) max(l, 0.78) min(c, 0.11) h);
     }
   }
 
   [data-look="dark"] :is(select, input[type="date"], input[type="time"]) { background-blend-mode: screen; }
+  [data-look="dark"] input[type="radio"] { appearance: none; border: 1.5px solid var(--edge); border-radius: 50%; background: var(--surface); }
+  [data-look="dark"] input[type="radio"]:checked { border: 6px solid var(--accent-ink); }
   [data-look="dark"] .btn.danger:not(.quiet) { color: var(--surface); }
   [data-look="dark"] .segmented label:has(input:checked) { background: var(--raised); }
   [data-look="dark"] .skeleton { background-image: linear-gradient(90deg, var(--bone) 30%, var(--bone-lit) 50%, var(--bone) 70%); }

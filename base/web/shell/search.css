@@ -65,7 +65,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .h-e{grid-column:-4;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft)}
 .h-n{grid-column:-3;display:flex;align-items:center;justify-content:flex-end;gap:10px;color:var(--ink-soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .h-d{grid-column:-2;text-align:end;color:var(--ink-mute);font-size:var(--m);white-space:nowrap}
-.hit .amb{display:block;block-size:10px;border-radius:3px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
+.hit .amb{display:block;block-size:10px;border-radius:3px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .hit .amb.stale{background:var(--chart-warn)}
 .hit .amb.rest{background:var(--rule-strong)}
 .s-field{display:flex;align-items:center;gap:10px;min-height:var(--tap);margin-block-end:var(--space-3);padding-inline:14px 4px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-mute)}
@@ -104,7 +104,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .pen{visibility:hidden;left:auto;right:4px}
 .dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
 .dt td.r>.pen{right:auto;left:4px}
-.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr:hover td{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .dt tbody tr.sel:hover td{background:var(--accent-wash)}
 .kv .pen{position:static;translate:none;display:inline-grid;margin:-2px -4px -2px 6px;vertical-align:middle;opacity:0}
 .kv dd:hover>.pen,.kv .pen:focus-visible{opacity:1}

@@ -98,7 +98,7 @@ button.cs-pr:hover,.cs-sub .stbtn:hover{color:var(--ink)}
 .cs-file>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cs-pic{display:block;width:fit-content;margin-top:8px}
 .cs-pic:first-child{margin-top:0}
-.cs-img{display:block;max-width:min(100%,280px);max-height:200px;border-radius:10px;background:var(--wash-strong);object-fit:cover}
+.cs-img{display:block;max-width:min(100%,280px);max-height:200px;border-radius:10px;background:linear-gradient(var(--plate),var(--plate)) var(--wash-strong);object-fit:cover}
 .cs-road{display:inline-flex;align-items:center;gap:5px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 .cs-here{display:flex;align-items:center;gap:8px;min-height:24px;padding:0 4px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 /* Who waits on an answer: their face and how long, on a hairline that runs to the dock's far corner. */
@@ -189,7 +189,7 @@ textarea.dk-box::placeholder{color:var(--placeholder)}
 .dk-as{display:inline-flex;align-items:center;flex:none;padding:3px;border-radius:var(--radius-full);background:var(--wash-strong)}
 .dk-as>button{display:inline-grid;place-items:center;height:26px;padding:0 10px;border-radius:var(--radius-full);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap;cursor:pointer}
 .dk-as>button[aria-checked=true]{padding:0 2px}
-.dk-as>button:not([aria-checked=true]):hover{color:var(--ink);background:color-mix(in oklch,var(--ink) 5%,transparent)}
+.dk-as>button:not([aria-checked=true]):hover{color:var(--ink);background:color-mix(in oklab,var(--ink) 5%,transparent)}
 .dk-note .dk-as{background:color-mix(in oklch,var(--warn) 12%,transparent)}
 .dk-go{display:inline-flex;flex:none}
 .dk-asb{display:none}

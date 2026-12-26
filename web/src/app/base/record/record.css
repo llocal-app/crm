@@ -2,7 +2,7 @@
 .rc-side>*{min-width:0}
 .closepop::before{content:"";position:absolute;right:calc(50% - 6px);bottom:100%;border:6px solid #0000;border-bottom-color:var(--surface)}
 
-.agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--ink);color:var(--surface)}
+.agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--night);color:var(--on-accent)}
 .agt .i{width:60%;height:60%}
 .agt.lg{width:40px;height:40px;border-radius:13px}
 .agt.sm{width:18px;height:18px;border-radius:6px}
@@ -162,7 +162,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
   .pth-mini .btn{margin-left:auto}
   .rc{grid-template-columns:minmax(0,1fr);gap:var(--space-3)}
   .cmp{display:none}
-  .actbar{position:fixed;left:0;right:0;bottom:var(--dock);z-index:25;display:flex;align-items:center;gap:8px;padding:8px var(--gutter);background:color-mix(in oklch,var(--ground) 96%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--rule)}
+  .actbar{position:fixed;left:0;right:0;bottom:var(--dock);z-index:25;display:flex;align-items:center;gap:8px;padding:8px var(--gutter);background:color-mix(in oklab,var(--ground) 96%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--rule)}
   .actbar .btn{min-height:var(--tap);border-radius:var(--radius-full)}
   .page:has(.actbar){padding-bottom:calc(var(--dock) + 84px)}
   .page:has(form.ml) .actbar{display:none}
@@ -196,7 +196,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .pen{visibility:hidden;left:auto;right:4px}
 .dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
 .dt td.r>.pen{right:auto;left:4px}
-.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr:hover td{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .dt tbody tr.sel:hover td{background:var(--accent-wash)}
 .seg>button{cursor:pointer}
 .cv-opt{cursor:pointer}

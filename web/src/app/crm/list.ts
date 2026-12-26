@@ -18,7 +18,7 @@ interface Open { sum: number; share: number; deals: { size: number; stale: boole
 .dt .c-open{white-space:nowrap}
 .dt td.c-open{display:table-cell}
 .c-open .mix{display:inline-flex;gap:2px;height:12px;margin-right:10px;vertical-align:-1px}
-.c-open .mix i{flex:1 1 0;min-width:3px;border-radius:3px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
+.c-open .mix i{flex:1 1 0;min-width:3px;border-radius:3px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .c-open .mix i.stale{background:var(--chart-warn)}
 .c-open b{font-weight:var(--weight-medium);font-variant-numeric:tabular-nums}`,
   template: `@let a = value();<span class="mix" [style.width.px]="8 + a.share * 112" [title]="t('table.open_deals', '{n, plural, one {# open deal} other {# open deals}}', { n: a.deals.length })">@for (d of a.deals; track $index) {<i [class.stale]="d.stale" [style.flex-grow]="d.size"></i>}</span><b>{{ api.object('opportunity')?.hidden?.includes('amount') ? t('table.deals', '{n, plural, one {# deal} other {# deals}}', { n: a.deals.length }) : api.money(a.sum) }}</b>`,

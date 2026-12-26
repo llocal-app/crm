@@ -55,7 +55,7 @@ app-tasks{display:block}
 .tk-a .rchip .tile{flex:none}
 /* What the deal is worth: the block every list draws an amount with, as long as it is against the largest here. */
 .tk-amt{display:inline-flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto;color:var(--ink-soft);font-size:var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
-.tk-amt i{display:block;block-size:8px;border-radius:3px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
+.tk-amt i{display:block;block-size:8px;border-radius:3px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .tk-w .who{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tk-row.isdone :is(.tk-a,.tk-w){opacity:.6}
 .tk-list>li:first-child{border-top:0}

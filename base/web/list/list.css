@@ -75,7 +75,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .boardsum{gap:6px !important;color:var(--ink-mute)}
 .boardsum b{color:var(--ink);margin-inline-start:var(--space-3)}
 .boardsum b:first-child{margin-inline-start:0}
-.slot{height:78px;border-radius:11px;border:1.5px dashed var(--accent-line);background:color-mix(in oklch,var(--accent) 5%,var(--surface))}
+.slot{height:78px;border-radius:11px;border:1.5px dashed var(--accent-line);background:color-mix(in oklab,var(--accent) 5%,var(--surface))}
 .stagestrip{display:flex;gap:6px;margin:0 calc(-1 * var(--gutter)) var(--space-3);padding:2px var(--gutter);overflow-x:auto;scrollbar-width:none}
 .stagestrip button{display:inline-flex;align-items:center;gap:8px;flex:none;height:40px;padding:0 12px;border-radius:var(--radius-full);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong);font-weight:var(--weight-medium);color:var(--ink-soft)}
 .stagestrip button.on{box-shadow:inset 0 0 0 2px var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
@@ -121,7 +121,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .kc3 .nx{display:flex;flex-wrap:wrap;margin-top:6px;color:var(--ink-soft);white-space:nowrap}
 .kc3 .nxt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .kc3 .ft{display:flex;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
-.kc3 .amb{flex:0 1 auto;min-inline-size:4px;block-size:10px;margin-inline-end:-2px;border-radius:3px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
+.kc3 .amb{flex:0 1 auto;min-inline-size:4px;block-size:10px;margin-inline-end:-2px;border-radius:3px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .kc3 .ft>b,.kc3 .ft>.meta{flex:none}
 .kc3 .ft{min-width:0;flex-wrap:wrap;row-gap:2px}
 .kc3 .amb.stale{background:var(--chart-warn)}
@@ -196,7 +196,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .pen{visibility:hidden;inset-inline-start:auto;inset-inline-end:4px}
 .dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
 .dt td.r>.pen{inset-inline-end:auto;inset-inline-start:4px}
-.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr:hover td{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .dt tbody tr.sel:hover td{background:var(--accent-wash)}
 .vrow{display:flex;align-items:center;gap:2px}
 .vrow>button:first-child{flex:1}

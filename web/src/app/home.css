@@ -73,12 +73,12 @@
 .h3-pipe{display:grid;gap:8px}
 .pl{display:grid;grid-template-columns:42px 96px minmax(0,1fr) auto;align-items:center;gap:8px}
 .pl .trk{display:flex;gap:2px;height:22px}
-.pl .trk i{position:relative;flex:0 0 calc(var(--w) * 1%);border-radius:4px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
-.pl .trk i.quiet{background:color-mix(in oklch,var(--chart-warn) 50%,var(--surface))}
+.pl .trk i{position:relative;flex:0 0 calc(var(--w) * 1%);border-radius:4px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
+.pl .trk i.quiet{background:color-mix(in oklab,var(--chart-warn) 50%,var(--surface))}
 .pl .trk i.stale{background:var(--chart-warn)}
 .pl>b{min-width:72px;text-align:right}
 /* The deals too small to draw one by one stand together as what they are, many slivers side by side, as long as their sum. */
-.pl .trk i.rest{border-radius:0;background:repeating-linear-gradient(90deg,color-mix(in oklch,var(--accent-mark) 48%,var(--surface)) 0 4px,#0000 4px 6px)}
+.pl .trk i.rest{border-radius:0;background:repeating-linear-gradient(90deg,color-mix(in oklab,var(--accent-mark) 48%,var(--surface)) 0 4px,#0000 4px 6px)}
 .pl .trk i.rest.stale{background:repeating-linear-gradient(90deg,var(--chart-warn) 0 4px,#0000 4px 6px)}
 /* A stage's name, then how many deals stand in it, quiet: a number is never written inside a block, which is a length. */
 .pl-n{display:flex;align-items:baseline;justify-content:space-between;gap:6px;min-width:0}
@@ -123,7 +123,7 @@
 .pic .stream{fill:none;stroke-width:30;stroke-linecap:round}
 .pic .stream.thin{stroke-width:16}
 .pic .chev{fill:none;stroke:var(--on-accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;opacity:.9}
-.pic .ag{fill:var(--draw-agent);filter:drop-shadow(0 6px 12px rgb(var(--shade) / .22))}
+.pic .ag{fill:var(--night);filter:drop-shadow(0 6px 12px rgb(var(--shade) / .22))}
 .pic .crm{fill:var(--accent-fill);filter:drop-shadow(0 8px 16px color-mix(in srgb,var(--accent-fill) 35%,transparent))}
 .pic .pg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;color:var(--ink-soft)}
 .pic .pg.f{fill:currentColor;stroke:none}
@@ -155,7 +155,7 @@
 .h3-ag .e{display:grid;grid-template-columns:78px 162px;justify-items:start;gap:0}
 .h3-ag .e app-clock,.h3-ag .e time{grid-column:2}
 .h3-today .card-h .share{margin-right:0}.h3-today .card-h .share+.meta{margin-right:auto}
-.pl .trk i.quiet{background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
+.pl .trk i.quiet{background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 @media (max-width:639.98px){
   .h3-ag .e{display:flex;gap:8px}
   .h3-cards{display:grid;grid-template-columns:1fr 1fr;overflow:visible;margin-inline:0;padding:0}

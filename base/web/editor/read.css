@@ -63,7 +63,7 @@
 .rt tr:last-child>:is(td,th){border-block-end-width:0}
 .rt th{background:var(--wash);font-weight:var(--weight-strong)}
 .rt-media{position:relative;display:block;max-width:100%}
-.rt-media :is(img,video){display:block;max-width:100%;height:auto;border-radius:var(--radius);box-shadow:0 0 0 1px var(--rule)}
+.rt-media :is(img,video){display:block;max-width:100%;height:auto;border-radius:var(--radius);background:var(--plate);box-shadow:0 0 0 1px var(--rule)}
 .rt .rt-at{padding:1px 4px;border-radius:5px;background:var(--accent-wash);color:var(--accent-ink);font-weight:var(--weight-medium);text-decoration:none}
 .rt .rt-me{background:var(--accent-fill);color:var(--on-accent)}
 .rt-date,.rt-file{padding:1px 6px;border-radius:6px;background:var(--wash-strong);white-space:nowrap}

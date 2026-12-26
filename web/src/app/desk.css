@@ -68,7 +68,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .pen{visibility:hidden;left:auto;right:4px}
 .dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
 .dt td.r>.pen{right:auto;left:4px}
-.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr:hover td{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .dt tbody tr.sel:hover td{background:var(--accent-wash)}
 /* With rows ticked, the bar takes the page's foot: toasts rise above it, and the list ends clear of it. */
 .shell:has(.bulk) .toasts{bottom:96px}

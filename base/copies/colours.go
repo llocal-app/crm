@@ -21,9 +21,9 @@ var (
 )
 
 // Colours names each colour an app's own screens write by hand. A page has two looks and only a name has two values, so a colour has its name
-// in the app's colours.css, both values side by side.
+// in the app's colours.css, both values side by side. What is made up for app/mock, a face or a picture, is drawn in its own.
 func Colours(app string) ([]string, error) {
-	return coloured(os.DirFS(filepath.Join(app, "web/src")), "app/base", "app/ui", "styles")
+	return coloured(os.DirFS(filepath.Join(app, "web/src")), "app/base", "app/ui", "app/mock", "styles")
 }
 
 func coloured(files fs.FS, but ...string) (out []string, err error) {

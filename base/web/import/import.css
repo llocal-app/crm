@@ -196,7 +196,7 @@ app-move-map,app-move-check{display:contents}
 .mv-seg{display:inline-flex;padding:2px;border-radius:var(--radius-full);background:var(--wash-strong)}
 .mv-seg button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border:0;border-radius:var(--radius-full);background:none;color:var(--ink-soft);font:inherit;font-size:var(--m);font-weight:var(--weight-strong);cursor:pointer}
 .mv-seg button b{color:var(--ink-mute);font-variant-numeric:tabular-nums}
-.mv-seg button[aria-pressed=true]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-1)}
+.mv-seg button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:var(--shadow-1)}
 .mv-allgood{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);color:var(--ink) !important}
 .mv-allgood>app-i{color:var(--good)}
 .mv-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:var(--space-3);min-height:var(--tap);margin:-10px 0;cursor:pointer;list-style:none}

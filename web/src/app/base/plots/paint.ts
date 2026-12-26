@@ -3,7 +3,7 @@ import type { Key } from '../reports/api';
 const tones: Record<string, string> = {
   won: 'var(--chart-good)', solved: 'var(--chart-good)', lost: 'var(--chart-mute)', closed: 'var(--chart-rest)', pending: 'var(--chart-warn)',
   on_hold: 'var(--chart-mute)', new: 'var(--accent-mark)', open: 'var(--chart-new)', good: 'var(--chart-good)', bad: 'var(--chart-mute)', late: 'var(--chart-warn)',
-  todo: 'var(--chart-rest)', going: 'var(--accent-mark)', done: 'var(--chart-good)', plan: 'color-mix(in oklch,var(--accent-mark) 34%,var(--surface))',
+  todo: 'var(--chart-rest)', going: 'var(--accent-mark)', done: 'var(--chart-good)', plan: 'color-mix(in oklab,var(--accent-mark) 34%,var(--surface))',
 };
 export const blue = 'var(--accent-mark)', mute = 'var(--chart-mute)';
 const toneOf = (k: Key, statuses: boolean) => (k.tone === 'open' && !statuses ? '' : (k.tone ?? ''));

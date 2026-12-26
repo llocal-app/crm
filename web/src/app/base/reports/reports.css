@@ -136,9 +136,9 @@ button.ch-v{cursor:pointer;border-radius:6px}
 .ch-split button{cursor:pointer;border-radius:6px}
 .ch-split b{color:var(--ink);font-weight:var(--weight-strong)}
 .ch-delta{margin-top:10px;font-weight:var(--weight-strong)}
-.ch-tip{position:absolute;z-index:6;display:grid;gap:3px;min-width:132px;max-width:190px;padding:8px 10px;border-radius:10px;background:var(--ink);color:var(--surface);font-size:var(--m);line-height:1.35;pointer-events:none;box-shadow:0 6px 18px rgb(var(--shade) / .22)}
-.ch-tip span{display:flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--surface) 78%,transparent)}
-.ch-tip em{margin-left:auto;padding-left:10px;color:var(--surface);font-style:normal;font-weight:650;white-space:nowrap}
+.ch-tip{position:absolute;z-index:6;display:grid;gap:3px;min-width:132px;max-width:190px;padding:8px 10px;border-radius:10px;background:var(--night);color:var(--on-accent);font-size:var(--m);line-height:1.35;pointer-events:none;box-shadow:0 6px 18px rgb(var(--shade) / .22)}
+.ch-tip span{display:flex;align-items:center;gap:6px;color:color-mix(in srgb,var(--on-accent) 78%,transparent)}
+.ch-tip em{margin-left:auto;padding-left:10px;color:var(--on-accent);font-style:normal;font-weight:650;white-space:nowrap}
 .ch-bone{display:grid;gap:10px;padding:var(--space-2) 0 var(--space-3)}
 
 .rs-head{display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-6)}

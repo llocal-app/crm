@@ -28,7 +28,7 @@
 .sp-f.moves .sp-hg{background:var(--accent-wash);color:var(--accent-ink)}
 button.sp-hg{cursor:default}
 @media (max-width:639.98px){button.sp-hg{cursor:pointer;min-height:32px}}
-.sp-after{grid-column:1/-1;padding:14px var(--pad) 16px;border-top:1px solid var(--rule);background:color-mix(in oklch,var(--surface) 92%,var(--accent-wash))}
+.sp-after{grid-column:1/-1;padding:14px var(--pad) 16px;border-top:1px solid var(--rule);background:color-mix(in oklab,var(--surface) 92%,var(--accent-wash))}
 .sp-after h3{display:flex;align-items:center;gap:6px;margin:0 0 8px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-strong)}
 .sp-after dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:4px 12px;margin:0}
 .sp-after dl>div{display:grid;align-content:start;min-width:0;padding:4px 8px;border-radius:10px}

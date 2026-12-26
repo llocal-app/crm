@@ -29,7 +29,7 @@
 .cal-cell{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 6px 4px;border-top:1px solid var(--rule);border-left:1px solid var(--rule);cursor:copy;transition:background var(--fast) var(--ease)}
 .cal-cell:nth-child(-n+7){border-top:0}
 .cal-cell:nth-child(7n+1){border-left:0}
-.cal-cell.out{background:color-mix(in oklch,var(--wash) 60%,var(--surface))}
+.cal-cell.out{background:color-mix(in oklab,var(--wash) 60%,var(--surface))}
 .cal-cell.out .cal-n{color:var(--ink-mute)}
 @media (hover:hover){.cal-cell:hover{background:var(--wash)}}
 .cal-n{display:grid;place-items:center;align-self:flex-start;min-width:28px;height:28px;padding:0 6px;border-radius:var(--radius-full);font-weight:var(--weight-strong);font-variant-numeric:tabular-nums;cursor:pointer}
@@ -65,7 +65,7 @@
 .cal-hours span{position:absolute;right:10px;translate:0 -50%;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 .cal-col{position:relative;border-left:1px solid var(--rule);cursor:copy}
 .cal-col.today{background:color-mix(in oklch,var(--accent-wash) 45%,transparent)}
-.cal-ev{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1px;overflow:hidden;padding:4px 8px 4px 10px;border-radius:9px;background:color-mix(in oklch,var(--accent-tint) 75%,var(--surface));box-shadow:inset 3px 0 0 var(--edge,var(--accent-mark));color:var(--ink);text-align:left;cursor:pointer;z-index:1}
+.cal-ev{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1px;overflow:hidden;padding:4px 8px 4px 10px;border-radius:9px;background:color-mix(in oklab,var(--accent-tint) 75%,var(--surface));box-shadow:inset 3px 0 0 var(--edge,var(--accent-mark));color:var(--ink);text-align:left;cursor:pointer;z-index:1}
 .cal-ev[class*=" o-"]{--edge:oklch(var(--hue-edge) var(--h))}
 .cal-ev b{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;font-size:var(--m);font-weight:var(--weight-strong);line-height:1.25}
 .cal-ev b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-weight:inherit}
@@ -83,7 +83,7 @@
 /* Waiting: the grid with no events on it, and a bar running along its top. A month with nothing in it says so beside its name. */
 .cal-month,.cal-time{position:relative}
 /* The days are read: a veil over the whole grid with the dots on it, so nothing looks like one day's own mark. */
-.cal-load{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;background:color-mix(in oklch,var(--surface) 72%,transparent)}
+.cal-load{position:absolute;inset:0;z-index:3;display:grid;place-items:center;pointer-events:none;background:color-mix(in oklab,var(--surface) 72%,transparent)}
 .cal-none{display:inline-flex;align-items:center;gap:10px;color:var(--ink-mute);font-weight:var(--weight-medium);white-space:nowrap}
 .cal-none .link{color:var(--accent-ink);font-weight:var(--weight-strong);cursor:pointer}
 .cal-key.wide{display:flex;align-items:center;gap:6px;margin:0 4px 8px;color:var(--ink-mute);font-size:var(--m)}

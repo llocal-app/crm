@@ -9,7 +9,7 @@
 .kn{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:var(--space-4);align-items:start}
 .kn .card-h{padding-right:var(--pad)}
 .kn-row{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px var(--pad);border-top:1px solid var(--rule)}
-.kn-row:hover{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.kn-row:hover{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .kn-row>.i{flex:none;color:var(--ink-mute)}
 .kn-t{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
 .kn-t b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-strong)}
@@ -49,7 +49,7 @@ input.ar-title:focus-visible{box-shadow:0 2px 0 var(--accent-ink)}
 .hc-bar>span{flex:1;min-width:0;height:26px;padding:0 12px;border-radius:var(--radius-full);background:var(--wash);line-height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hc-bar a{display:grid;place-items:center;width:28px;height:28px;border-radius:8px}
 .hc-bar a:hover{background:var(--wash);color:var(--ink)}
-.hc-page{display:grid;gap:14px;padding:20px 22px 26px}
+.hc-page{display:grid;gap:14px;padding:20px 22px 26px;background:var(--ground);color:var(--ink)}
 .hc-brand{display:flex;align-items:center;gap:10px;font-weight:var(--weight-strong);font-size:16px}
 .hc-brand i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:var(--on-accent);font-size:14px;font-weight:var(--weight-heavy)}
 .hc-crumbs{display:flex;gap:6px;color:var(--ink-mute);font-size:var(--m)}

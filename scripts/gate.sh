@@ -47,6 +47,7 @@ go_tests() {
 web_build() {
   [ -d web/node_modules ] || run "npm ci" npm --prefix web ci
   run "web build" npm --prefix web run build
+  run "contrast" env -C web node src/app/base/look/contrast.mjs
   run "example build" env -C web/example npx ng build
   run "box build" npm --prefix web run build -- box
 }

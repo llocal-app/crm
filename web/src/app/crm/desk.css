@@ -19,12 +19,12 @@
 .dq .dt tr.here td{border-bottom-color:transparent}
 /* A ticked row's ground is the accent's wash: its status keeps a fill of its own on it. */
 /* A band: one line that says how its cases' clocks stand, and how many there are. */
-.dq-band th{height:38px;padding-block:0;border-bottom:1px solid var(--rule);background:color-mix(in oklch,var(--ink) 2%,var(--surface));vertical-align:middle}
+.dq-band th{height:38px;padding-block:0;border-bottom:1px solid var(--rule);background:color-mix(in oklab,var(--ink) 2%,var(--surface));vertical-align:middle}
 .dq-bl{display:inline-flex;align-items:center;gap:8px;color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-strong)}
 .dq td.c-check{padding-top:13px}
 /* Urgent is seen from the corner of the eye: an ink edge down the row's start. */
 /* A ticked row keeps each status's tint: an Open chip, the row's own wash, takes a deeper one of its hue. */
-.dq .dt tr.sel .st.open{background:color-mix(in oklch,var(--accent) 16%,var(--surface))}
+.dq .dt tr.sel .st.open{background:color-mix(in oklab,var(--accent) 16%,var(--surface))}
 .dq .dt tr.urgent td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
 .dq .dt tr.urgent.sel td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
 .dq-p{padding-inline:4px 0 !important}
@@ -116,7 +116,7 @@ th.dq-p>.i{display:block;margin-inline-start:4px;color:var(--ink-mute)}
   .dq-rows>li:first-child{border-top:0}
   .dq-rows>li.live{animation:lit 1.2s var(--ease)}
   .dq-rows>li.urgent{box-shadow:inset 3px 0 0 var(--ink)}
-  .dq-bandp{min-height:34px;background:color-mix(in oklch,var(--ink) 2%,var(--surface))}
+  .dq-bandp{min-height:34px;background:color-mix(in oklab,var(--ink) 2%,var(--surface))}
   .dq-rows a{flex:1;min-width:0;display:grid;gap:4px;padding:12px 0}
   .dq-l1{display:flex;align-items:flex-start;gap:8px;min-width:0;color:var(--ink-soft)}
   .dq-l1>:not(b){margin-top:2px}
