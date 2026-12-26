@@ -81,10 +81,18 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 	if me["view_columns"], err = a.E.ViewColumns(r.Context(), v); err != nil {
 		return nil, err
 	}
-	return map[string]any{
+	out := map[string]any{
 		"objects": objects, "pipelines": c.Pipelines, "tabs": c.Tabs, "company": c.Company,
 		"me": me, "alone": alone, "sample": sample, "sample_state": came, "keys": a.E.KeyPattern(), "linked": a.E.LinkedApps(),
-	}, nil
+	}
+	if a.installs {
+		used, err := a.used(r.Context(), v)
+		if err != nil {
+			return nil, err
+		}
+		out["installs"] = map[string]bool{"offer": used}
+	}
+	return out, nil
 }
 
 func (a *App) follow(v *engine.Viewer, r *http.Request) (any, error) {

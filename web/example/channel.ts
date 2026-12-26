@@ -1,6 +1,9 @@
 import { Component, DestroyRef, computed, effect, inject, input, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Api } from '../src/app/base/api';
 import { Glyph } from '../src/app/base/marks/marks-shell';
+import { InstalledSettings } from '../src/app/base/installed/mine';
+import { Unsent } from '../src/app/base/installed/unsent';
 import { Places } from '../src/app/base/shell/places';
 import { Radio, channels } from './radio';
 
@@ -18,15 +21,23 @@ export class Nobody {}
     </header>
     <ul class="scrolls lines" aria-label="Said">
       @for (l of lines(); track l.n) {<li><a routerLink="." [queryParams]="{ who: l.by }"><b>{{ l.by }}</b></a><span>{{ l.body }}</span></li>}
+      @for (w of going(); track w.client) {
+        <li class="going"><b>{{ api.me()?.name }}</b><span>{{ w.body['body'] }}</span>
+          @if (w.why) {<span class="meta" role="alert">{{ w.why }}</span><button type="button" class="btn sm quiet" (click)="unsent.again(w.client)">Try again</button><button type="button" class="btn sm quiet" (click)="unsent.drop(w.client)">Delete</button>}
+          @else if (api.offline()) {<span class="meta">Waits for a connection</span>}</li>
+      }
     </ul>
     <form class="foot" (submit)="send($event, box)"><input #box class="in" [attr.aria-label]="'Say on ' + name()" [placeholder]="'Say on ' + name()" autocomplete="off" /></form>
   `,
-  styles: [head, `.lines{padding:12px 20px}li{display:flex;gap:10px;padding:4px 0}b{font-weight:var(--weight-strong)}.foot{flex:none;padding:8px 20px 16px}.head .tool{margin-inline-start:-12px}`],
+  styles: [head, `.lines{padding:12px 20px}li{display:flex;align-items:baseline;gap:10px;padding:4px 0}.going>span{color:var(--ink-mute)}b{font-weight:var(--weight-strong)}.foot{flex:none;padding:8px 20px 16px}.head .tool{margin-inline-start:-12px}`],
 })
 export class Channel {
   readonly id = input.required<string>();
   protected readonly places = inject(Places);
   protected readonly radio = inject(Radio);
+  protected readonly unsent = inject(Unsent);
+  protected readonly api = inject(Api);
+  protected readonly going = computed(() => this.radio.going().filter(w => w.path.endsWith(`/${this.id()}`)));
   protected readonly name = computed(() => channels.find(c => c.id === +this.id())!.name);
   protected readonly lines = computed(() => this.radio.lines().filter(l => l.channel === +this.id()));
 
@@ -36,6 +47,9 @@ export class Channel {
   }
   protected send(e: Event, box: HTMLInputElement) { e.preventDefault(); this.radio.say(+this.id(), box.value); box.value = ''; }
 }
+
+@Component({ imports: [InstalledSettings], template: `<h1>My settings</h1><app-installed />`, styles: `:host{display:grid;gap:16px;max-width:560px}` })
+export class Settings {}
 
 @Component({
   imports: [Glyph],

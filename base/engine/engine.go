@@ -69,6 +69,9 @@ type Engine struct {
 	linked    atomic.Pointer[[]Sibling]
 	linking   sync.Mutex
 	linkedAt  time.Time
+	// Badge is the number on the app's icon, which goes with each push: what is unread in the bell, unless the app counts it its own way.
+	Badge   func(ctx context.Context, person int64) (int64, error)
+	pushing *pushing
 	// Host sends for the app where it has a road of the host's: to the app's own people, with nowhere to answer to.
 	Host Sender
 }
@@ -223,7 +226,7 @@ func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, par
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
 	}
 	e.Standing("purge_bin")
-	e.PullHosts, e.Free = e.VendorHost, e.free
+	e.PullHosts, e.Free, e.Badge = e.VendorHost, e.free, e.unreadOf
 	for _, part := range append([]func(*Engine){(*Engine).bell, (*Engine).automation, (*Engine).imports, (*Engine).sames, (*Engine).mail, (*Engine).saved, (*Engine).showing, (*Engine).bonding, (*Engine).learning}, parts...) {
 		part(e)
 	}

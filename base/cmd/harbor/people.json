@@ -1,4 +1,6 @@
 [
   {"name": "Ada Quay", "email": "ada@harbor.example", "owner": true},
-  {"name": "Bo Tern", "email": "bo@harbor.example"}
+  {"name": "Bo Tern", "email": "bo@harbor.example"},
+  {"name": "Cy Skua", "email": "cy@harbor.example"},
+  {"name": "Dot Gull", "email": "dot@harbor.example"}
 ]

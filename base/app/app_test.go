@@ -35,6 +35,11 @@ type harbor struct {
 
 func newHarbor(t testing.TB, more func(*engine.Engine), part func(*App)) *harbor {
 	t.Helper()
+	return harborAt(t, "https://harbor.example.llocal.app", nil, more, part)
+}
+
+func harborAt(t testing.TB, address string, installs *Installs, more func(*engine.Engine), part func(*App)) *harbor {
+	t.Helper()
 	t.Chdir(t.TempDir())
 	os.MkdirAll("db/migrations", 0o755)
 	if err := tables.Write("db/migrations"); err != nil {
@@ -44,7 +49,7 @@ func newHarbor(t testing.TB, more func(*engine.Engine), part func(*App)) *harbor
 		"roles": [{"name": "admin", "title": "Admin", "about": "Everything"}, {"name": "hand", "title": "Hand", "about": "Works"},
 		{"name": "viewer", "title": "Viewer", "about": "Reads", "default": true}]}`), 0o600)
 	pub, key, _ := ed25519.GenerateKey(nil)
-	for name, value := range map[string]string{"PORT": "8080", "LLOCAL_URL": "https://harbor.example.llocal.app", "LLOCAL_DATA": t.TempDir(), "LLOCAL_JWKS": string(identity.Keys{"k": pub}.JWKS())} {
+	for name, value := range map[string]string{"PORT": "8080", "LLOCAL_URL": address, "LLOCAL_DATA": t.TempDir(), "LLOCAL_JWKS": string(identity.Keys{"k": pub}.JWKS())} {
 		t.Setenv(name, value)
 	}
 	engine.Register()
@@ -62,7 +67,7 @@ func newHarbor(t testing.TB, more func(*engine.Engine), part func(*App)) *harbor
 			Objects: []define.Object{{Name: "boat", Label: "Boat", Fields: []define.Field{define.Number("length", "Length"), define.Text("berth", "Berth")}}},
 		})
 	}
-	a, err := Start(Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Engine: []func(*engine.Engine){boats, more}, Parts: []func(*App){part}}, k)
+	a, err := Start(Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Engine: []func(*engine.Engine){boats, more}, Parts: []func(*App){part}, Installs: installs}, k)
 	if err != nil {
 		t.Fatal(err)
 	}

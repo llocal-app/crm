@@ -271,6 +271,14 @@ func (e *Engine) BellLines(c *Catalog, v *Viewer) string {
 
 func (e *Engine) Unread(ctx context.Context, v *Viewer) (int64, error) { return e.unread(ctx, v, "") }
 
+func (e *Engine) unreadOf(ctx context.Context, person int64) (int64, error) {
+	v, err := e.People(ctx, person)
+	if err != nil {
+		return 0, err
+	}
+	return e.Unread(ctx, v)
+}
+
 // UnreadApart is how many wait of the kinds the bell keeps Apart.
 func (e *Engine) UnreadApart(ctx context.Context, v *Viewer) (int64, error) {
 	return e.unread(ctx, v, " AND n.kind IN ("+inList(e.notices.apart)+")")

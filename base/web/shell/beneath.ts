@@ -5,6 +5,7 @@ import { Api, Rec } from '../api';
 import { RecordForm } from '../form/form';
 import { t } from '../i18n';
 import { Leaving } from '../leaving';
+import { Installs } from '../installed/installs';
 import { app } from '../manifest';
 import { ToastOutlet } from '../../ui/toasts';
 import { Dialers } from './dial';
@@ -15,12 +16,13 @@ import { Shell } from './shell';
 /** What any page may call up over itself: a call, a word of what was done, the form for something new. */
 @Component({
   selector: 'app-beneath',
-  imports: [Dialers, Leave, NgComponentOutlet, RecordForm, ToastOutlet],
+  imports: [Dialers, Installs, Leave, NgComponentOutlet, RecordForm, ToastOutlet],
   host: { style: 'display:contents', '(document:click)': 'press($event)' },
   template: `
     @if (shell.phones()) {@defer (on idle; when pressed()) {<app-dialers [pressed]="pressed()" />}}
     @defer (on idle) {<ui-toasts />}
     @if (leaving.asking(); as answer) {@defer (on immediate) {<app-leave [answer]="answer" />}}
+    @if (api.cat()?.installs) {@defer (on idle) {<app-installs />}}
     <ng-container [ngComponentOutlet]="beside() ?? null" />
     @if (shell.adding(); as a) {
       @defer (on immediate) {
@@ -30,7 +32,7 @@ import { Shell } from './shell';
   `,
 })
 export class Beneath {
-  private readonly api = inject(Api);
+  protected readonly api = inject(Api);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   protected readonly shell = inject(Shell);

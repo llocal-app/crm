@@ -71,7 +71,9 @@ specs() {
     crm "$p" -people "$root/web/e2e/people.json"
     [ "$p" = $last ] || urls=$urls${urls:+,}http://127.0.0.1:$p
   done
-  export CRM_EMPTY=http://127.0.0.1:$port HARBOR_URL=http://127.0.0.1:$((last + 1))
+  export CRM_EMPTY=http://127.0.0.1:$port HARBOR_URL=http://127.0.0.1:$((last + 1)) HARBOR_SEAL_KEY=$CRM_SEAL_KEY
+  # What it tells people's devices goes to stand-ins that installed.spec.ts runs, one for each width.
+  export HARBOR_HOSTS=fcm.googleapis.com=http://127.0.0.1:$((last + 2)),updates.push.services.mozilla.com=http://127.0.0.1:$((last + 3))
   serve harbor $((last + 1)) / -people "$root/base/cmd/harbor/people.json"
   for p in $linked $((linked + 3)); do
     cp -r "$work/seed" "$work/data-$p"

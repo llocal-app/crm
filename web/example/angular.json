@@ -16,7 +16,8 @@
             "index": "index.html",
             "outputPath": { "base": "dist", "browser": "" },
             "tsConfig": "tsconfig.json",
-            "styles": ["../src/styles.css"]
+            "assets": [{ "glob": "*.png", "input": "icons", "output": "/" }],
+            "styles": ["../src/styles.css", "glyphs.css"]
           },
           "configurations": {
             "production": {

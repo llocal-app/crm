@@ -5,6 +5,7 @@
   "start": "./server",
   "port": 8080,
   "static": "web",
+  "clear_on_sign_out": true,
   "roles": [
     {"name": "admin", "title": "Admin", "about": "Everything, Setup included"},
     {"name": "hand", "title": "Hand", "about": "The boats and the radio", "default": true}
