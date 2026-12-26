@@ -129,8 +129,7 @@ func (a *App) linkedRoutes(on shared) {
 		if err := Sent(r, &in); err != nil {
 			return nil, err
 		}
-		known, err := a.E.HearBond(r.Context(), v, m.App, in)
-		return map[string]bool{"is_bound": known}, err
+		return a.E.HearBond(r.Context(), v, m.App, in)
 	}))
 	on.Get("/api/bound/tools", a.As(a.toolsForLinked))
 

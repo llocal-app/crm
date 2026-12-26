@@ -50,6 +50,8 @@ type End struct {
 
 type Introduction struct {
 	Reads []string
+	// Facts are the fields a card of one gives, where the first two of its page don't say the most.
+	Facts []string
 	Says  func(row map[string]any, lang string) LinkedRecord
 	Notes func(ctx context.Context, v *Viewer, all []LinkedRecord, lang string) error
 }
@@ -80,7 +82,7 @@ func (e *Engine) Bonds(b Bond) {
 		if ch.New || !slices.ContainsFunc(e.introductions[b.Object].Reads, func(path string) bool { first, _, _ := strings.Cut(path, "."); return ch.Changed(first) }) {
 			return nil
 		}
-		return w.Relay("changed", ch.ID)
+		return w.Relay(b.App, "changed", ch.ID)
 	})
 }
 
@@ -251,7 +253,7 @@ func (e *Engine) told(ctx context.Context, b *Bond, record int64) (lines, notes 
 	lines, notes = map[int64]int64{}, map[int64]int64{}
 	of := b.App + " " + b.Kind + " "
 	err = Each(ctx, e.Reader(ctx), `SELECT 1, id, CAST(substr(old_value, ?1) AS INTEGER) FROM (SELECT id, old_value FROM field_history WHERE record_id = ?2 AND event = 'bond' AND substr(old_value, 1, ?1 - 1) = ?3 ORDER BY id DESC LIMIT 50)
-		UNION ALL SELECT 2, item_id, coalesce(ref, 0) FROM (SELECT item_id, ref FROM bond_item WHERE record_id = ?2 AND (app IS NULL OR app = ?4 AND kind = ?5) ORDER BY item_id DESC LIMIT 200)`,
+		UNION ALL SELECT 2, item_id, coalesce(ref, 0) FROM (SELECT item_id, ref FROM bond_item WHERE record_id = ?2 AND (app IS NULL OR app = ?4 AND coalesce(kind, ?5) = ?5) ORDER BY item_id DESC LIMIT 200)`,
 		[]any{len(of) + 1, record, of, b.App, b.Kind}, func(rows *sql.Rows) error {
 			var what, id, ref int64
 			err := rows.Scan(&what, &id, &ref)
@@ -269,13 +271,17 @@ func (e *Engine) told(ctx context.Context, b *Bond, record int64) (lines, notes 
 }
 
 func (e *Engine) BoundTo(ctx context.Context, v *Viewer, object string, record int64) ([]Bound, error) {
+	return e.boundIn(ctx, v, object, record, "")
+}
+
+func (e *Engine) boundIn(ctx context.Context, v *Viewer, object string, record int64, only string) ([]Bound, error) {
 	if err := e.IsRecord(ctx, v, object, record); err != nil {
 		return nil, err
 	}
 	out := []Bound{}
 	for _, b := range e.bonds {
 		app := e.sibling(b.App)
-		if b.Object != object || app == nil {
+		if b.Object != object || app == nil || only != "" && only != b.App {
 			continue
 		}
 		one, err := e.boundTo(ctx, v, b, app, record)
@@ -659,15 +665,18 @@ func (e *Engine) boundThere(ctx context.Context, v *Viewer, b *Bond) (reads []in
 	return reads, nil
 }
 
-func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error {
+func (e *Engine) MayPass(ctx context.Context, v *Viewer, app string, records ...int64) error {
+	if err := e.LinkedTo(app); err != nil {
+		return err
+	}
 	for _, record := range records {
 		var object string
-		if err := e.db.QueryRowContext(ctx, `SELECT object FROM bond WHERE record_id = ? AND gone_at IS NULL LIMIT 1`, record).Scan(&object); err == sql.ErrNoRows {
+		if err := e.db.QueryRowContext(ctx, `SELECT object FROM bond WHERE record_id = ? AND app = ? AND gone_at IS NULL LIMIT 1`, record, app).Scan(&object); err == sql.ErrNoRows {
 			continue
 		} else if err != nil {
 			return err
 		}
-		all, err := e.BoundTo(ctx, v, object, record)
+		all, err := e.boundIn(ctx, v, object, record, app)
 		if err != nil {
 			return err
 		}
@@ -684,7 +693,7 @@ func (e *Engine) MayPass(ctx context.Context, v *Viewer, records ...int64) error
 }
 
 // MayPass is asked first, before the write: it calls out.
-func (w *Work) PassOn(item int64, words Prose, records ...int64) error {
+func (w *Work) PassOn(app string, item int64, words Prose, records ...int64) error {
 	said, err := Abroad(w.Ctx, w.Tx, words)
 	if err != nil {
 		return err
@@ -692,8 +701,8 @@ func (w *Work) PassOn(item int64, words Prose, records ...int64) error {
 	if sent, _ := json.Marshal(said); len(sent) > link.Longest-4<<10 {
 		return RefusingOn("body", i18n.T("bond.too_long", "That is too long to be said in a linked app too. Shorten it, or say it here alone."))
 	}
-	if err := w.Exec(`INSERT INTO bond_item (item_id, record_id) SELECT ?, id FROM record WHERE id IN (`+Ints(records)+`)`, item); err != nil {
+	if err := w.Exec(`INSERT INTO bond_item (item_id, record_id, app) SELECT ?, id, ? FROM record WHERE id IN (`+Ints(records)+`)`, item, app); err != nil {
 		return err
 	}
-	return w.tellLater([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.record_id IN (`+Ints(records)+`)`)
+	return w.tellLater([]any{newsSaid, said, w.V.Name, nil}, `b.gone_at IS NULL AND b.app = ? AND b.record_id IN (`+Ints(records)+`)`, app)
 }

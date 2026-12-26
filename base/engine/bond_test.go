@@ -69,9 +69,7 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 	case tool == "bind_record":
 		out, err = l.to.TakeBond(ctx, v, l.from, in.Object, in.ID, in.Kind, in.From, in.Stand, "en")
 	case tool == "hear_bound":
-		var known bool
-		known, err = l.to.HearBond(ctx, v, l.from, in.News)
-		out = map[string]bool{"is_bound": known}
+		out, err = l.to.HearBond(ctx, v, l.from, in.News)
 	case tool == "list_link_tools":
 		out = []ToolThere{{Name: "add", Title: "Add", Args: []ArgThere{{Name: "object", Needed: true}, {Name: "name", Needed: true}}}}
 	case tool == "add":
@@ -123,7 +121,7 @@ func newPair(t *testing.T) *linkedPair {
 				return nil
 			}})
 		})
-		e.App, e.LinkRoles, e.Now = name, []string{"hand"}, func() time.Time { return p.at }
+		e.App, e.LinkRoles, e.Now = name, func(string) []string { return []string{"hand"} }, func() time.Time { return p.at }
 		return e
 	}
 	p.quay, p.yard = open("quay", "boat", "chore", "yard"), open("yard", "chore", "boat", "quay")
@@ -331,7 +329,7 @@ func TestWhoSeesWhatIsLinked(t *testing.T) {
 	}
 	refused("Bo parting what Bo can't read", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", refit), "Nothing like that")
 	refused("Bo parting what isn't there", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", 999), "Nothing like that")
-	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, tern), missing)
+	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, "yard", tern), missing)
 
 	p.out.down = errors.New("connection refused")
 	refused("parting while the yard is silent", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", paint), "connection refused")
@@ -384,11 +382,11 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	p.back.down, p.at = nil, p.at.Add(2*time.Hour)
 	p.heardOf("a change, once the other answers", "boat changed: progress to done")
 	for boat, words := range map[int64]string{gull: "Dry", tern: strings.Repeat("<", 12000)} {
-		if _, err := p.quay.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(words), Passes: true}); err == nil {
+		if _, err := p.quay.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(words), Passes: "yard"}); err == nil {
 			t.Errorf("%.5s… was passed on from a boat with nothing linked, or as more than a call takes", words)
 		}
 	}
-	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: true})
+	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: "yard"})
 	p.ok(err)
 	p.heardOf("a note", "chore said: progress to progress")
 	var said, by string

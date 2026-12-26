@@ -239,6 +239,7 @@
   "capture.strangers_only": "Tylko do…",
   "capture.strangers_saved": "Zapisano. Reszta zniknęła z listy „Z zewnątrz”.",
   "capture.title": "Zapisywanie aktywności",
+  "cards.take": "Weź to",
   "case.act": "{act, select, submit {Zatwierdź} note {Dodaj notatkę} other {Wyślij}}",
   "case.act_next": "{act, select, submit {Zatwierdź} note {Dodaj notatkę} other {Wyślij}} i przejdź do {next}",
   "case.act_stay": "{act, select, submit {Zatwierdź} other {Wyślij}} i zostań",

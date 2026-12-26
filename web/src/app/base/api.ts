@@ -285,7 +285,7 @@ export class Api {
       };
       hears('message', e => {
         // "bond 5 issue 7" is of the issue 7, told only to those who read what moved on in the linked app.
-        const [object, id] = e.data.replace(/^bond \d+ /, '').split(' ');
+        const said = e.data.replace(/^bond \d+ /, ''), [object, id] = said.startsWith('card ') ? [said] : said.split(' ');
         if (object === 'catalog') this.catalog.reload();
         else this.heard.forEach(h => h(object, id ? Number(id) : undefined));
       });

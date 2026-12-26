@@ -32,6 +32,7 @@ type IssueMoved struct {
 func (e *Engine) escalations() {
 	e.Introduces("case", base.Introduction{
 		Reads: []string{"number", "subject", "stage_id.name", "stage_id.category", "account_id.name", "contact_id.name", "created_at"},
+		Facts: []string{"account_id", "priority"},
 		Says: func(row map[string]any, _ string) base.LinkedRecord {
 			category := base.Str(row["stage_id.category"])
 			tone := map[string]string{"new": "progress", "open": "progress", "solved": "done", "closed": "done"}[category]
@@ -44,6 +45,7 @@ func (e *Engine) escalations() {
 	}})
 	e.Introduces("opportunity", base.Introduction{
 		Reads: []string{"name", "stage_id.name", "stage_id.category", "account_id.name", "amount"},
+		Facts: []string{"account_id", "amount", "close_date"},
 		Says: func(row map[string]any, _ string) base.LinkedRecord {
 			tone := map[string]string{"open": "progress", "won": "done", "lost": "done"}[base.Str(row["stage_id.category"])]
 			return base.LinkedRecord{Title: base.Str(row["name"]), Status: base.Str(row["stage_id.name"]), Whose: base.Str(row["account_id.name"]), Worth: base.Num(row["amount"]), Stand: base.Stand{Tone: tone, Over: tone == "done"}}

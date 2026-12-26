@@ -1099,6 +1099,9 @@ func (e *Engine) Sees(ctx context.Context, v *Viewer, ev Event) bool {
 	if of, bound := strings.CutPrefix(ev.Object, "bond "); bound {
 		return e.seesBond(ctx, v, of, ev.ID)
 	}
+	if address, stale := strings.CutPrefix(ev.Object, "card "); stale {
+		return e.showsCards(ctx, v, address)
+	}
 	c := e.Catalog()
 	o := c.ByName[ev.Object]
 	own, signal := e.signals[ev.Object]

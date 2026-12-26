@@ -130,7 +130,7 @@ func TestWhatACaseTellsOfItsIssues(t *testing.T) {
 	for _, x := range []base.News{{Did: "changed", Stand: base.Stand{Tone: "progress"}}, over("done"), over("out"), {Did: "said", Words: "A **new** fuse", By: "Priya Shah", Stand: base.Stand{Tone: "out", Over: true}}, over("dropped")} {
 		n := news
 		n.Did, n.Stand, n.Words, n.By = x.Did, x.Stand, x.Words, x.By
-		if known := must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, n))(t); !known {
+		if heard := must(e.HearBond(ctx, e.LinkedApp(tracker), tracker, n))(t); !heard.Bound {
 			t.Fatalf("%s: the case that stayed isn't linked", x.Did)
 		}
 	}

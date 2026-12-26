@@ -1035,7 +1035,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 		if s.Kind != "note" {
 			return nil, refuse(400, "Only a note goes to those who mend it.")
 		}
-		if err := e.MayPass(ctx, v, id); err != nil {
+		if err := e.MayPass(ctx, v, tracker, id); err != nil {
 			return nil, err
 		}
 	}
@@ -1101,7 +1101,7 @@ func (e *Engine) Submit(ctx context.Context, v *base.Viewer, id int64, s Submiss
 				return err
 			}
 			if s.Passes {
-				if err := w.PassOn(got.Item, s.Body, id); err != nil {
+				if err := w.PassOn(tracker, got.Item, s.Body, id); err != nil {
 					return err
 				}
 			}

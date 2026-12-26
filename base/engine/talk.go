@@ -98,7 +98,7 @@ type Note struct {
 	OccurredAt string  `json:"occurred_at"`
 	Mentions   []int64 `json:"mentions"`
 	Audience   string  `json:"audience"`
-	Passes     bool    `json:"passes"` // said on what is bound to it in the linked apps, too
+	Passes     string  `json:"passes"` // the linked app it is said in too, on what is bound to the record there
 	Answers    int64   `json:"answers"`
 }
 
@@ -111,8 +111,8 @@ type Manner struct {
 }
 
 func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
-	if n.Passes {
-		if err := e.MayPass(ctx, v, n.Records...); err != nil {
+	if n.Passes != "" {
+		if err := e.MayPass(ctx, v, n.Passes, n.Records...); err != nil {
 			return 0, err
 		}
 	}
@@ -144,7 +144,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
 	case len(n.Mentions) > 20:
 		return 0, Refusing(400, i18n.T("talk.people", "Name 20 people at most."))
-	case n.Passes && n.Audience != "":
+	case n.Passes != "" && n.Audience != "":
 		return 0, Refusing(400, i18n.T("bond.kept", "What is kept to some here isn’t said in a linked app too. Choose one."))
 	}
 	at := w.Now
@@ -256,8 +256,8 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	if n.Passes {
-		if err := w.PassOn(item, n.Body, n.Records...); err != nil {
+	if n.Passes != "" {
+		if err := w.PassOn(n.Passes, item, n.Body, n.Records...); err != nil {
 			return 0, err
 		}
 	}
@@ -397,6 +397,12 @@ type Spoken struct {
 func (e *Engine) Spoken(step func(*Work, Spoken) error) { e.spoken = append(e.spoken, step) }
 
 func (w *Work) spokenOf(s Spoken) error {
+	// Of words kept to some, those they are kept from aren't even told that there are any.
+	if s.Audience == "" {
+		if err := w.watchers(map[bool]string{true: "said", false: "changed"}[s.Did == "written"], s.Item, `c.record_id IN (`+Ints(s.Records)+`)`); err != nil {
+			return err
+		}
+	}
 	for _, step := range w.e.spoken {
 		if err := step(w, s); err != nil {
 			return err

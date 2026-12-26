@@ -30,3 +30,38 @@
 .rth .sheet .meta{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tl-on{color:var(--accent-ink);font-size:var(--m)}
 @media (max-width:639.98px){.rth .sheet a{flex-wrap:wrap}.rth .sheet b{flex:1}.rth .sheet .meta{flex:1 0 100%;order:1}}
+.lcd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;position:relative;box-sizing:border-box;inline-size:100%;max-inline-size:34rem;min-block-size:48px;padding:10px var(--space-3);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-1);container-type:inline-size}
+.lcd-k{color:var(--ink-mute);font-size:var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lcd-t{flex:1 1 0;min-inline-size:0;overflow:hidden;color:var(--ink);font-weight:var(--weight-medium);text-overflow:ellipsis;white-space:nowrap}
+.lcd-t::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.lcd-t:focus-visible{outline:none}
+.lcd:has(.lcd-t:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.lcd>app-face,.lcd>app-status,.lcd>.btn,.lcd-a,.lcd-w,.lcd-e{position:relative;z-index:1}
+.lcd-f,.lcd-a,.lcd-w,.lcd-e{flex:1 0 100%;margin:0;padding-inline-start:30px;box-sizing:border-box}
+.lcd-f{display:flex;flex-wrap:wrap;gap:2px var(--space-4);color:var(--ink-soft);font-size:var(--m)}
+.lcd-f div{display:flex;gap:6px;min-inline-size:0;max-inline-size:100%}
+.lcd-f dt{color:var(--ink-mute);white-space:nowrap}
+.lcd-f dd{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lcd-a{display:flex;flex-wrap:wrap;gap:var(--space-2);padding-block-start:4px}
+.lcd-w{display:grid;gap:var(--space-2)}
+.lcd-w label{display:grid;gap:4px;color:var(--ink-mute);font-size:var(--m)}
+.lcd-w .lcd-a{padding-inline-start:0}
+.lcd-w textarea{min-block-size:64px}
+.lcd-e{display:flex;align-items:center;gap:6px;color:var(--bad);font-size:var(--m)}
+.lcd-s{color:var(--ink-mute);font-size:var(--m)}
+.lcd>app-pop{display:contents}
+.lcd .hid{display:inline-flex;align-items:center;gap:6px}
+.lcd.plain{color:var(--ink-mute)}
+.lcd.plain .lcd-t{color:var(--ink-soft)}
+.lcd.small{display:inline-flex;flex-wrap:nowrap;gap:6px;inline-size:auto;max-inline-size:100%;min-block-size:28px;padding:2px 8px;border-radius:var(--radius-s);vertical-align:middle;container-type:normal}
+.lcd.small .lcd-k{flex:none}
+.lcd.small .lcd-t{order:0;flex:0 1 auto;padding:0;white-space:nowrap}
+.lcd.small .st{block-size:20px}
+.lcd.small .btn{min-block-size:24px;padding:0 4px}
+@media (hover:hover){.lcd:has(.lcd-t:hover){background:color-mix(in oklch,var(--ink) 2%,var(--surface))}}
+@media (pointer:coarse){.lcd.small{min-block-size:var(--tap)}}
+@container (max-width:24rem){
+  .lcd-k{flex:1}
+  .lcd-k~.lcd-t{order:1;flex:1 0 100%;padding-inline-start:30px;white-space:normal}
+  .lcd-f,.lcd-a,.lcd-w,.lcd-e{order:2}
+}

@@ -239,6 +239,7 @@
   "capture.strangers_only": "Only to…",
   "capture.strangers_saved": "Saved. The rest left From outside.",
   "capture.title": "Activity capture",
+  "cards.take": "Take it",
   "case.act": "{act, select, submit {Submit} note {Add note} other {Send}}",
   "case.act_next": "{act, select, submit {Submit} note {Add note} other {Send}} and go to {next}",
   "case.act_stay": "{act, select, submit {Submit} other {Send}} and stay",

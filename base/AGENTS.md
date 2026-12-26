@@ -260,9 +260,12 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   only to who may read it now. A note that crossed is marked on both sides (`bond_item`).
 - That a bound record was bound or parted is live news to whoever reads ours, who sees that something is there. That it moved on is
   only for those who read it: its event is `bond 5 boat` with the boat's id, and a screen hears of the boat.
-- `w.Relay("shipped", ids…)` tells the other app of something that happened to a record, by a word its `Heard` knows. A change of
+- `w.Relay("crew", "shipped", ids…)` tells the app of that slug of something that happened to a record, by a word its `Heard` knows. A change of
   what `Reads` names, a record binned, brought back or merged (`w.Rebind` where an app merges by itself) is told by itself.
-- `Note.Passes` says a note on what is bound to the record too. `e.MayPass` asks first whether its writer sees any of it.
+- What an app refuses waits by itself, with what came later of the same two records, and the rest is told (`engine/news.go`). An answer that
+  names neither `is_bound` nor `is_known` is an older version's, and ends no bond.
+- `Note.Passes` names one linked app where a note is said too, on what is bound to the record there; no other hears of it. `e.MayPass` asks
+  first whether its writer sees any of it. On a page `TalkKind.beyond` are the places offered, each by what the app calls it.
 - A trigger with `App` starts on what that app tells, and the step `elsewhere` uses one of its tools, as this app with nobody
   there. Only someone who may open the other app saves or switches on a flow that does either. What a call set off carries its
   cause (`kit.Cause`), so two apps that set each other off stop. A step of the app's own that acts there says so with `Across`, and
@@ -271,7 +274,16 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   one that only a linked app sets off.
 - `a.Across("POST /api/boats", "Make a boat", args)` offers a route to other apps' flows, its needed fields first.
 - What is about a bond asks `v.Present()`: a flow, a key and a linked app with nobody behind it read none.
-- `app/linked.go` has the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
+- **A card** is what a page's address shows wherever somebody pasted it, as they may see it (`engine/cards.go`): any record, a note on one
+  (`?comment=`), a view, a report, whatever `Saves` a page of its own, and a record's bare key. It has what `Introduces` says, else the name and the stage, whose it is, and
+  a few facts: `Introduction.Facts`, else the first two of its page with something in them. `e.Pages(func(ctx, url) (object, id, err))` says which record an address of the app's own is of.
+  `a.OnCard("boat", func(ctx, v, card) ([]engine.CardAct, error))` says what may be done from it now, three tools at most with what each asks for; with
+  no more said it is moving it to a stage and writing on it (`a.MoveAct`, `a.NoteAct`).
+- An app that shows another's cards asks to hear of each record once, `e.WatchThere(ctx, v, address, on)`, and `e.OnCardNews(func(w, from, news) error)` follows what it is
+  told: an address, one word, a line's id and whose doing, never what it says (`engine/watched.go`). `e.ShowsCards` says who may have an address on a page, and their
+  pages ask for it anew. `e.CardsThere`, `e.PeopleThere` (who belongs to it, and who may read it) and `e.ActThere` ask as somebody present.
+- On a page `<app-card [address]="a" />` draws one, and with `[small]="true"` in a line of words. All on the screen are asked for in one call (`linked/cards.ts`).
+- `app/linked.go` and `app/cards.go` have the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
   whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.
 - `Demo.Linked` pairs records of the sample with those of a linked app's sample.
 

@@ -87,7 +87,14 @@ func (e *Engine) AskLinked(ctx context.Context) error {
 	// One that is back is told now what it was still to be told.
 	return e.Write(ctx, nil, func(w *Work) error {
 		apps, _ := json.Marshal(slugs(all))
-		return w.Exec(`UPDATE job SET run_at = ? WHERE kind = 'bond_news' AND run_at > ?1 AND about IN (SELECT value FROM json_each(?))`, w.Now, string(apps))
+		for _, news := range []string{"bond_news", "card_news"} {
+			const those = ` IN (SELECT value FROM json_each(?))`
+			if err := CmpErr(w.Exec(`UPDATE `+news+` SET wait_until = NULL WHERE app`+those, string(apps)),
+				w.Exec(`UPDATE job SET run_at = min(run_at, ?), progress = '{}' WHERE kind = ? AND about`+those, w.Now, news, string(apps))); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

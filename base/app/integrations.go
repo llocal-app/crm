@@ -344,7 +344,7 @@ func (a *App) Machine(route string, t kit.Tool) {
 const uploading = "a file over 8 MB, or on a poor line, goes a piece at a time: start_upload, then send_piece from where it is until the answer has file"
 
 func (a *App) machineRoutes() {
-	a.Machines("GET /api/dashboards", "GET /api/dashboards/{id}", "GET /api/gadgets/{kind}", "GET /api/reports", "GET /api/reports/run", "GET /api/setup/audit",
+	a.Machines("GET /api/cards", "GET /api/dashboards", "GET /api/dashboards/{id}", "GET /api/gadgets/{kind}", "GET /api/reports", "GET /api/reports/run", "GET /api/setup/audit",
 		"GET /api/shared", "GET /api/shared/{kind}/{id}", "PUT /api/shared/{kind}/{id}")
 	file, upload := "id integer: the file's id, from list_files", "id string: the upload's id, from start_upload"
 	a.Machine("GET /api/reports/{id}", kit.Tool{Name: "get_report", Title: "Read a saved report", Description: "A saved report: its name, folder, definition and whom it is shared with. run_report has its figures.", Input: Args("id integer: the report's id, from list_reports")})

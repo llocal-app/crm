@@ -70,6 +70,7 @@ type registry struct {
 	makes     map[string]Draft
 	machines  []string
 	across    map[string]kit.Tool
+	onCards   map[string]Offering
 }
 
 func Run(s Spec) {
@@ -133,7 +134,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 		return nil, err
 	}
 	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, stays: make(chan struct{}), limits: newLimits(), turns: turns{of: map[string]*line{}},
-		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, long: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}}}
+		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, long: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}, onCards: map[string]Offering{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
@@ -142,7 +143,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	e.Due = func(at time.Time) { a.Live.Due(at.Sub(e.Now())) }
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
 	e.Title, e.Hosts = s.Title, s.hosts()
-	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles
+	e.Siblings, e.LinkRoles = host{k}, func(string) []string { return rec.LinkRoles }
 	e.SetKey(key)
 	a.Use(policy(rec.Static))
 	a.refusals.by = map[string]refused{}
@@ -155,7 +156,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	settle(a.seen)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes, a.gadgetRoutes, a.sharingRoutes,
-		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.foundRoutes} {
+		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.cardRoutes, a.foundRoutes} {
 		routes(on)
 	}
 	if err := e.AskLinked(ctx); err != nil {

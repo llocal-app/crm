@@ -65,7 +65,7 @@ type Engine struct {
 	sameRows  atomic.Pointer[[]*sameRow]
 	StandIn   *StandIn
 	Siblings  Siblings
-	LinkRoles []string
+	LinkRoles func(app string) []string
 	linked    atomic.Pointer[[]Sibling]
 	linking   sync.Mutex
 	linkedAt  time.Time
@@ -217,7 +217,7 @@ func WrongAs(field string, err error) FieldError {
 const Stamp = "2006-01-02T15:04:05Z"
 
 func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{App: app, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Due: func(time.Time) {}, Now: now, Sleep: time.Sleep, hands: hands{at: map[*inHand]bool{}, unsaid: map[int64]int{}}, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
+	e := &Engine{App: app, LinkRoles: func(string) []string { return nil }, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Due: func(time.Time) {}, Now: now, Sleep: time.Sleep, hands: hands{at: map[*inHand]bool{}, unsaid: map[int64]int{}}, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
 		ToAll: func(v *Viewer, kind string) bool { return kind != "view" || v.Admin }}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,
