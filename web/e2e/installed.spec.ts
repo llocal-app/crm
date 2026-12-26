@@ -31,9 +31,9 @@ async function browserOf(host: string) {
   };
 }
 
-/** The maker of this browser: what is sent it, and the browser given it. */
+/** The maker of this browser: what it is sent, given to the browser. */
 async function maker(context: BrowserContext, origin: string) {
-  const [host, at] = [...hosts][phone() ? 1 : 0], browser = await browserOf(host), sent: any[] = [];
+  const [host, at] = [...hosts][phone() ? 1 : 0], browser = await browserOf(host), given: { back?: string[] }[] = [];
   let subscribed = false, page: Page | undefined;
   await context.exposeFunction('maker', (does: string) => { if (does !== 'asks') subscribed = does === 'subscribes'; return subscribed ? browser.subscription : null; });
   await context.addInitScript(() => {
@@ -42,23 +42,24 @@ async function maker(context: BrowserContext, origin: string) {
     Object.assign(PushManager.prototype, { getSubscription: () => given('asks'), subscribe: () => given('subscribes') });
   });
   const server = createServer(async (from, to) => {
+    if (!browser.subscription.endpoint.endsWith(from.url!)) return void to.writeHead(410).end(); // A browser of an earlier run's.
     const said = await browser.reads(await whole(from));
-    sent.push(JSON.parse(said));
+    to.writeHead(201).end();
     const cdp = await context.newCDPSession(page!);
     const registrationId = await new Promise<string>(is => { cdp.on('ServiceWorker.workerRegistrationUpdated', e => e.registrations[0] && is(e.registrations[0].registrationId)); cdp.send('ServiceWorker.enable'); });
     await cdp.send('ServiceWorker.deliverPushMessage', { origin, registrationId, data: said });
     await cdp.detach();
-    to.writeHead(201).end();
+    given.push(JSON.parse(said));
   });
   await listen(server, +new URL(at).port);
-  return { sent, by: (open: Page) => { page = open; }, end: () => { server.closeAllConnections(); server.close(); } };
+  return { given, by: (open: Page) => { page = open; }, end: () => { server.closeAllConnections(); server.close(); } };
 }
 
 /** The way to the app, where somebody may not be signed in, and another version may be there. */
 async function way() {
   const is = { nobody: false, version: '' };
   const server = createServer((from, to: ServerResponse) => {
-    if (from.url === '/_llocal/login') return void to.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Sign in</h1>');
+    if (from.url!.startsWith('/_llocal/login')) return void to.writeHead(200, { 'content-type': 'text/html' }).end('<h1>Sign in</h1>');
     if (is.nobody) return void (from.headers['sec-fetch-mode'] === 'navigate' ? to.writeHead(302, { location: '/_llocal/login' }) : to.writeHead(401)).end();
     if (is.version && from.url!.startsWith('/chunk-')) return void to.writeHead(404).end();
     const on = request(harbor + from.url, { method: from.method, headers: { ...from.headers, host: new URL(harbor).host } }, async got => {
@@ -85,7 +86,8 @@ test('told with the app closed, installed, with no connection and back, and noth
   push.by(page);
   await page.goto(`${by.url}/_llocal/switch?to=${person}`);
 
-  // Offered once somebody has used the app a while, and never again there.
+  // Offered once somebody has used the app a while, and never again there. A run before this one may have been.
+  await page.request.patch(`${by.url}/api/me/settings`, { data: { install_offered: '' } });
   const offered = (open: Page) => open.route('**/api/catalog', async route => { const got = await route.fetch(); await route.fulfill({ response: got, json: { ...(await got.json()), installs: { offer: true } } }); });
   const asks = (open: Page) => open.evaluate(() => dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt: async () => ({ outcome: 'accepted' }) })));
   const offer = page.getByRole('region', { name: 'Install Harbor' });
@@ -102,7 +104,6 @@ test('told with the app closed, installed, with no connection and back, and noth
   await asks(page);
   await page.goto(`${by.url}/settings`);
   await expect(page.getByText('A window of its own')).toHaveCount(0);
-  await page.unroute('**/api/catalog');
 
   // Told here, by a test that arrives.
   await page.getByRole('switch', { name: 'Notify me here, with Harbor closed' }).check();
@@ -123,6 +124,7 @@ test('told with the app closed, installed, with no connection and back, and noth
   const said = page.getByRole('list', { name: 'Said' });
   await expect(said).toContainText('It is wet');
   await expect.poll(() => shown(page)).not.toContain('Ada Quay: Mind the slip\nIt is wet');
+  await expect.poll(() => push.given.at(-1)?.back).toEqual([`radio:${channel}`]);
 
   // Installed, it keeps what was read, and opens on it with no connection. What is written waits, whatever becomes of the page, and goes once.
   await page.close();

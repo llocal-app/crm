@@ -41,6 +41,15 @@ func TestWhereAnAppInstalls(t *testing.T) {
 		}
 	}
 
+	offered := func() any { return h.ask(bo, "GET", "/api/catalog", nil)["installs"].(map[string]any)["offer"] }
+	was := offered()
+	if _, err := h.DB.Exec(`INSERT INTO user_seen (user_id, first_at, last_at) VALUES (2, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if was != false || offered() != true {
+		t.Errorf("it is offered to Bo at first: %v, and once they have used it: %v", was, offered())
+	}
+
 	save := func(who person, session, address string) {
 		body, _ := json.Marshal(map[string]any{"endpoint": address, "keys": map[string]string{"p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", "auth": "BTBZMqHH6r4Tts7J_aSIgg"}})
 		r, w := httptest.NewRequest("POST", "/api/push", strings.NewReader(string(body))), httptest.NewRecorder()

@@ -126,7 +126,8 @@ func (a *App) drawn() error {
 
 // used is whether the person has been here long enough to be offered the app on their device.
 func (a *App) used(ctx context.Context, v *engine.Viewer) (is bool, err error) {
-	return is, a.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user_seen WHERE user_id = ? AND first_at < ?)`, v.Self(), a.E.Now().Add(-awhile).UTC().Format(engine.Stamp)).Scan(&is)
+	err = a.DB.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM user_seen WHERE user_id = ? AND first_at < ?)`, v.Self(), a.E.Now().Add(-awhile).UTC().Format(engine.Stamp)).Scan(&is)
+	return is, err
 }
 
 func (a *App) devices(v *engine.Viewer, r *http.Request) (any, error) {

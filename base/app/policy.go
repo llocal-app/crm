@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 )
@@ -29,6 +30,10 @@ func policy(static string, installs bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Security-Policy", says)
+			// A browser guesses how long a page is good for, and would open an older version of the app than there is.
+			if installs && path.Ext(r.URL.Path) == "" {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			next.ServeHTTP(w, r)
 		})
 	}

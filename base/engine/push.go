@@ -281,13 +281,14 @@ func (r *round) goesOut(host string) {
 }
 
 func (e *Engine) pushesDue(ctx context.Context) (all []*outgoingPush, err error) {
-	return all, Each(ctx, e.db, `SELECT p.device_id, p.turn, p.topic, d.address, d.public_key, d.auth, p.say, p.made_at, p.tries FROM push p JOIN push_device d ON d.id = p.device_id WHERE p.due_at <= ? ORDER BY p.due_at LIMIT ?`,
+	err = Each(ctx, e.db, `SELECT p.device_id, p.turn, p.topic, d.address, d.public_key, d.auth, p.say, p.made_at, p.tries FROM push p JOIN push_device d ON d.id = p.device_id WHERE p.due_at <= ? ORDER BY p.due_at LIMIT ?`,
 		[]any{e.Stamp(), pushesASecond}, func(rows *sql.Rows) error {
 			o := &outgoingPush{}
 			err := rows.Scan(&o.device, &o.turn, &o.topic, &o.address, &o.key, &o.secret, &o.say, &o.made, &o.tries)
 			all = append(all, o)
 			return err
 		})
+	return all, err
 }
 
 func (e *Engine) sendPush(ctx context.Context, o *outgoingPush, r *round) {

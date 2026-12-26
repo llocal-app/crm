@@ -32,10 +32,11 @@ if (keeps) addEventListener('fetch', e => {
 
 const file = async request => (await caches.match(request, { cacheName: shell })) ?? (await caches.match(request)) ?? fetch(request);
 
-// The pages opened on what is kept: only what they ask next says that nobody is signed in any more.
-const unsure = new Set();
+// The pages just opened, some on what is kept: only what they ask next says that nobody is signed in any more.
+const opened = new Set();
 
 async function page(e) {
+  opened.add(e.resultingClientId);
   const kept = (await isOpen()) && (await caches.match('/', { cacheName: shell }));
   try {
     const got = await Promise.race([e.preloadResponse.then(got => got ?? fetch(e.request)), new Promise((_, late) => kept && setTimeout(late, 5000))]);
@@ -43,7 +44,6 @@ async function page(e) {
     if (got.status === 403) e.waitUntil(shut());
     if (!kept || !down(got)) return got;
   } catch {}
-  unsure.add(e.resultingClientId);
   return kept || Response.error();
 }
 
@@ -51,8 +51,11 @@ async function page(e) {
 async function answer(e) {
   const { request } = e, got = await fetch(request).catch(() => undefined);
   if (got && !down(got)) {
-    if (path(request) === '/_llocal/me') await whose(got.clone());
-    e.waitUntil(got.status === 401 && unsure.delete(e.clientId) ? asksWho(e.clientId) : keep(request, got.clone()));
+    if (path(request) === '/_llocal/me') {
+      await whose(got.clone());
+      if (opened.delete(e.clientId) && got.status === 401) e.waitUntil(signIn(e.clientId));
+    }
+    e.waitUntil(keep(request, got.clone()));
     return got;
   }
   const kept = (await whose()) && (await caches.match(request, { cacheName: 'kept', ignoreVary: true }));
@@ -61,10 +64,9 @@ async function answer(e) {
   return new Response(kept.body, { headers: { 'Content-Type': kept.headers.get('Content-Type'), 'X-Kept': '1' } });
 }
 
-async function asksWho(id) {
-  await shut();
-  const page = await clients.get(id);
-  await page?.navigate(page.url);
+async function signIn(id) {
+  const page = await clients.get(id), { pathname, search } = new URL(page.url);
+  await page.navigate(`/_llocal/login?${new URLSearchParams({ next: pathname + search })}`);
 }
 
 addEventListener('message', e => {

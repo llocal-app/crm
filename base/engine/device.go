@@ -53,7 +53,7 @@ func (e *Engine) SaveDevice(ctx context.Context, v *Viewer, s Subscribed) (Saved
 	if !v.Present() || s.Session == "" {
 		return out, Refusing(http.StatusForbidden, i18n.T("push.whose", "Only somebody signed in at a browser is told there."))
 	}
-	return out, e.Atomic(ctx, v, func(ctx context.Context, tx *sql.Tx) error {
+	err := e.Atomic(ctx, v, func(ctx context.Context, tx *sql.Tx) error {
 		var state, address string
 		err := tx.QueryRowContext(ctx, `SELECT id, state, address FROM push_device WHERE user_id = ?1 AND (id = ?2 OR address = ?3) ORDER BY id = ?2 DESC`, v.ID, s.ID, s.Address).Scan(&out.ID, &state, &address)
 		switch {
@@ -85,16 +85,18 @@ func (e *Engine) SaveDevice(ctx context.Context, v *Viewer, s Subscribed) (Saved
 			return err
 		})
 	})
+	return out, err
 }
 
 func (e *Engine) Devices(ctx context.Context, v *Viewer) ([]Device, error) {
 	out := []Device{}
-	return out, Each(ctx, e.db, `SELECT id, browser, system_name, is_app, state = 'lost', seen_at FROM push_device WHERE user_id = ? AND state <> 'removed' ORDER BY seen_at DESC, id DESC`, []any{v.Self()}, func(rows *sql.Rows) error {
+	err := Each(ctx, e.db, `SELECT id, browser, system_name, is_app, state = 'lost', seen_at FROM push_device WHERE user_id = ? AND state <> 'removed' ORDER BY seen_at DESC, id DESC`, []any{v.Self()}, func(rows *sql.Rows) error {
 		var d Device
 		err := rows.Scan(&d.ID, &d.Browser, &d.System, &d.IsApp, &d.IsLost, &d.SeenAt)
 		out = append(out, d)
 		return err
 	})
+	return out, err
 }
 
 // RemoveDevice keeps its row until the browser hears of it, or it would save itself again.
