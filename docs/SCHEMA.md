@@ -3223,14 +3223,16 @@ CREATE TABLE bond_news (
   became      INTEGER,                       -- became: the record it was merged into
   cause       TEXT NOT NULL DEFAULT '',      -- what set it off, if a linked app's call did
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at))
-) STRICT;
+, tries       INTEGER NOT NULL DEFAULT 0, wait_until TEXT CHECK (wait_until IS strftime('%Y-%m-%dT%H:%M:%SZ', wait_until))) STRICT;   -- how often it was refused, and until when it waits
 CREATE INDEX bond_news_app ON bond_news (app, id);
+CREATE INDEX bond_news_of ON bond_news (app, kind, ref, id);
 CREATE UNIQUE INDEX bond_news_changed ON bond_news (app, about, kind, ref) WHERE did = 'changed';
 
 -- Whatever deletes a record outright, whoever holds the other half of its bonds is told.
 CREATE TRIGGER bond_deleted AFTER DELETE ON bond WHEN OLD.gone_at IS NULL BEGIN
   INSERT INTO bond_news (app, object, about, kind, ref, did, created_at) VALUES (OLD.app, OLD.object, OLD.record_id, OLD.kind, OLD.ref, 'gone', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
-  INSERT INTO job (kind, about, run_at) VALUES ('bond_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) ON CONFLICT (kind, about) DO NOTHING;
+  INSERT INTO job (kind, about, run_at) VALUES ('bond_news', OLD.app, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
+    ON CONFLICT (kind, about) DO UPDATE SET run_at = iif(progress ->> 'shut' > 0, run_at, min(run_at, excluded.run_at));
 END;
 ```
 
@@ -3252,11 +3254,13 @@ END;
 - **What crosses goes in order.** A write that touches a bound record leaves a row in `bond_news`,
   and a job tells the other app, as this app with nobody there: how the record stands (`changed`), that
   it is parted or deleted (`gone`, which a trigger sees to however the record goes), merged into
-  another (`became`), or words written for that side (`said`), which arrive as a note. Several changes
-  not told yet are one. An app that doesn't answer, or isn't linked just then, is told later: for 30
-  days. What it answers and refuses is tried three times more and then dropped, so that the rest is told.
+  another (`became`), or words written for the app they name (`said`), which arrive as a note. Several
+  changes not told yet are one. An app that doesn't answer, or isn't linked just then, is told later: for
+  30 days. What it answers and refuses waits by itself (`wait_until`), with only what came after it of the
+  same two records, is tried three times more and then dropped.
 - Only a person's own press makes a bond, and both apps must let them. News of one that isn't known
-  is answered so, and the teller marks its half `gone_at`. A bond that is gone counts nowhere, and is
+  is answered so, and the teller marks its half `gone_at`; an app that says it knows no such bonds, as an
+  older version does, changes nothing by it. A bond that is gone counts nowhere, and is
   deleted after 30 days; those who could read the record there are told that it is gone.
 - `cause` is what set the news off, where a linked app's own call did: it goes along on the call, so
   two apps that set each other off are stopped.

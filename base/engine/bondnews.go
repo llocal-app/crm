@@ -5,12 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	"llocal.app/kit"
 
@@ -96,31 +93,19 @@ func (w *Work) tellLater(what []any, where string, args ...any) error {
 	if len(w.e.bonds) == 0 || w.Hushed() {
 		return nil
 	}
-	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO bond_news (did, words, by_name, became, cause, created_at, app, object, about, kind, ref)
+	var apps []string
+	err := Each(w.Ctx, w.Tx, `INSERT INTO bond_news (did, words, by_name, became, cause, created_at, app, object, about, kind, ref)
 		SELECT ?, ?, ?, ?, ?, ?, b.app, b.object, b.record_id, b.kind, b.ref FROM bond b JOIN record r ON r.id = b.record_id WHERE `+where+`
-		ON CONFLICT (app, about, kind, ref) WHERE did = 'changed' DO UPDATE SET cause = coalesce(nullif(excluded.cause, ''), cause)`,
-		append(append(what, kit.Cause(w.Ctx), w.Now), args...)...)
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil
-	}
-	for _, app := range w.e.boundApps() {
-		if err := w.e.Queue(w.Ctx, w.Tx, "bond_news", app, w.e.Now()); err != nil {
+		ON CONFLICT (app, about, kind, ref) WHERE did = 'changed' DO UPDATE SET cause = coalesce(nullif(excluded.cause, ''), cause), tries = 0, wait_until = NULL RETURNING app`,
+		append(append(what, kit.Cause(w.Ctx), w.Now), args...), func(rows *sql.Rows) error {
+			var app string
+			err := rows.Scan(&app)
+			if !slices.Contains(apps, app) {
+				apps = append(apps, app)
+			}
 			return err
-		}
-	}
-	return nil
-}
-
-func (e *Engine) boundApps() (apps []string) {
-	for _, b := range e.bonds {
-		if !slices.Contains(apps, b.App) {
-			apps = append(apps, b.App)
-		}
-	}
-	return apps
+		})
+	return CmpErr(err, w.toldSoon("bond_news", apps))
 }
 
 func (e *Engine) bonding() {
@@ -138,33 +123,20 @@ func (e *Engine) bonding() {
 }
 
 func (e *Engine) tellLinked(ctx context.Context, j *Job) error {
-	for until := time.Now().Add(Slice); time.Now().Before(until); {
-		var id int64
+	return e.inTurn(ctx, j, "bond_news", func() ([]int64, int64, func() error, error) {
+		var id, tries int64
 		var cause string
 		n := News{}
-		err := e.db.QueryRowContext(ctx, `SELECT id, kind, ref, object, about, did, words, by_name, coalesce(became, 0), cause FROM bond_news WHERE app = ? ORDER BY id LIMIT 1`, j.About).
-			Scan(&id, &n.Object, &n.ID, &n.Kind, &n.From, &n.Did, &n.Words, &n.By, &n.Now, &cause)
-		if err == sql.ErrNoRows {
-			j.Done = true
-			return nil
-		} else if err != nil {
-			return err
+		// What comes later of the same two records waits for what came before.
+		err := e.db.QueryRowContext(ctx, `UPDATE bond_news SET `+takenUp+` WHERE id = (SELECT n.id FROM bond_news n WHERE n.app = ?1 AND (n.wait_until IS NULL OR n.wait_until <= ?2)
+			AND NOT EXISTS (SELECT 1 FROM bond_news b WHERE b.app = n.app AND b.kind = n.kind AND b.ref = n.ref AND b.id < n.id AND n.about IN (b.about, b.became)) ORDER BY n.id LIMIT 1)
+			RETURNING id, tries, kind, ref, object, about, did, words, by_name, coalesce(became, 0), cause`, j.About, e.Stamp()).
+			Scan(&id, &tries, &n.Object, &n.ID, &n.Kind, &n.From, &n.Did, &n.Words, &n.By, &n.Now, &cause)
+		if err != nil {
+			return nil, 0, nil, Ignore(err, sql.ErrNoRows)
 		}
-		// What it refuses each time is dropped, so that the rest is told.
-		err = e.tell(kit.WithCause(ctx, cause), j.About, n)
-		var no *Error
-		refused := errors.As(err, &no) && (no.Status == http.StatusLoopDetected || no.Status == http.StatusBadRequest || no.Status == AnsweredNo && j.Progress["tries"] >= 3)
-		if err != nil && !refused {
-			j.Progress["tries"]++
-			j.Next = e.Now().Add(min(time.Minute<<min(j.Progress["tries"], 6), time.Hour))
-			return nil
-		}
-		j.Progress["tries"] = 0
-		if _, err := e.db.ExecContext(ctx, `DELETE FROM bond_news WHERE id = ?`, id); err != nil {
-			return err
-		}
-	}
-	return nil
+		return []int64{id}, tries, func() error { return e.tell(kit.WithCause(ctx, cause), j.About, n) }, nil
+	})
 }
 
 func (e *Engine) tell(ctx context.Context, app string, n News) error {
@@ -181,11 +153,12 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	if err != nil {
 		return err
 	}
-	var heard struct {
-		Known bool `json:"is_bound"`
-	}
-	if err := json.Unmarshal([]byte(said), &heard); err != nil || heard.Known || ended {
+	var heard Hearing
+	if err := json.Unmarshal([]byte(said), &heard); err != nil || heard.Bound || ended {
 		return err
+	}
+	if !heard.Known {
+		return &Error{Status: AnsweredNo, Text: app + " knows no such bond"}
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
 		w.Events = append(w.Events, Event{n.Kind, of}, Event{Object: "bond"})
@@ -193,18 +166,26 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 	})
 }
 
-func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (known bool, err error) {
+// Hearing is what an app says to news: that the two are bound, or that it knows of such bonds and this is none any more. One
+// that says neither, as a version from before them does, has said nothing of it.
+type Hearing struct {
+	Bound bool `json:"is_bound"`
+	Known bool `json:"is_known,omitempty"`
+}
+
+func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (heard Hearing, err error) {
 	b, err := e.bond(n.Object, app, n.Kind)
 	if err != nil {
-		return false, nil
+		return Hearing{}, nil
 	}
-	return known, e.Write(ctx, v, func(w *Work) error {
+	heard.Known = true
+	return heard, e.Write(ctx, v, func(w *Work) error {
 		var id int64
 		var gone, binned bool
 		h := Heard{Record: n.ID, Did: n.Did}
 		err := w.Tx.QueryRowContext(w.Ctx, `SELECT b.id, b.tone, b.is_over, b.gone_at IS NOT NULL, r.deleted_at IS NOT NULL FROM bond b JOIN record r ON r.id = b.record_id WHERE b.record_id = ? AND b.app = ? AND b.kind = ? AND b.ref = ?`, n.ID, app, n.Kind, n.From).
 			Scan(&id, &h.Was.Tone, &h.Was.Over, &gone, &binned)
-		if known = err == nil; err != nil {
+		if heard.Bound = err == nil; err != nil {
 			return Ignore(err, sql.ErrNoRows)
 		}
 		ended, whose := n.Did == newsGone || n.Did == newsParted, strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·")

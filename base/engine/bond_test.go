@@ -69,9 +69,7 @@ func (l *wire) call(ctx context.Context, v *Viewer, tool string, args any) (stri
 	case tool == "bind_record":
 		out, err = l.to.TakeBond(ctx, v, l.from, in.Object, in.ID, in.Kind, in.From, in.Stand, "en")
 	case tool == "hear_bound":
-		var known bool
-		known, err = l.to.HearBond(ctx, v, l.from, in.News)
-		out = map[string]bool{"is_bound": known}
+		out, err = l.to.HearBond(ctx, v, l.from, in.News)
 	case tool == "list_link_tools":
 		out = []ToolThere{{Name: "add", Title: "Add", Args: []ArgThere{{Name: "object", Needed: true}, {Name: "name", Needed: true}}}}
 	case tool == "add":

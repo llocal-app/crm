@@ -154,3 +154,79 @@ func TestWhatIsSaidForOneLinkedAppGoesToNoOther(t *testing.T) {
 		t.Errorf("of notes that were refused the linked apps heard %q", got)
 	}
 }
+
+func TestWhatOneAppRefusesHoldsUpNothingElse(t *testing.T) {
+	e, k, at := newKin(t)
+	ctx, ada := t.Context(), &Viewer{ID: 1, Name: "Ada", Admin: true}
+	var boats []int64
+	for there := range int64(6) {
+		id, err := e.Create(ctx, ada, "boat", map[string]any{"name": fmt.Sprint("Boat ", there)})
+		if err == nil {
+			_, err = e.Bind(ctx, ada, "boat", id, "yard", "chore", there)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		boats = append(boats, id)
+	}
+	refuses := func(status int, only ...float64) func(string, string, map[string]any) (any, error) {
+		return func(_, tool string, sent map[string]any) (any, error) {
+			if tool == "hear_bound" && (len(only) == 0 || slices.Contains(only, sent["id"].(float64))) {
+				return nil, &Error{Status: status, Text: "no"}
+			}
+			return nil, nil
+		}
+	}
+	gone := func() (n int) {
+		if err := e.db.QueryRow(`SELECT count(*) FROM bond WHERE gone_at IS NOT NULL`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, x := range []struct {
+		does   string
+		answer func(app, tool string, sent map[string]any) (any, error)
+		after  time.Duration
+		want   string
+	}{
+		{"one too many", refuses(429, 1), 0, "yard changed 0, yard changed 2, yard changed 3, yard changed 4, yard changed 5"},
+		{"and soon after", nil, 3 * time.Minute, "yard changed 1"},
+		{"one it won't take", refuses(AnsweredNo, 0), 0, "yard changed 1, yard changed 2, yard changed 3, yard changed 4, yard changed 5"},
+		{"and once it does", nil, 3 * time.Minute, "yard changed 0"},
+		{"all too many", refuses(429), 0, ""},
+		{"and a minute on", nil, time.Minute, "yard changed 3, yard changed 4, yard changed 5"},
+		{"and the first of them", nil, time.Minute, "yard changed 0, yard changed 1, yard changed 2"},
+		{"an app that is away", refuses(502), 0, ""},
+		{"and back", nil, 5 * time.Minute, "yard changed 0, yard changed 1, yard changed 2, yard changed 3, yard changed 4, yard changed 5"},
+		{"one from before it knew of these", func(_, tool string, sent map[string]any) (any, error) {
+			if tool == "hear_bound" {
+				return map[string]bool{"is_bound": false}, nil
+			}
+			return nil, nil
+		}, 0, "yard changed 0, yard changed 1, yard changed 2, yard changed 3, yard changed 4, yard changed 5"},
+	} {
+		if k.answer = x.answer; x.after == 0 {
+			for _, id := range boats {
+				if err := e.Update(ctx, ada, "boat", id, map[string]any{"name": x.does}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		*at = at.Add(x.after)
+		workOff(t, e)
+		if got := k.heard(); got != x.want {
+			t.Errorf("%s: it heard %q; want %q", x.does, got, x.want)
+		}
+		if n := gone(); n != 0 {
+			t.Errorf("%s: %d bonds are taken to be gone", x.does, n)
+		}
+	}
+	k.answer = func(_, tool string, _ map[string]any) (any, error) {
+		return map[string]bool{"is_bound": false, "is_known": true}, nil
+	}
+	*at = at.Add(time.Hour)
+	workOff(t, e)
+	if n := gone(); n != 6 {
+		t.Errorf("told that none is bound there any more, %d of 6 bonds are gone", n)
+	}
+}
