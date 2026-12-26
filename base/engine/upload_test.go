@@ -246,3 +246,14 @@ func TestNobodyTakesTheLastOfTheDisk(t *testing.T) {
 type readerFunc func([]byte) (int, error)
 
 func (f readerFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestAMoveTooLargeForItsPlanIsToldOfOneItFits(t *testing.T) {
+	for _, x := range []struct {
+		disk, need int64
+		want       string
+	}{{1 << 30, 3 << 30, "basic"}, {1 << 30, 12 << 30, "larger"}, {10 << 30, 12 << 30, "larger"}} {
+		if got := planFor(x.disk, x.need); got != x.want {
+			t.Errorf("%d GB needed on a disk of %d GB: %s; want %s", x.need>>30, x.disk>>30, got, x.want)
+		}
+	}
+}

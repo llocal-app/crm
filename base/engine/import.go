@@ -245,14 +245,22 @@ func (e *Engine) roomFor(need int64, what string) error {
 		return err
 	}
 	if need > free {
-		return Refusing(400, i18n.T("import.room", "{what, select, take {Taking this file in} read {Reading this bundle} other {Pulling}} needs about {need}, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 20 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "what", what, "need", Bytes(need), "free", Bytes(free), "plan", e.plan(need)))
+		return Refusing(400, i18n.T("import.room", "{what, select, take {Taking this file in} read {Reading this bundle} other {Pulling}} needs about {need}, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 10 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "what", what, "need", Bytes(need), "free", Bytes(free), "plan", e.plan(need)))
 	}
 	return nil
 }
 
 func (e *Engine) plan(need int64) string {
 	var disk syscall.Statfs_t
-	if syscall.Statfs(e.Data.Name(), &disk) == nil && int64(disk.Blocks)*int64(disk.Bsize) <= 1200<<20 && need < 19<<30 {
+	if syscall.Statfs(e.Data.Name(), &disk) != nil {
+		return "larger"
+	}
+	return planFor(int64(disk.Blocks)*int64(disk.Bsize), need)
+}
+
+// planFor is what to say of a disk too small: basic where it is Basic's and what is needed fits in Pro's 10 GB.
+func planFor(disk, need int64) string {
+	if disk <= 1200<<20 && need < 9<<30 {
 		return "basic"
 	}
 	return "larger"

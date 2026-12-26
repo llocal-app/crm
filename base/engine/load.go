@@ -64,7 +64,7 @@ func (e *Engine) LoadImport(ctx context.Context, v *Viewer, id int64, dry, flows
 		return nil, err
 	}
 	if !dry && plan.Need > plan.Free {
-		return nil, Refusing(400, i18n.T("import.move_room", "This move needs about {need} on disk, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 20 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "need", Bytes(plan.Need), "free", Bytes(plan.Free), "plan", e.plan(plan.Need)))
+		return nil, Refusing(400, i18n.T("import.move_room", "This move needs about {need} on disk, and {free} is free. {plan, select, basic {Basic holds 1 GB: move {app} to Pro, which holds 10 GB, at llocal, then try again.} other {Make room (the Recycle Bin, old files), or move {app} to a larger plan at llocal, then try again.}}", "need", Bytes(plan.Need), "free", Bytes(plan.Free), "plan", e.plan(plan.Need)))
 	}
 	if r.IsPull {
 		for _, begin := range e.beginning {
