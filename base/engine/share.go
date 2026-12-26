@@ -254,23 +254,28 @@ func (e *Engine) ThingsCalled(ctx context.Context, v *Viewer, keep func(name str
 			return nil, err
 		}
 		for _, id := range ids {
-			if t.Of != nil {
-				_, opens, err := t.Of(ctx, id)
-				if err != nil {
-					return nil, err
-				}
-				if opens != nil {
-					if may, err := opens(v); err != nil {
-						return nil, err
-					} else if !may {
-						continue
-					}
-				}
+			if _, may, err := e.within(ctx, v, t, id); err != nil {
+				return nil, err
+			} else if !may {
+				continue
 			}
 			out = append(out, CalledThing{t, id, called[id], strings.ReplaceAll(t.Page, "{id}", strconv.FormatInt(id, 10))})
 		}
 	}
 	return out, nil
+}
+
+// within is what a thing is part of, and whether somebody may open that.
+func (e *Engine) within(ctx context.Context, v *Viewer, t Thing, id int64) (name string, may bool, err error) {
+	if t.Of == nil {
+		return "", true, nil
+	}
+	name, opens, err := t.Of(ctx, id)
+	if err != nil || opens == nil {
+		return name, err == nil, err
+	}
+	may, err = opens(v)
+	return name, may, err
 }
 
 func (e *Engine) Thing(ctx context.Context, v *Viewer, kind string, id int64) (*Standing, error) {

@@ -65,9 +65,13 @@ func (w *Work) remember(ch *Change, changed []*Field) error {
 		if (f.Type == "long_text" || f.Type == "rich_text") && !filling && !w.e.traits[ch.Object.Name].History {
 			before, after = nil, nil
 		}
-		if err := w.Exec(`INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			ch.ID, f.ID, before, after, w.Now, w.Me(), w.Through()); err != nil {
+		var line int64
+		if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO field_history (record_id, field_id, old_value, new_value, changed_at, changed_by, through) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			ch.ID, f.ID, before, after, w.Now, w.Me(), w.Through()).Scan(&line); err != nil {
 			return err
+		}
+		if ch.line == 0 || f.Type == "stage" {
+			ch.line = line
 		}
 	}
 	for _, name := range w.e.traits[ch.Object.Name].Spans {

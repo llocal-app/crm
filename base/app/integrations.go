@@ -25,7 +25,7 @@ import (
 )
 
 var machineAt = []string{
-	"GET /api/describe", "GET /api/search", "GET /api/openapi",
+	"GET /api/describe", "GET /api/search", "GET /api/cards", "GET /api/openapi",
 	"GET /api/records/{object}", "POST /api/records/{object}", "POST /api/records/{object}/upsert", "POST /api/records/{object}/bulk",
 	"GET /api/records/{object}/{id}", "PATCH /api/records/{object}/{id}", "DELETE /api/records/{object}/{id}",
 	"GET /api/records/{object}/{id}/related", "GET /api/records/{object}/{id}/history",

@@ -394,6 +394,12 @@ type Spoken struct {
 func (e *Engine) Spoken(step func(*Work, Spoken) error) { e.spoken = append(e.spoken, step) }
 
 func (w *Work) spokenOf(s Spoken) error {
+	// Of words kept to some, those they are kept from aren't even told that there are any.
+	if s.Audience == "" {
+		if err := w.watchers(map[bool]string{true: "said", false: "changed"}[s.Did == "written"], s.Item, `c.record_id IN (`+Ints(s.Records)+`)`); err != nil {
+			return err
+		}
+	}
 	for _, step := range w.e.spoken {
 		if err := step(w, s); err != nil {
 			return err

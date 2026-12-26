@@ -50,6 +50,8 @@ type End struct {
 
 type Introduction struct {
 	Reads []string
+	// Facts are the fields a card of one gives, where the first two of its page don't say the most.
+	Facts []string
 	Says  func(row map[string]any, lang string) LinkedRecord
 	Notes func(ctx context.Context, v *Viewer, all []LinkedRecord, lang string) error
 }

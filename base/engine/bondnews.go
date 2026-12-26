@@ -110,12 +110,15 @@ func (w *Work) tellLater(what []any, where string, args ...any) error {
 
 func (e *Engine) bonding() {
 	e.Handle("bond_news", e.tellLinked)
+	e.Handle("card_news", e.tellCards)
 	e.Repeat("bond_trim", func(ctx context.Context, j *Job) error {
 		j.Next = e.Tonight()
 		return e.Write(ctx, nil, func(w *Work) error {
 			old := e.Now().AddDate(0, 0, -30).UTC().Format(Stamp)
-			if err := CmpErr(w.Exec(`DELETE FROM bond WHERE gone_at < ?`, old), w.Exec(`DELETE FROM bond_news WHERE created_at < ?`, old)); err != nil {
-				return err
+			for _, stale := range []string{`DELETE FROM bond WHERE gone_at < ?`, `DELETE FROM bond_news WHERE created_at < ?`, `DELETE FROM card_news WHERE created_at < ?`} {
+				if err := w.Exec(stale, old); err != nil {
+					return err
+				}
 			}
 			return w.Exec(`DELETE FROM bond_reader WHERE bond_id IN (SELECT id FROM bond WHERE gone_at IS NULL AND NOT (` + e.asked() + `))`)
 		})
@@ -158,7 +161,7 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 		return err
 	}
 	if !heard.Known {
-		return &Error{Status: AnsweredNo, Text: app + " knows no such bond"}
+		return &Error{Status: AnsweredNo}
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
 		w.Events = append(w.Events, Event{n.Kind, of}, Event{Object: "bond"})

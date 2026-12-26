@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"maps"
+	"net/url"
 	"slices"
 	"sync/atomic"
 
@@ -80,6 +81,9 @@ type registry struct {
 
 	bonds         []*Bond
 	introductions map[string]Introduction
+	pages         []func(ctx context.Context, at *url.URL) (string, int64, error)
+	cardNews      []func(w *Work, from Sibling, news []CardNews) error
+	showsCards    func(ctx context.Context, v *Viewer, address string) bool
 }
 
 // Unsaid is what a choice of a field means where nothing says: one that came in by a move, before an Admin does.
@@ -95,7 +99,7 @@ func newRegistry() registry {
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "connection": false, "same": false, "bond": false},
 		setupTables: slices.Clone(setupTables), roads: map[string][]Road{"notice": {ByNoticeBox, BySharedBox}, "report": {ByNoticeBox, BySharedBox}}, units: map[string]string{}, earned: map[string]string{},
-		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, unsaid: map[string]func(Value) string{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, introductions: map[string]Introduction{}, many: func(context.Context, *Viewer) error { return nil },
+		stageKinds: map[string]define.Kind{"open": define.Open}, things: map[string]Thing{}, reports: map[string]ReportKind{}, approved: map[string]func(*Work, Decision) error{}, unsaid: map[string]func(Value) string{}, gadgets: map[string]Gadget{}, queries: map[string]AsQuery{}, scoped: map[string]Scope{}, introductions: map[string]Introduction{}, showsCards: func(context.Context, *Viewer, string) bool { return false }, many: func(context.Context, *Viewer) error { return nil },
 		watching: func(w *Work, object string, record int64) error { _, _, err := w.Mine(object, record); return err },
 	}
 }

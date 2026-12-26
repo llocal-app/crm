@@ -7,11 +7,8 @@ import (
 )
 
 func (e *Engine) PageOf(ctx context.Context, v *Viewer, record int64) (string, error) {
-	var object string
-	err := e.db.QueryRowContext(ctx, `SELECT o.name FROM record r JOIN _object o ON o.id = r.object_id WHERE r.id = ?`, record).Scan(&object)
-	if err == sql.ErrNoRows {
-		return "", nil
-	} else if err != nil {
+	object, err := e.kindOf(ctx, record)
+	if err != nil || object == "" {
 		return "", err
 	}
 	if _, err := e.Get(ctx, v, object, record, []string{"id"}); TurnedDown(err) {

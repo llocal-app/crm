@@ -25,6 +25,7 @@ type Change struct {
 	Viewer  *Viewer
 	Work    *Work
 	input   map[string]any
+	line    int64 // of the history it left, that of its stage before any other
 	Event   string
 
 	problems []FieldError
@@ -635,6 +636,9 @@ func (w *Work) settle(ch *Change) error {
 		return err
 	}
 	if !ch.New {
+		if err := w.movedOn(ch, changed); err != nil {
+			return err
+		}
 		if err := w.watch(o, ch.ID, ch.Values); err != nil {
 			return err
 		}
@@ -737,6 +741,9 @@ func (w *Work) rollUp() error {
 				return err
 			}
 			w.Events = append(w.Events, Event{o.Name, st.parent})
+			if err := w.watchers("changed", 0, `c.record_id = ?`, st.parent); err != nil {
+				return err
+			}
 			if len(o.rollups) == 0 {
 				continue
 			}
@@ -942,7 +949,7 @@ func (w *Work) Delete(object string, id int64) error {
 		level = next
 	}
 	w.Events = append(w.Events, Event{o.Name, id})
-	if err := w.relayGone(id); err != nil {
+	if err := CmpErr(w.relayGone(id), w.watchers("gone", 0, `r.id = ? OR r.deleted_with_id = ?`, id, id)); err != nil {
 		return err
 	}
 	if err := w.started(&Change{Object: o, ID: id, Old: old, Values: old, Event: "deleted"}); err != nil {
@@ -989,7 +996,8 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 		if err := w.hangs(o, row); err != nil {
 			return err
 		}
-		if err := w.relay("changed", `r.id = ? OR r.deleted_with_id = ?`, id, id); err != nil {
+		const those = `r.id = ? OR r.deleted_with_id = ?`
+		if err := CmpErr(w.relay("changed", those, id, id), w.watchers("changed", 0, those, id, id)); err != nil {
 			return err
 		}
 		back := map[*Object][]int64{}

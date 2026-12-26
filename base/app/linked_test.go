@@ -45,6 +45,11 @@ func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 		{"POST", "/api/records/boat", map[string]any{"values": map[string]any{"name": "Gull"}}, "403 403 403 403"},
 		{"GET", "/api/catalog", nil, "200 200 200 403"},
 		{"POST", "/api/linked/sight", map[string]any{}, "200 200 200 403"},
+		{"GET", "/api/cards?addresses=/o/boat/1", nil, "200 200 200 200"},
+		{"GET", "/api/cards/people?address=/o/boat/1", nil, "403 403 200 403"},
+		{"POST", "/api/cards/watch", map[string]any{"address": "/o/boat/1", "on": true}, "403 403 200 200"},
+		{"POST", "/api/cards/heard", map[string]any{"news": []any{}}, "403 403 403 404"},
+		{"POST", "/api/linked/act", map[string]any{"address": "https://yard.example/1", "act": map[string]any{"tool": "add"}}, "404 404 404 403"},
 	} {
 		var got []string
 		for _, header := range callers {
@@ -57,6 +62,13 @@ func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 	}
 	if said := h.tool(bo, "search", map[string]any{"q": "ter"}); !strings.Contains(said, `\"title\":\"Tern\"`) || !strings.Contains(said, `\"address\":\"/o/boat/1\"`) {
 		t.Errorf("the search other apps ask: %s", said)
+	}
+	const tern = `[{"address":"https://harbor.example.llocal.app/o/boat/1","kind":"Boat","key":"","title":"Tern","status":"","tone":"","whose":{"id":"a","name":"Ada"},"facts":[],"acts":[{"tool":"add_note","title":"Add a note","args":{"id":1,"object":"boat"},"asks":[{"name":"body","title":"Note","kind":"words","values":[]}]}]},null]`
+	if _, said := h.try(bo, "", "GET", "/api/cards?addresses=/o/boat/1&addresses=/o/boat/2", callers[2], nil); strings.TrimSpace(said) != tern {
+		t.Errorf("a card, and one there isn't: %s", said)
+	}
+	if _, said := h.try(bo, "", "GET", "/api/cards/people?address=/o/boat/1&ids=b&ids=c&ids=nobody", callers[2], nil); !strings.Contains(said, `"people":[{"id":"a","name":"Ada","why":"owner"}],"reads":["b","c"]`) {
+		t.Errorf("who is on a boat: %s", said)
 	}
 	if _, said := h.try(bo, "", "GET", "/api/bound/tools", callers[3], nil); !strings.Contains(said, "create_record") || strings.Contains(said, "find_records") || strings.Contains(said, "bound") || strings.Contains(said, "flow") {
 		t.Errorf("what a linked app's flows may do here: %s", said)
