@@ -4,13 +4,15 @@ import type { Meaning } from '../marks/marks-shell';
 import { Doc, DocNode, fromText } from './doc';
 import { Drafts, Held, Kept } from './drafts';
 import { LineWrite } from './line-write';
-import type { Put } from './paste';
+import type { Puts } from './paste';
 import { Read } from './read';
 
 export interface Found { key: string; label: string; typed?: string; glyph?: Meaning; person?: string; team?: boolean; emoji?: string; puts: string | DocNode; of?: unknown }
 export interface Picker { sign: '@' | '#' | ':' | '/'; find: (words: string) => Found[] | Promise<Found[]>; draw?: Type<unknown> }
 export interface Adding { key: string; label: string; glyph: Meaning; run: () => void }
 export interface Later { key: string; label: string; glyph: Meaning; run: (sent: Sent) => void }
+/** What was pasted, where that is many lines. Back takes it out of the box again. */
+export interface Pasted { text: string; language: string; back: () => void }
 export interface Sent { doc: Doc; plain: string; files: Held[]; went: (it?: boolean) => void }
 
 // The box itself comes beside the page: asked for as soon as a page that has one is read, not once it is drawn.
@@ -37,8 +39,8 @@ interface Box { begin(early: Early | undefined, focus: boolean): void; go(): voi
       </div>
     }
     @defer (on immediate) {
-      <app-line-write #w [kept]="kept()" [place]="draft()" [placeholder]="placeholder()" [label]="label() || placeholder()" [pickers]="pickers()" [put]="put()" [adds]="adds()" [later]="later()" [sends]="sends()" [most]="most()"
-        (typed)="typed($event)" (send)="send.emit($event)" (typing)="typing.emit()" (stands)="stands = true; begin()"><ng-content select="[above]" ngProjectAs="[above]" /><ng-content /><ng-content select="[under]" ngProjectAs="[under]" /></app-line-write>
+      <app-line-write #w [kept]="kept()" [place]="draft()" [placeholder]="placeholder()" [label]="label() || placeholder()" [pickers]="pickers()" [put]="put()" [adds]="adds()" [later]="later()" [sends]="sends()" [most]="most()" [draws]="draws()"
+        (typed)="typed($event)" (send)="send.emit($event)" (typing)="typing.emit()" (pasted)="pasted.emit($event)" (stands)="stands = true; begin()"><ng-content select="[above]" ngProjectAs="[above]" /><ng-content /><ng-content select="[under]" ngProjectAs="[under]" /></app-line-write>
     } @error {
       <p class="field-error" role="alert">{{ t('editor.not_loaded', 'The editor didn’t load. Check your connection, then open this again.') }}</p>
     }
@@ -50,7 +52,9 @@ export class Line {
   readonly pickers = input<Picker[]>([]);
   readonly draft = input('');
   readonly value = input<Doc>();
-  readonly put = input<(file: File, whole?: boolean) => Promise<Put>>();
+  readonly put = input<Puts>();
+  /** How a file that is no picture is drawn while it waits: a component that takes it as `held`. */
+  readonly draws = input<Type<unknown>>();
   readonly adds = input<Adding[]>([]);
   readonly later = input<Later[]>([]);
   readonly enter = input<'sends' | 'breaks'>('sends');
@@ -58,6 +62,8 @@ export class Line {
   readonly most = input(40_000);
   readonly send = output<Sent>();
   readonly typing = output();
+  /** Many lines were pasted, and, as undefined, that something was typed since. */
+  readonly pasted = output<Pasted | undefined>();
   protected readonly t = t;
   private readonly drafts = inject(Drafts);
   private readonly early = viewChild<ElementRef<HTMLTextAreaElement>>('early');

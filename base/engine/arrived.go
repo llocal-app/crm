@@ -319,8 +319,15 @@ func (l *loader) keptTo(w *Work, said string) (audience any, refused string, err
 	return nil, i18n.T("import.kept_to", "Kept to {name} ({kind, lower}), which isn't here, and without it everyone would read it.", "name", name, "kind", what.String()).String(), nil
 }
 
-// fetched is a file from the address a line gives, which is nobody's inside.
-func (e *Engine) fetched(ctx context.Context, address string) (io.ReadCloser, error) {
+// Fetch asks for what is at an address, which is nobody's inside, and gives the answer as it came, also where that is to go elsewhere.
+// Whoever asks shuts its body.
+func (e *Engine) Fetch(ctx context.Context, address string) (*http.Response, error) {
+	client := e.client()
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return e.fetch(ctx, client, address)
+}
+
+func (e *Engine) fetch(ctx context.Context, client *http.Client, address string) (*http.Response, error) {
 	u, err := e.address(ctx, address)
 	if err != nil {
 		return nil, err
@@ -330,15 +337,23 @@ func (e *Engine) fetched(ctx context.Context, address string) (io.ReadCloser, er
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "llocal-"+e.App)
-	client := e.client()
 	client.Timeout = 2 * time.Minute
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, Refusing(502, i18n.T("import.no_answer", "{host} didn’t send it.", "host", u.Host))
 	}
+	return resp, nil
+}
+
+// fetched is a file from the address a line gives.
+func (e *Engine) fetched(ctx context.Context, address string) (io.ReadCloser, error) {
+	resp, err := e.fetch(ctx, e.client(), address)
+	if err != nil {
+		return nil, err
+	}
 	if resp.StatusCode != http.StatusOK || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 		resp.Body.Close()
-		return nil, Refusing(502, i18n.T("import.not_given", "{host} asks for a sign-in to give it.", "host", u.Host))
+		return nil, Refusing(502, i18n.T("import.not_given", "{host} asks for a sign-in to give it.", "host", resp.Request.URL.Host))
 	}
 	return resp.Body, nil
 }

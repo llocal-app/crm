@@ -7,15 +7,15 @@ import { smallAt } from '../pictures/picture';
 import type { Doc } from './doc';
 import type { Put } from './paste';
 
-/** Given is the file as it was picked, while this page is the one it was picked on. */
-export interface Held { name: string; seen?: string; put: Promise<Put>; got: Signal<Put | undefined>; given?: File }
+/** Given is the file as it was picked, while this page is the one it was picked on. Part is how much of it is there, and failed that it didn't come: again has it sent anew. */
+export interface Held { name: string; seen?: string; put: Promise<Put>; got: Signal<Put | undefined>; given?: File; part: Signal<number>; failed: Signal<boolean>; again?: () => void }
 export interface Kept { doc: Doc; files: Held[] }
 interface Said { doc: Doc; files: Put[] }
 
 const pause = 3000;
 const said = ({ doc, files }: Kept) => ({ doc, files: files.flatMap(f => { const got = f.got(); return got ? [{ file: got.file, name: got.name, shown: got.shown }] : []; }) });
 const same = (a: Kept, b: Kept) => JSON.stringify(said(a)) === JSON.stringify(said(b));
-const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? smallAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put) });
+const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? smallAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put), part: signal(1), failed: signal(false) });
 const kept = ({ doc, files }: Said): Kept => ({ doc, files: files.map(held) });
 const without = <T>(all: Map<string, T>, place: string) => new Map([...all].filter(([at]) => at !== place));
 

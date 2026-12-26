@@ -295,7 +295,7 @@ func (e *Engine) whole(ctx context.Context, v *Viewer, u *Upload) (*Upload, erro
 	got := &FileInfo{Record: u.record, Name: u.name, Size: u.Size, Type: mediaOf(head[:n]), At: e.Stamp(), sha: hex.EncodeToString(sum.Sum(nil))}
 	got.Inline = Inline(got.Type)
 	err = e.putOn(ctx, v, u.object, got, part, u.draft, func(w *Work) error {
-		return CmpErr(w.pictured(got, u.of), w.Exec(`UPDATE upload SET file_id = ?, picture = NULL WHERE id = ?`, got.ID, u.ID))
+		return CmpErr(w.Pictured(got, u.of), w.Exec(`UPDATE upload SET file_id = ?, picture = NULL WHERE id = ?`, got.ID, u.ID))
 	})
 	u.File = got
 	return u, err

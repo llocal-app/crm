@@ -20,7 +20,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -107,11 +106,24 @@ const pictures = 4
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
 
+// Sound says that a page plays the file, and draws nothing of it.
+func Sound(kind string) bool { return strings.HasPrefix(kind, "audio/") }
+
 func mediaOf(head []byte) string {
-	if len(head) > 10 && string(head[4:10]) == "ftypqt" {
-		return "video/quicktime"
-	}
+	at := func(from int, says string) bool { return len(head) >= from && strings.HasPrefix(string(head[from:]), says) }
 	kind, _, _ := mime.ParseMediaType(http.DetectContentType(head))
+	switch {
+	case at(4, "ftypqt"):
+		return "video/quicktime"
+	case at(4, "ftypM4A"):
+		return "audio/mp4"
+	case at(0, "fLaC"):
+		return "audio/flac"
+	case kind == "application/ogg":
+		return "audio/ogg"
+	case at(0, "\xff") && len(head) > 1 && head[1]&0xe6 == 0xe2:
+		return "audio/mpeg"
+	}
 	return kind
 }
 
@@ -146,7 +158,7 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 	got.Record = id
 	return got, e.putOn(ctx, v, object, got, part, draft, func(w *Work) error {
 		for _, p := range of {
-			if err := w.pictured(got, p); err != nil {
+			if err := w.Pictured(got, p); err != nil {
 				return err
 			}
 		}
@@ -177,10 +189,10 @@ func (e *Engine) putOn(ctx context.Context, v *Viewer, object string, got *FileI
 			}
 		}
 		got.By, got.ByName = w.Me(), v.Name
-		w.Events = append(w.Events, Event{Object: object, ID: got.Record})
 		if err := also(w); err != nil || draft {
 			return err
 		}
+		w.Events = append(w.Events, Event{Object: object, ID: got.Record})
 		return w.filedAs(got, true)
 	})
 }
@@ -302,14 +314,12 @@ func (w *Work) File(got *FileInfo, item int64) error {
 	if item != 0 {
 		with = item
 	}
-	res, err := w.Tx.ExecContext(w.Ctx, `INSERT INTO file (record_id, item_id, name, sha256, size, media_type, created_at, created_by, created_through) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		got.Record, with, got.Name, got.sha, got.Size, got.Type, w.Now, w.Me(), w.Through())
-	if err != nil {
-		return err
-	}
-	got.ID, _ = res.LastInsertId()
-	return nil
+	return w.Tx.QueryRowContext(w.Ctx, `INSERT INTO file (id, record_id, item_id, name, sha256, size, media_type, created_at, created_by, created_through) VALUES (`+fileID+`, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		w.e.Now().UnixMilli(), got.Record, with, got.Name, got.sha, got.Size, got.Type, w.Now, w.Me(), w.Through()).Scan(&got.ID)
 }
+
+// fileID follows the clock, so that the number of a file that is gone is never another's: a page keeps what it had of one.
+const fileID = `(SELECT max(coalesce(max(id), 0) + 1, ?) FROM file)`
 
 func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 	copied := map[int64]int64{}
@@ -319,13 +329,18 @@ func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 		if err != nil {
 			break
 		}
-		var made int64
-		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO file (record_id, name, sha256, size, media_type, created_at, created_by, created_through)
-			SELECT ?, name, sha256, size, media_type, ?, ?, ? FROM file WHERE id = ? RETURNING id`, to, w.Now, w.Me(), w.Through(), id).Scan(&made)
-		copied[id] = made
-		err = CmpErr(err, w.Exec(`INSERT INTO picture (file_id, width, height, moves, media_type, sha256, start, size, small) SELECT ?, width, height, moves, media_type, sha256, start, size, small FROM picture WHERE file_id = ?`, made, id))
+		copied[id], err = w.CopyFile(id, to)
 	}
 	return copied, err
+}
+
+// CopyFile puts a file on another record too, by a number of its own; its bytes are kept once. Whoever has it done asks first who may.
+func (w *Work) CopyFile(id, to int64) (made int64, err error) {
+	if err := w.Tx.QueryRowContext(w.Ctx, `INSERT INTO file (id, record_id, name, sha256, size, media_type, created_at, created_by, created_through)
+		SELECT `+fileID+`, ?, name, sha256, size, media_type, ?, ?, ? FROM file WHERE id = ? RETURNING id`, w.e.Now().UnixMilli(), to, w.Now, w.Me(), w.Through(), id).Scan(&made); err != nil {
+		return 0, err
+	}
+	return made, w.Exec(`INSERT INTO picture (file_id, width, height, moves, media_type, sha256, start, size, small) SELECT ?, width, height, moves, media_type, sha256, start, size, small FROM picture WHERE file_id = ?`, made, id)
 }
 
 func (e *Engine) FilesSQL(v *Viewer) string {
@@ -577,11 +592,9 @@ func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 		(SELECT count(*) FROM file), (SELECT count(*) FROM item WHERE kind = 'email')`).Scan(&s.Database, &page, &s.Files, &s.Count, &s.Mail)
 	s.MailPerThousand = mailPerThousand
 	s.Database *= page
-	var disk syscall.Statfs_t
 	if err == nil {
-		err = syscall.Statfs(e.Data.Name(), &disk)
+		s.Room, err = e.Disk()
 	}
-	s.Room = int64(disk.Blocks) * int64(disk.Bsize)
 	if err != nil {
 		return nil, err
 	}

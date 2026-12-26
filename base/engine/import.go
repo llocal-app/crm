@@ -250,12 +250,19 @@ func (e *Engine) roomFor(need int64, what string) error {
 	return nil
 }
 
-func (e *Engine) plan(need int64) string {
+// Disk is how large the disk is, in bytes: what the app's plan holds.
+func (e *Engine) Disk() (int64, error) {
 	var disk syscall.Statfs_t
-	if syscall.Statfs(e.Data.Name(), &disk) != nil {
+	err := syscall.Statfs(e.Data.Name(), &disk)
+	return int64(disk.Blocks) * int64(disk.Bsize), err
+}
+
+func (e *Engine) plan(need int64) string {
+	disk, err := e.Disk()
+	if err != nil {
 		return "larger"
 	}
-	return planFor(int64(disk.Blocks)*int64(disk.Bsize), need)
+	return planFor(disk, need)
 }
 
 // planFor is what to say of a disk too small: basic where it is Basic's and what is needed fits in Pro's 10 GB.

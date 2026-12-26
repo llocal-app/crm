@@ -26,8 +26,8 @@ const (
 
 var smalls = []string{"image/webp", "image/jpeg", "image/png"}
 
-// pictured keeps what was said of a file that is one of those drawn in a page.
-func (w *Work) pictured(f *FileInfo, p *Picture) error {
+// Pictured keeps what was said of a file that is one of those drawn in a page.
+func (w *Work) Pictured(f *FileInfo, p *Picture) error {
 	if p == nil || !slices.Contains(inline[:pictures], f.Type) {
 		return nil
 	}

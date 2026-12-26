@@ -2233,7 +2233,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		if err := w.File(got, item); err != nil {
 			return err
 		}
-		if err := w.pictured(got, picture); err != nil && !TurnedDown(err) {
+		if err := w.Pictured(got, picture); err != nil && !TurnedDown(err) {
 			return err
 		}
 		o, err := w.Kind(on)

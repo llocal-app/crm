@@ -1,6 +1,6 @@
 import { NgComponentOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, ElementRef, Injector, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, Injector, Type, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { chainCommands, setBlockType, toggleMark } from 'prosemirror-commands';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history } from 'prosemirror-history';
@@ -21,14 +21,14 @@ import { Pop } from '../marks/pop';
 import { Doc, blank } from './doc';
 import { Drafts, Held, Kept } from './drafts';
 import { around, asList, asText, within } from './keys';
-import type { Adding, Early, Found, Later, Picker, Sent } from './line';
+import type { Adding, Early, Found, Later, Pasted, Picker, Sent } from './line';
 import { asCode, lineKeys, lineRules, typedInto } from './line-keys';
 import { insert, linePaste } from './line-paste';
 import { apart, finished, together } from './line-shape';
 import { Names } from './names';
 import { hrefOf, leafOf, linkAt, marked, place, spanOf } from './near';
 import { nodeViews } from './nodes';
-import type { Put } from './paste';
+import { Put, Puts, code } from './paste';
 import { ending } from './read';
 import { schema } from './schema';
 
@@ -37,7 +37,8 @@ const asks: Record<Picker['sign'], RegExp> = {
   '@': /(?:^|[\s(])@((?:[\p{L}\p{N}._'’-]+(?: [\p{L}\p{N}._'’-]*)?)?)$/u, '#': /(?:^|[\s(])#([\p{L}\p{N}_-]*)$/u, ':': /(?:^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+'-]{2,})$/u, '/': /^\/([\p{L}\p{N}_-]*)$/u,
 };
 const smile = (is: string) => (is[0] === ':' ? { type: 'emoji', attrs: { name: is.slice(1, -1) } } : is);
-const filesMost = 10;
+const filesMost = 20;
+const manyLines = 8;
 let made = 0;
 
 interface Asking { picker: Picker; words: string; from: number; to: number }
@@ -69,19 +70,22 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
           <hr /><button type="button" class="ed-kind" #kind aria-haspopup="menu" [attr.aria-label]="t('editor.turn_into', 'Turn into')" [title]="t('editor.turn_into', 'Turn into')" (click)="kindPop.toggle(kind)"><app-i m="heading" [s]="16" /><app-i m="opens" [s]="12" [b]="true" /></button>
         </div>
       }
-      @if (files().length) {
-        <ul class="ln-files" [attr.aria-label]="t('line.files', 'Files to send')">
-          @for (f of files(); track f) {
-            <li [class.seen]="f.seen" [title]="f.name">
-              @if (f.seen) {<img [src]="f.seen" [alt]="f.name" (error)="unseen(f)" />} @else {<b>{{ ending(f.name) }}</b><span>{{ f.name }}</span>}
-              @if (!f.got()) {<i class="ln-coming" role="status" [attr.aria-label]="t('line.coming', 'Uploading {name}', { name: f.name })"></i>}
-              <button type="button" [attr.aria-label]="t('line.take_off', 'Take off {name}', { name: f.name })" [title]="t('common.remove', 'Remove')" (click)="drop(f)"><app-i m="remove" [s]="12" [b]="true" /></button>
-            </li>
-          }
-          @if (spared() || whole()) {<li class="ln-whole"><label><input type="checkbox" [checked]="whole()" (change)="goWhole($any($event.target).checked)" />{{ t('line.whole', 'Send original') }}</label><app-info [text]="whole() ? t('line.whole_is', 'They go as they were taken, with where, when and by what.') : t('line.whole_would', 'Made smaller for a screen, without where it was taken. The original is {size} more.', { size: (spared() | bytes) })" /></li>}
-        </ul>
-      }
       <div class="ln-row">
+        @if (files().length) {
+          <ul class="ln-files" [attr.aria-label]="t('line.files', 'Files to send')">
+            @for (f of files(); track f) {
+              <li [class.seen]="f.seen" [class.own]="!f.seen && draws()" [class.failed]="f.failed()" [title]="f.name">
+                @if (f.seen) {<img [src]="f.seen" [alt]="f.name" (error)="unseen(f)" />}
+                @else if (draws(); as part) {<ng-container *ngComponentOutlet="part; inputs: { held: f }" />}
+                @else {<b>{{ ending(f.name) }}</b><span>{{ f.name }}</span>}
+                @if (f.failed()) {<button type="button" class="ln-again" [attr.aria-label]="t('line.again', 'Try {name} again', { name: f.name })" [title]="t('common.try_again', 'Try again')" (click)="f.again!()"><app-i m="refresh" [s]="16" [b]="true" /></button>}
+                @else if (!f.got()) {<span class="ln-part" role="progressbar" [attr.aria-label]="t('line.coming', 'Uploading {name}', { name: f.name })" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pct(f)"><i [style.width.%]="pct(f)"></i></span>}
+                <button type="button" class="ln-off" [attr.aria-label]="t('line.take_off', 'Take off {name}', { name: f.name })" [title]="t('common.remove', 'Remove')" (click)="drop(f)"><app-i m="remove" [s]="12" [b]="true" /></button>
+              </li>
+            }
+            @if (spared() || whole()) {<li class="ln-whole"><label><input type="checkbox" [checked]="whole()" (change)="goWhole($any($event.target).checked)" />{{ t('line.whole', 'Send original') }}</label><app-info [text]="whole() ? t('line.whole_is', 'They go as they were taken, with where, when and by what.') : t('line.whole_would', 'Made smaller for a screen, without where it was taken. The original is {size} more.', { size: (spared() | bytes) })" /></li>}
+          </ul>
+        }
         @if (put() || adds().length) {<button type="button" class="ln-t ln-plus" #plus [attr.aria-label]="t('line.attach', 'Attach')" [title]="t('line.attach', 'Attach')" (click)="adds().length ? addPop.toggle(plus) : browse()"><app-i m="add" /></button>}
         <div class="ln-words" #at></div>
         <div class="ln-tools">
@@ -143,7 +147,8 @@ export class LineWrite {
   readonly placeholder = input('');
   readonly label = input('');
   readonly pickers = input<Picker[]>([]);
-  readonly put = input<(file: File, whole?: boolean) => Promise<Put>>();
+  readonly put = input<Puts>();
+  readonly draws = input<Type<unknown>>();
   readonly adds = input<Adding[]>([]);
   readonly later = input<Later[]>([]);
   readonly sends = input(true);
@@ -151,6 +156,7 @@ export class LineWrite {
   readonly typed = output<Kept | undefined>();
   readonly send = output<Sent>();
   readonly typing = output();
+  readonly pasted = output<Pasted | undefined>();
   readonly stands = output();
   private readonly http = inject(HttpClient);
   private readonly names = inject(Names);
@@ -199,7 +205,7 @@ export class LineWrite {
   protected readonly link = computed(() => { const s = this.state(); return s && this.here() ? linkAt(s) : undefined; });
   protected readonly over = computed(() => { const doc = this.state()?.doc; return doc && doc.content.size > this.most() ? this.plain(doc).length - this.most() : 0; });
   protected readonly full = computed(() => !!this.now());
-  protected readonly ready = computed(() => this.full() && this.over() <= 0 && this.going() === undefined);
+  protected readonly ready = computed(() => this.full() && this.over() <= 0 && this.going() === undefined && !this.files().some(f => f.failed()));
 
   protected readonly tools: { name: string; label: string; keys: string; letter?: string; glyph?: Meaning; run: () => void }[][] = [
     ([['strong', 'B', t('input.bold', 'Bold'), 'B'], ['em', 'I', t('editor.italic', 'Italic'), 'I'], ['underline', 'U', t('editor.underline', 'Underline'), 'U'], ['strike', 'S', t('editor.strike', 'Strikethrough'), '⇧X']] as const)
@@ -257,7 +263,7 @@ export class LineWrite {
       ...lineKeys(
         { 'ArrowDown': moves(1), 'ArrowUp': moves(-1), 'Enter': chainCommands(waited, takes), 'Tab': takes, 'Escape': () => { const a = this.asked(); if (!a || !this.choices().length) return false; this.dropped.set(a.from); return true; } },
         { sends: () => this.sends(), send: () => this.go(), link: () => this.toLink(), read: () => this.readMarkdown(), leaf: this.leaf }),
-      lineRules, linePaste({ put: files => !!this.put() && (this.attach(files), true), read: this.read, refused: e => this.refused(e), waits: on => this.waits(on) }),
+      lineRules, new Plugin({ props: { handlePaste: (view, e) => { this.pastes(view, e.clipboardData!); return false; } } }), linePaste({ put: files => !!this.put() && (this.attach(files), true), read: this.read, refused: e => this.refused(e), waits: on => this.waits(on) }),
       history(), gapCursor(), tableEditing(), new Plugin({ props: { decorations: state => marked(state, this.placeholder(), this.names) } }),
     ];
     this.view = new EditorView(this.at().nativeElement, {
@@ -268,7 +274,7 @@ export class LineWrite {
         view.updateState(state);
         if (going !== undefined) this.going.set(tr.mapping.map(going, -1));
         this.state.set(state);
-        if (tr.docChanged) { this.linking.set(undefined); this.changed(); this.tells(); }
+        if (tr.docChanged) { this.linking.set(undefined); this.changed(); this.tells(); if (this.long) { this.long = false; this.pasted.emit(undefined); } }
         this.look();
       },
       handleKeyDown: (_, e) => { if (e.key === 'Escape' && this.asked() && this.choices().length) e.stopPropagation(); return false; },
@@ -355,9 +361,12 @@ export class LineWrite {
     this.focus();
   }
   private held(given: File, seen = given.type.startsWith('image/') ? URL.createObjectURL(given) : undefined): Held {
-    const got = signal<Put | undefined>(undefined);
-    return { name: given.name, seen, given, got, put: this.put()!(given, this.whole()).then(put => (got.set(put), put)) };
+    const got = signal<Put | undefined>(undefined), part = signal(0), failed = signal(false), put = this.put()!, whole = this.whole();
+    const go = () => { failed.set(false); part.set(0); const on = put(given, whole, n => part.set(n)).then(it => (got.set(it), it)); on.catch(() => failed.set(true)); return on; };
+    const f: Held = { name: given.name, seen, given, got, part, failed, put: go(), again: () => { f.put = go(); this.watch(f); } };
+    return f;
   }
+  protected pct(f: Held) { return Math.floor(f.part() * 100); }
   // What was made smaller is put here once more, as it was picked, or the other way.
   protected goWhole(whole: boolean) {
     this.whole.set(whole);
@@ -368,9 +377,29 @@ export class LineWrite {
   // A kind of picture this browser can't draw goes by its name.
   protected unseen(f: Held) { f.seen = undefined; this.files.update(all => [...all]); }
   private watch(f: Held) {
-    f.put.then(() => { if (this.files().includes(f)) this.changed(); }, e => { if (this.files().includes(f)) { this.drop(f); this.refused(e); } });
+    f.put.then(() => { if (this.files().includes(f)) this.changed(); }, e => {
+      if (!this.files().includes(f)) return;
+      // One that is turned down would be again, and one that was cut off may come yet.
+      const { status } = refusal(e);
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) this.drop(f);
+      this.refused(e);
+    });
   }
   protected drop(f: Held) { this.files.update(all => all.filter(one => one !== f)); this.changed(); }
+
+  // Once it stands in the box, as it was pasted or read.
+  private long = false;
+  private pastes(view: EditorView, data: DataTransfer) {
+    const text = data.getData('text/plain'), was = view.state.doc, language = code(data)?.attrs['language'] ?? '';
+    if (data.files.length || text.split('\n').length < manyLines) return;
+    setTimeout(async () => {
+      await this.reading;
+      if (view.isDestroyed) return;
+      const now = view.state.doc;
+      this.pasted.emit({ text, language, back: () => { if (view.state.doc.eq(now)) view.dispatch(view.state.tr.replaceWith(0, now.content.size, was.content)); } });
+      this.long = true;
+    });
+  }
 
   private waiting = false;
   private async look() {

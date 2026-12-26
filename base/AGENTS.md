@@ -125,6 +125,8 @@ What moves in and out takes one road, a bundle (`docs/IMPORT.md` in the CRM has 
   a refusal that is a wait, `Named` what a line is called there and its page, and `Unread` is the field in which a line says
   what of it was left out.
 
+A file's number follows the clock and is never another's again. One that is a draft is told of to nobody, and `w.CopyFile` puts one on
+another record under a number of its own. `e.Fetch` asks for what is at an address outside, nobody's inside.
 A file over 8 MB comes a piece at a time (`engine/upload.go`): `StartUpload` says at once whether it fits in what the company
 lets one be (`company.largest_file`) and in the room there is, `AddPiece` writes what comes as it comes, and what a lost
 connection brought is kept. `RecordApi.addFile` does it in a page. Nothing holds a file in memory: `StageFile` and `File` stream.
@@ -450,8 +452,10 @@ On an app's page:
 
 - `(send)` gives `{doc, plain, files, went}`. The box keeps it all until `went()`, and for good where told `went(false)`; what is typed meanwhile
   stays either way. A file of `files` has its `name`, `seen` (a picture of it, there at once) and `put`, a promise of what it became here,
-  which may still fail.
-- `put` takes a file, as an `Around`'s does; without it there are no files. `attach(files)` is for what is dropped elsewhere on the page.
+  which may still fail. `part()` is how much of it is there, and one that was cut off is `failed()`: `again()` sends it anew, as its button does.
+- `put` takes a file, as an `Around`'s does, and says with `tell` how far it is; without it there are no files. 20 go with one message.
+  `attach(files)` is for what is dropped elsewhere on the page, and `[draws]` a component that takes `held` and draws one that is no picture.
+- `(pasted)` hears of a paste of eight lines or more, with the `language` where the editor it came from says it: `back()` takes it out again.
 - A picker is `{sign, find, draw?}` for `@`, `#`, `:` or `/` (at the start alone). `find` answers from memory where it can. A choice `puts` words, or a
   node such as `{type: 'mention', attrs: {person: 12}}`; `{name: 'here'}` is a mention of nobody. `draw` is a component that takes a choice as
   `found`, and what it needs besides goes in the choice's `of`. With no picker for `:` it has the emoji's.
