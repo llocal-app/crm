@@ -140,7 +140,7 @@ func (a *App) cardRoutes(on shared) {
 }
 
 func (a *App) cards(v *engine.Viewer, r *http.Request) (any, error) {
-	cards, err := a.E.Cards(r.Context(), v, r.URL.Query()["addresses"], a.Lang(r, v))
+	cards, err := a.E.CardsAt(r.Context(), v, r.URL.Query()["addresses"], a.Lang(r, v))
 	if err != nil {
 		return nil, err
 	}

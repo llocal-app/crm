@@ -74,8 +74,8 @@ type toOpen struct {
 	thing, whole string
 }
 
-// Cards are what some addresses of the app's show whoever looks, or the keys of its records: nil for one that opens nothing of theirs.
-func (e *Engine) Cards(ctx context.Context, v *Viewer, addresses []string, lang string) ([]*Card, error) {
+// CardsAt are what some addresses of the app's show whoever looks, or the keys of its records: nil for one that opens nothing of theirs.
+func (e *Engine) CardsAt(ctx context.Context, v *Viewer, addresses []string, lang string) ([]*Card, error) {
 	if len(addresses) == 0 || len(addresses) > cardsMost {
 		return nil, RefusingOn("addresses", i18n.T("cards.address", "Give from 1 to {n} addresses of pages.", "n", cardsMost))
 	}

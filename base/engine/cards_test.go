@@ -74,7 +74,7 @@ func (a *cardApp) make(object string, values map[string]any) int64 {
 
 func (a *cardApp) said(v *Viewer, address string) string {
 	a.t.Helper()
-	cards, err := a.Cards(a.t.Context(), v, []string{address}, "en")
+	cards, err := a.CardsAt(a.t.Context(), v, []string{address}, "en")
 	a.ok(err)
 	if cards[0] == nil {
 		return "Hidden"
@@ -134,7 +134,7 @@ func TestACardIsAsItsReaderSeesIt(t *testing.T) {
 	if got := a.said(a.ada, fmt.Sprint("/o/boat/", tern)); got != "Hidden" {
 		t.Errorf("a boat in the bin: %s", got)
 	}
-	if _, err := a.Cards(ctx, a.ada, make([]string, 21), "en"); !TurnedDown(err) {
+	if _, err := a.CardsAt(ctx, a.ada, make([]string, 21), "en"); !TurnedDown(err) {
 		t.Errorf("21 cards at once: %v", err)
 	}
 }
