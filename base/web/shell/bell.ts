@@ -76,7 +76,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
                 @if ('told' in n) {
                 <li>
-                  <a class="bp-n" [class.unread]="!n.read_at" [href]="n.told.address" (click)="theirs.read(n.of, n.told)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: n.of.name + ': ' + n.told.title + ' ' + n.told.line, when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
+                  <a class="bp-n" [class.unread]="!n.read_at" [href]="n.told.address" (click)="theirs.read(n.of, n.told)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: n.of.name + ': ' + (n.told.title + ' ' + n.told.line).trim(), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
                     <app-logo [of]="n.of" />
                     <span class="bp-t">{{ n.told.title }}@if (n.told.line) {<span class="bp-b">{{ n.told.line }}</span>}</span>
                     <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>

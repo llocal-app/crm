@@ -144,9 +144,12 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Live.visits = a.visited
 	e.Due = func(at time.Time) { a.Live.Due(at.Sub(e.Now())) }
 	e.People, e.Data, e.URL = a.person, k.Files, os.Getenv("LLOCAL_URL")
-	e.Changed = func(events ...engine.Event) {
-		a.Live.publish(events...)
-		a.bells.changed(a, events)
+	e.Changed = a.Live.publish
+	if os.Getenv("LLOCAL_LINK") != "" {
+		e.Changed = func(events ...engine.Event) {
+			a.Live.publish(events...)
+			a.bells.changed(a, events)
+		}
 	}
 	e.Title, e.Hosts = s.Title, s.hosts()
 	e.Siblings, e.LinkRoles = host{k}, rec.LinkedRoles.For
