@@ -1,7 +1,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { t } from '../i18n';
-import { Glyph } from '../marks/marks-shell';
+import { Glyph } from '../marks/marks';
 import { Shell } from './shell';
 
 /** Setup's pages, as the list beside them. */

@@ -158,7 +158,7 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 	}
 
 	named := after + read("web/src/app/crm/manifest.ts")
-	for _, f := range []string{"app.ts", "shell.ts", "launcher.ts"} {
+	for _, f := range []string{"app.ts", "frame.ts", "mine.ts", "rail.ts", "shell.ts", "launcher.ts"} {
 		named += read("base/web/shell/" + f)
 	}
 	for _, w := range regexp.MustCompile(`['"]([\w-]+)['"]`).FindAllStringSubmatch(named, -1) {
@@ -168,7 +168,7 @@ func TestTheFirstLoadDrawsTheShell(t *testing.T) {
 	}
 
 	fromShell := regexp.MustCompile(`(?m)^import \{.*marks-shell'`)
-	shellOnly := map[string]bool{"base/web/shell/app.ts": true, "base/web/shell/launcher.ts": true, "base/web/marks/marks.ts": true}
+	shellOnly := map[string]bool{"base/web/shell/app.ts": true, "base/web/shell/frame.ts": true, "base/web/shell/mine.ts": true, "base/web/shell/rail.ts": true, "base/web/shell/launcher.ts": true, "base/web/marks/marks.ts": true}
 	for _, file := range screenFiles() {
 		if fromShell.MatchString(read(file)) && !shellOnly[file] {
 			t.Errorf("%s asks for marks-shell.ts: a screen asks for its marks from marks.ts, whose Glyph brings the screens' drawings", file)

@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../api';
 import { t, useLanguage } from '../i18n';
 import { app } from '../manifest';
-import { Face } from '../marks/marks-shell';
+import { Face } from '../marks/marks';
 import { CallWith } from './dial';
 import { Shell } from './shell';
 
