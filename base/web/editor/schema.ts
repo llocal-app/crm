@@ -1,6 +1,6 @@
 import { DOMOutputSpec, MarkSpec, Node, NodeSpec, Schema } from 'prosemirror-model';
 import { dayIn } from '../format';
-import { Attrs, colors, panels } from './doc';
+import { Attrs, colors, mentioned, panels } from './doc';
 import { fileAt, isVideo } from './read';
 
 export const safe = (href: string) => /^(https?:\/\/[^\s/]|mailto:\S|tel:\S)/i.test(href);
@@ -66,7 +66,7 @@ const nodes: Record<string, NodeSpec> = {
   },
   text: { group: 'inline' },
   hardBreak: { inline: true, group: 'inline', selectable: false, linebreakReplacement: true, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
-  mention: atom('mention', { person: { default: 0 }, team: { default: 0 }, name: { default: '' }, called: { default: '' } }, n => chipped('mention', n, 'rt-at', '@' + (n.attrs['name'] || n.attrs['called']))),
+  mention: atom('mention', { person: { default: 0 }, team: { default: 0 }, record: { default: 0 }, name: { default: '' }, called: { default: '' } }, n => chipped('mention', n, 'rt-at', mentioned(n.attrs, a => a['called']))),
   date: atom('date', { day: {} }, n => chipped('date', n, 'rt-date', dayIn(n.attrs['day']))),
   status: atom('status', { text: { default: '' }, color: { default: 'neutral' } }, n => chipped('status', n, `rt-status ${n.attrs['color']}`, n.attrs['text'])),
   file: atom('file', { file: {}, name: { default: '' } }, n => chipped('file', n, 'rt-file', n.attrs['name'])),

@@ -373,16 +373,16 @@ export class LineWrite {
     if (still) { this.waiting = false; this.choices.set(all); }
     if (!hurried) return;
     this.hurried = undefined;
-    if (all.length) this.puts(all[0], a.from, a.to); else if (still) this.view!.someProp('handleKeyDown', heard => heard(this.view!, new KeyboardEvent('keydown', { key: 'Enter' })));
+    if (all.length) this.puts(all[0], a.from, a.to, a.picker.sign); else if (still) this.view!.someProp('handleKeyDown', heard => heard(this.view!, new KeyboardEvent('keydown', { key: 'Enter' })));
   }
-  protected choose(c: Found) { const a = this.asked()!; this.puts(c, a.from, a.to); }
-  protected puts(c: Found, from = this.view!.state.selection.from, to = this.view!.state.selection.to) {
+  protected choose(c: Found) { const a = this.asked()!; this.puts(c, a.from, a.to, a.picker.sign); }
+  protected puts(c: Found, from = this.view!.state.selection.from, to = this.view!.state.selection.to, sign = '') {
     const { state } = this.view!, spaced = /^\s/.test(state.doc.textBetween(to, state.doc.resolve(to).end())) ? '' : ' ';
     let { tr } = state;
     if (typeof c.puts === 'string') tr = tr.insertText(c.puts + spaced, from, to);
     else {
-      const { person, team } = c.puts.attrs ?? {};
-      if (person || team) this.names.learn({ id: person ?? team, name: c.label, team: !!team });
+      const a = c.puts.attrs ?? {};
+      if (a['person'] || a['team'] || a['record']) this.names.learn(a, (a['record'] ? sign : '') + c.label);
       tr = tr.replaceWith(from, to, [Node.fromJSON(schema, c.puts), ...(spaced ? [schema.text(spaced)] : [])]);
     }
     this.view!.dispatch(tr.scrollIntoView());

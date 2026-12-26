@@ -2225,8 +2225,15 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 	if err := l.e.KeepFile(got, part); err != nil {
 		return err
 	}
+	var picture *Picture
+	if raw, _ := json.Marshal(s.line.Fields["_picture"]); json.Unmarshal(raw, &picture) != nil {
+		picture = nil
+	}
 	err = l.e.Write(ctx, importer(), func(w *Work) error {
 		if err := w.File(got, item); err != nil {
+			return err
+		}
+		if err := w.pictured(got, picture); err != nil && !TurnedDown(err) {
 			return err
 		}
 		o, err := w.Kind(on)

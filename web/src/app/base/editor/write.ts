@@ -263,7 +263,7 @@ export class Write {
     const words = fold(q);
     return this.people().filter(p => fold(p.name).startsWith(words) || fold(p.name).split(' ').some(w => w.startsWith(words))).slice(0, 8).map(p => ({
       key: `${p.team ? 't' : 'p'}${p.id}`, label: p.name, person: p.name, team: p.team,
-      run: (s, d) => { this.names.learn(p); d?.(s.tr.replaceSelectionWith(nodes['mention'].create(p.team ? { team: p.id } : { person: p.id }), false).insertText(' ')); return true; },
+      run: (s, d) => { const who = p.team ? { team: p.id } : { person: p.id }; this.names.learn(who, p.name); d?.(s.tr.replaceSelectionWith(nodes['mention'].create(who), false).insertText(' ')); return true; },
     }));
   }
 

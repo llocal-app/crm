@@ -4,7 +4,7 @@ import { Api } from '../api';
 import { dayIn } from '../format';
 import { t } from '../i18n';
 import { Glyph, Meaning, drawing } from '../marks/marks';
-import { Attrs, Doc, DocNode, Panel, ticked } from './doc';
+import { Attrs, Doc, DocNode, Panel, mentioned, ticked } from './doc';
 import { Names } from './names';
 
 const tags: Record<string, string> = {
@@ -27,7 +27,7 @@ export const ending = (name: string) => (/\.(\w{1,4})$/.exec(name)?.[1] ?? '').t
 // What the editor reads back when a person copies from here into it.
 const copied = (el: HTMLElement, data: Record<string, string>) => { Object.assign(el.dataset, data); return el; };
 
-interface Drawing { called(a: Attrs): string; found: Names['found']; me?: number; tick?: (path: number[]) => void }
+interface Drawing { called(a: Attrs): string; link(a: Attrs): string | undefined; found: Names['found']; me?: number; tick?: (path: number[]) => void }
 
 function drawAll(nodes: DocNode[] | undefined, path: number[], d: Drawing) { return (nodes ?? []).map((n, i) => draw(n, [...path, i], d)); }
 
@@ -94,10 +94,10 @@ function link(href: string, cls: string, ...inside: (Node | string)[]) {
   return el;
 }
 
-export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
+export function chip(n: DocNode, called: (a: Attrs) => string, me?: number, to?: string) {
   const a = n.attrs ?? {};
   switch (n.type) {
-    case 'mention': return make('span', `rt-at${me && a['person'] === me ? ' rt-me' : ''}`, '@' + (a['name'] || called(a)));
+    case 'mention': return to ? link(to, 'rt-at', called(a)) : make('span', `rt-at${me && a['person'] === me ? ' rt-me' : ''}`, mentioned(a, called));
     case 'date': return make('time', 'rt-date', dayIn(a['day']));
     case 'status': return make('span', `rt-status ${a['color']}`, a['text']);
   }
@@ -106,7 +106,7 @@ export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
 
 function phrase(n: DocNode, d: Drawing): Node {
   const plainly = !n.marks?.some(m => m.type === 'link' || m.type === 'code');
-  let out: Node = n.type !== 'text' ? copied(chip(n, d.called, d.me), { chip: n.type, at: JSON.stringify(n.attrs ?? {}) }) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
+  let out: Node = n.type !== 'text' ? copied(chip(n, d.called, d.me, d.link(n.attrs ?? {})), { chip: n.type, at: JSON.stringify(n.attrs ?? {}) }) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
   for (const m of [...(n.marks ?? [])].reverse()) out = m.type === 'link' ? link(ours(m.attrs!['href']), '', out) : m.type === 'color' ? copied(make('span', `rt-ink ${m.attrs!['color']}`, out), { ink: m.attrs!['color'] }) : make(tags[m.type], '', out);
   return out;
 }
@@ -151,7 +151,7 @@ export class Read {
   protected readonly t = t;
   private readonly drawing = computed<Drawing>(() => {
     const doc = this.doc(), names = this.names.in(doc);
-    return { called: a => names.called(a), found: text => names.found(text), me: this.api.me()?.id, tick: this.may() ? path => this.ticked.emit(ticked(doc, path)) : undefined };
+    return { called: a => names.called(a), link: a => names.link(a), found: text => names.found(text), me: this.api.me()?.id, tick: this.may() ? path => this.ticked.emit(ticked(doc, path)) : undefined };
   });
 
   constructor() {

@@ -1,7 +1,7 @@
 import type { Node } from 'prosemirror-model';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { t } from '../i18n';
-import { Attrs, DocNode, Panel } from './doc';
+import { Attrs, DocNode, Panel, mentioned } from './doc';
 import { chip, glyph, make, media, panelGlyphs } from './read';
 
 const typing = (e: Event) => e.target instanceof HTMLInputElement;
@@ -61,7 +61,7 @@ export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void
   },
   mention: (node): NodeView => {
     const dom = make('span', 'rt-at');
-    return { dom, destroy: watch(() => (dom.textContent = '@' + (node.attrs['name'] || called(node.attrs)))), ignoreMutation: () => true };
+    return { dom, destroy: watch(() => (dom.textContent = mentioned(node.attrs, called))), ignoreMutation: () => true };
   },
   ...Object.fromEntries(['date', 'status', 'file'].map(type => [type, (node: Node): NodeView => {
     const dom = chip(node.toJSON() as DocNode, called) as HTMLElement;

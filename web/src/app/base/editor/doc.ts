@@ -26,6 +26,9 @@ export const fromText = (text: string): Doc => ({
   }),
 });
 
+/** A person or a team goes by @ and their name; a record's word is whole, its sign with it. */
+export const mentioned = (a: Attrs, called: (a: Attrs) => string) => (a['record'] ? called(a) : '@' + (a['name'] || called(a)));
+
 const lines = ['paragraph', 'heading', 'codeBlock', 'tableRow', 'rule', 'media'];
 
 export function plain(n: DocNode, called: (a: Attrs) => string = () => ''): string {
@@ -33,7 +36,7 @@ export function plain(n: DocNode, called: (a: Attrs) => string = () => ''): stri
   walk(n, x => {
     if (lines.includes(x.type) && out) out += ' ';
     const a = x.attrs ?? {};
-    out += x.text ?? (x.type === 'mention' ? '@' + (a['name'] || called(a)) : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
+    out += x.text ?? (x.type === 'mention' ? mentioned(a, called) : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
   });
   return out.replace(/\s+/g, ' ').trim();
 }

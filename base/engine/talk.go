@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
 	"github.com/llocal-app/crm/base/rich"
@@ -502,10 +500,10 @@ func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, o
 	if v == nil || v.ID == 0 {
 		return Refusing(403, i18n.T("talk.signed_in", "Only someone signed in writes on a record."))
 	}
-	if n := utf8.RuneCountInString(emoji); n == 0 || n > 10 || strings.ContainsFunc(emoji, func(r rune) bool {
-		return r < 0x80 && r != '#' && r != '*' && !unicode.IsDigit(r) || unicode.IsLetter(r)
-	}) {
-		return RefusingOn("emoji", i18n.T("talk.emoji", "React with one emoji."))
+	if face, err := e.Face(ctx, emoji); err == nil {
+		emoji = face
+	} else if on {
+		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if may, err := w.hears(v, id); err != nil {

@@ -308,6 +308,7 @@ type CompanySettings struct {
 	Languages   []string `json:"languages,omitempty"`
 	WeekStart   *int     `json:"week_start,omitempty"`
 	LargestFile int64    `json:"largest_file,omitempty"`
+	EmojiOpen   *bool    `json:"emoji_open,omitempty"`
 	Own         any      `json:"-"`
 }
 
@@ -322,7 +323,7 @@ func (e *Engine) Company(ctx context.Context, v *Viewer) (*CompanySettings, erro
 		return nil, err
 	}
 	co := e.Catalog().Company
-	s := &CompanySettings{Name: co.Name, Currency: co.Currency, Digits: co.Digits, Zone: co.Zone, FiscalMonth: co.FiscalMonth, Hours: []Hours{}, Language: co.Language, Languages: co.Languages, WeekStart: &co.WeekStart, LargestFile: co.LargestFile}
+	s := &CompanySettings{Name: co.Name, Currency: co.Currency, Digits: co.Digits, Zone: co.Zone, FiscalMonth: co.FiscalMonth, Hours: []Hours{}, Language: co.Language, Languages: co.Languages, WeekStart: &co.WeekStart, LargestFile: co.LargestFile, EmojiOpen: &co.EmojiOpen}
 	if e.company.Read != nil {
 		var err error
 		if s.Own, err = e.company.Read(ctx, e.db); err != nil {
@@ -374,7 +375,7 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 				return "", nil, err
 			}
 		}
-		s.Language, s.WeekStart = cmp.Or(s.Language, was.Language), cmp.Or(s.WeekStart, was.WeekStart)
+		s.Language, s.WeekStart, s.EmojiOpen = cmp.Or(s.Language, was.Language), cmp.Or(s.WeekStart, was.WeekStart), cmp.Or(s.EmojiOpen, was.EmojiOpen)
 		if s.Languages == nil {
 			s.Languages = was.Languages
 		}
@@ -411,9 +412,9 @@ func (e *Engine) SetCompany(ctx context.Context, v *Viewer, s CompanySettings) e
 			}
 		}
 		for _, step := range [][]any{
-			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0), largest_file = ?,
+			{`UPDATE company SET name = ?, currency = ?, time_zone = ?, fiscal_year_month = ?, business_hours_id = ?, language = ?, languages = ?, week_start = nullif(?, 0), largest_file = ?, emoji_open = ?,
 				updated_at = ?, updated_by = nullif(?, 0)`,
-				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, hours.Int64, s.Language, string(languages), *s.WeekStart, s.LargestFile,
+				strings.TrimSpace(s.Name), s.Currency, s.Zone, s.FiscalMonth, hours.Int64, s.Language, string(languages), *s.WeekStart, s.LargestFile, *s.EmojiOpen,
 				e.Stamp(), v.ID},
 			{`UPDATE business_hours SET time_zone = ? WHERE id = ? AND time_zone = ?`, s.Zone, hours.Int64, was.Zone},
 		} {

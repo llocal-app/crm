@@ -79,11 +79,31 @@ type FileInfo struct {
 	By     any    `json:"created_by"`
 	ByName any    `json:"created_by.name"`
 	Inline bool   `json:"is_inline"`
-	sha    string
+	// Picture is what is known of one that is a picture and was added by a page.
+	Picture *Picture `json:"picture,omitempty"`
+	sha     string
+}
+
+func fileSQL() string {
+	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, ` + wrote("f") + `, f.sha256, p.width, p.height, p.moves`
+}
+
+const fileFrom = ` FROM file f LEFT JOIN _user u ON u.id = f.created_by LEFT JOIN picture p ON p.file_id = f.id`
+
+func fileIn(row interface{ Scan(...any) error }, more ...any) (f FileInfo, err error) {
+	var width, height sql.NullInt64
+	var moves sql.NullBool
+	err = row.Scan(append([]any{&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &f.sha, &width, &height, &moves}, more...)...)
+	if f.Inline = Inline(f.Type); width.Valid {
+		f.Picture = &Picture{Width: int(width.Int64), Height: int(height.Int64), Moves: moves.Bool}
+	}
+	return f, err
 }
 
 // Only these are ever drawn in a page: none of them can hold a script.
 var inline = []string{"image/png", "image/jpeg", "image/gif", "image/webp", "video/mp4", "video/webm", "video/quicktime"}
+
+const pictures = 4
 
 func Inline(kind string) bool { return slices.Contains(inline, kind) }
 
@@ -99,16 +119,17 @@ func (e *Engine) OpenFile(f *FileInfo) (io.ReadCloser, error) { return e.Data.Op
 
 func (e *Engine) stored(sha string) string { return path.Join(e.App, sha[:2], sha) }
 
-func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
-	return e.addFile(ctx, v, object, id, name, body, false)
+// AddFile puts a file on a record, with what is known of it where it is a picture.
+func (e *Engine) AddFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, of ...*Picture) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, false, of)
 }
 
 // DraftFile adds a file to something being written: only whoever adds it sees it until that is saved.
-func (e *Engine) DraftFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader) (*FileInfo, error) {
-	return e.addFile(ctx, v, object, id, name, body, true)
+func (e *Engine) DraftFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, of ...*Picture) (*FileInfo, error) {
+	return e.addFile(ctx, v, object, id, name, body, true, of)
 }
 
-func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, draft bool) (*FileInfo, error) {
+func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, draft bool, of []*Picture) (*FileInfo, error) {
 	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
 		return nil, err
 	}
@@ -123,7 +144,14 @@ func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64
 		return nil, err
 	}
 	got.Record = id
-	return got, e.putOn(ctx, v, object, got, part, draft, func(*Work) error { return nil })
+	return got, e.putOn(ctx, v, object, got, part, draft, func(w *Work) error {
+		for _, p := range of {
+			if err := w.pictured(got, p); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // putOn keeps what was staged and puts it on its record, with what else is to be true once it is.
@@ -295,12 +323,13 @@ func (w *Work) CopyFiles(from, to int64) (map[int64]int64, error) {
 		err = w.Tx.QueryRowContext(w.Ctx, `INSERT INTO file (record_id, name, sha256, size, media_type, created_at, created_by, created_through)
 			SELECT ?, name, sha256, size, media_type, ?, ?, ? FROM file WHERE id = ? RETURNING id`, to, w.Now, w.Me(), w.Through(), id).Scan(&made)
 		copied[id] = made
+		err = CmpErr(err, w.Exec(`INSERT INTO picture (file_id, width, height, moves, media_type, sha256, start, size, small) SELECT ?, width, height, moves, media_type, sha256, start, size, small FROM picture WHERE file_id = ?`, made, id))
 	}
 	return copied, err
 }
 
 func (e *Engine) FilesSQL(v *Viewer) string {
-	return `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, ` + wrote("f") + ` FROM file f LEFT JOIN _user u ON u.id = f.created_by
+	return fileSQL() + fileFrom + `
 		WHERE f.record_id = ? AND f.is_draft = 0 AND ` + e.ofFile(v) + ` ORDER BY f.id DESC LIMIT 200`
 }
 
@@ -321,9 +350,7 @@ func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) 
 	}
 	out := []FileInfo{}
 	err := Each(ctx, e.db, e.FilesSQL(v), []any{id}, func(rows *sql.Rows) error {
-		var f FileInfo
-		err := rows.Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName)
-		f.Inline = Inline(f.Type)
+		f, err := fileIn(rows)
 		out = append(out, f)
 		return err
 	})
@@ -359,33 +386,39 @@ func (e *Engine) FilesOn(ctx context.Context, v *Viewer, q Query, asked FilesAsk
 	}
 	found, args := s.SQL("r.id", "")
 	files = []FileInfo{}
-	return files, count, Each(ctx, e.db, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, `+wrote("f")+`, count(*) OVER () FROM file f LEFT JOIN _user u ON u.id = f.created_by
+	return files, count, Each(ctx, e.db, fileSQL()+`, count(*) OVER ()`+fileFrom+`
 		WHERE f.record_id IN (`+found+`) AND f.is_draft = 0 AND `+heard+named+` ORDER BY `+order+fmt.Sprintf(` LIMIT %d OFFSET %d`, filesShown, asked.From), args, func(rows *sql.Rows) error {
-		var f FileInfo
-		err := rows.Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &count)
-		f.Inline = Inline(f.Type)
+		f, err := fileIn(rows, &count)
 		files = append(files, f)
 		return err
 	})
 }
 
 func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.File, error) {
-	f, object, err := e.FileRow(ctx, e.db, id)
+	f, err := e.fileFor(ctx, v, id)
 	if err != nil {
 		return nil, nil, err
 	}
+	bytes, err := e.Data.Open(e.stored(f.sha))
+	return f, bytes, err
+}
+
+func (e *Engine) fileFor(ctx context.Context, v *Viewer, id int64) (*FileInfo, error) {
+	f, object, err := e.FileRow(ctx, e.db, id)
+	if err != nil {
+		return nil, err
+	}
 	if err := e.heardFile(ctx, e.db, v, id); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
 			err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 		}
-		return nil, nil, err
+		return nil, err
 	}
-	bytes, err := e.Data.Open(e.stored(f.sha))
-	return f, bytes, err
+	return f, nil
 }
 
 func (e *Engine) heardFile(ctx context.Context, q Queryer, v *Viewer, id int64) error {
@@ -398,15 +431,11 @@ func (e *Engine) heardFile(ctx context.Context, q Queryer, v *Viewer, id int64) 
 }
 
 func (e *Engine) FileRow(ctx context.Context, q Queryer, id int64) (*FileInfo, string, error) {
-	var f FileInfo
 	var kind int64
-	err := q.QueryRowContext(ctx, `SELECT f.id, f.record_id, f.name, f.size, f.media_type, f.created_at, f.created_by, `+wrote("f")+`, f.sha256, r.object_id
-		FROM file f JOIN record r ON r.id = f.record_id LEFT JOIN _user u ON u.id = f.created_by WHERE f.id = ?`, id).
-		Scan(&f.ID, &f.Record, &f.Name, &f.Size, &f.Type, &f.At, &f.By, &f.ByName, &f.sha, &kind)
+	f, err := fileIn(q.QueryRowContext(ctx, fileSQL()+`, r.object_id`+fileFrom+` JOIN record r ON r.id = f.record_id WHERE f.id = ?`, id), &kind)
 	if err == sql.ErrNoRows {
 		return nil, "", Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
 	}
-	f.Inline = Inline(f.Type)
 	return &f, e.Catalog().ByID[kind].Name, err
 }
 
@@ -459,11 +488,9 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 	Filing.Lock()
 	defer Filing.Unlock()
 	for _, sha := range shas {
-		var named int
-		if err := e.db.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM file WHERE sha256 = ? LIMIT 1)`, sha).Scan(&named); err != nil {
+		if named, err := e.named(ctx, sha); err != nil {
 			return err
-		}
-		if named > 0 {
+		} else if named {
 			continue
 		}
 		if err := e.Data.Remove(e.stored(sha)); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -473,9 +500,15 @@ func (e *Engine) DropFiles(ctx context.Context, shas ...string) error {
 	return nil
 }
 
+// named says whether anything still goes by what is stored under a name.
+func (e *Engine) named(ctx context.Context, stored string) (yes bool, err error) {
+	return yes, e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM file WHERE sha256 = ?1) OR EXISTS (SELECT 1 FROM picture WHERE sha256 = ?1)
+		OR EXISTS (SELECT 1 FROM emoji WHERE ?1 IN (sha256, still)) OR EXISTS (SELECT 1 FROM upload WHERE ?1 = id || '.part')`, stored).Scan(&yes)
+}
+
 func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 	until := time.Now().Add(Slice)
-	if err := e.dropStale(ctx); err != nil {
+	if err := CmpErr(e.dropStale(ctx), e.gatherSmalls(ctx, until)); err != nil {
 		return err
 	}
 	for ; j.Progress["dir"] < 257 && time.Now().Before(until); j.Progress["dir"]++ {
@@ -495,12 +528,12 @@ func (e *Engine) sweepFiles(ctx context.Context, j *Job) error {
 			if err != nil || !entry.Type().IsRegular() || time.Since(info.ModTime()) < time.Hour {
 				continue
 			}
-			var named int
-			if err := e.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM file WHERE sha256 = ?1) + EXISTS (SELECT 1 FROM upload WHERE ?1 = id || '.part')`, entry.Name()).Scan(&named); err != nil {
+			named, err := e.named(ctx, entry.Name())
+			if err != nil {
 				Filing.Unlock()
 				return err
 			}
-			if named == 0 {
+			if !named {
 				e.Data.Remove(path.Join(dir, entry.Name()))
 			}
 		}

@@ -115,6 +115,7 @@ func (a *App) mySettings() []Setting {
 			}
 			return *mark, nil
 		}},
+		{Name: "emoji", Start: func(*engine.Viewer) any { return "{}" }, Show: func(kept any) any { return json.RawMessage(kept.(string)) }, Keep: keepEmoji},
 	}, a.settings...)
 }
 

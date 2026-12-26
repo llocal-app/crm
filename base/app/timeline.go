@@ -3,6 +3,7 @@ package app
 import (
 	"archive/zip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime"
@@ -51,6 +52,7 @@ func (a *App) timelineRoutes(on shared) {
 		return nil, a.E.DropUpload(r.Context(), v, r.PathValue("id"))
 	}))
 	on.Get("/api/files/{id}", a.Stream(a.Download))
+	on.Get("/api/files/{id}/small", a.Stream(a.small))
 	on.Delete("/api/files/{id}", a.As(a.removeFile))
 	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
 	on.Post("/api/records/{object}/{id}/tags", a.As(a.tag))
@@ -195,7 +197,42 @@ func (a *App) addFile(v *engine.Viewer, r *http.Request) (any, error) {
 	if r.URL.Query().Get("draft") == "true" {
 		add = a.E.DraftFile
 	}
-	return add(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), r.Body)
+	body, picture, err := withPicture(r)
+	if err != nil {
+		return nil, err
+	}
+	return add(r.Context(), v, r.PathValue("object"), ID(r), r.URL.Query().Get("name"), body, picture)
+}
+
+// withPicture is the file a request brings: its body, or of a form the part "file", after a part "picture" that says what it shows.
+func withPicture(r *http.Request) (io.Reader, *engine.Picture, error) {
+	parts, err := r.MultipartReader()
+	if err != nil {
+		return r.Body, nil, nil
+	}
+	var picture *engine.Picture
+	said, err := parts.NextPart()
+	if err == nil {
+		err = json.NewDecoder(io.LimitReader(said, 1<<20)).Decode(&picture)
+	}
+	file, last := parts.NextPart()
+	if err = engine.CmpErr(err, last); err != nil {
+		return nil, nil, engine.Refusing(http.StatusBadRequest, i18n.T("file.form", "Send a picture’s form as two parts: picture, in JSON, then file."))
+	}
+	return file, picture, nil
+}
+
+// small answers with the picture itself where it has no smaller one.
+func (a *App) small(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+	small, f, err := a.E.Small(r.Context(), v, ID(r))
+	if err != nil {
+		return err
+	} else if small == nil {
+		return a.Download(v, w, r)
+	}
+	pictureHead(w, f.Type, "private, max-age=86400")
+	http.ServeContent(w, r, "", time.Time{}, small)
+	return nil
 }
 
 func (a *App) startUpload(v *engine.Viewer, r *http.Request) (any, error) {
@@ -204,11 +241,13 @@ func (a *App) startUpload(v *engine.Viewer, r *http.Request) (any, error) {
 		Size  int64  `json:"total_bytes"`
 		Mark  string `json:"mark"`
 		Draft bool   `json:"is_draft"`
+
+		Picture *engine.Picture `json:"picture"`
 	}
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	return a.E.StartUpload(r.Context(), v, r.PathValue("object"), ID(r), in.Name, in.Size, in.Mark, in.Draft)
+	return a.E.StartUpload(r.Context(), v, r.PathValue("object"), ID(r), in.Name, in.Size, in.Mark, in.Draft, in.Picture)
 }
 
 func (a *App) addPiece(v *engine.Viewer, r *http.Request) (any, error) {
