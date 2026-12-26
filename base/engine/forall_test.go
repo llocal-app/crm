@@ -42,9 +42,12 @@ func TestAScopeNobodyIsAbove(t *testing.T) {
 		ok(err)
 	}
 	field(FieldSpec{Object: "berth", Label: "Sign", Type: "text"})
+	field(FieldSpec{Object: "berth", Label: "Mark", Type: "text"})
 	field(FieldSpec{Object: "berth", Label: "Of", Type: "lookup", Lookup: "boat"})
+	field(FieldSpec{Object: "boat", Label: "Lies at", Type: "formula", FormulaType: "text", Formula: `Berth.Name & " " & Berth.Sign__c`})
+	field(FieldSpec{Object: "boat", Label: "Last sign", Type: "rollup", Rollup: &Rollup{Fn: "count", Object: "berth", Lookup: "of__c"}})
 	for berth, sign := range map[int64]string{hidden: "Zebra sign", y.berth: "A4 sign"} {
-		ok(y.Update(ctx, bo, "berth", berth, map[string]any{"sign__c": sign, "of__c": y.tern}, nil))
+		ok(y.Update(ctx, bo, "berth", berth, map[string]any{"sign__c": sign, "mark__c": sign, "of__c": y.tern}, nil))
 	}
 
 	var heard strings.Builder
@@ -86,24 +89,37 @@ func TestAScopeNobodyIsAbove(t *testing.T) {
 		return string(raw)
 	}
 	for road, x := range map[string]struct{ says, of string }{
-		"a flow on every change":      {y.said(every), "A4 A4 sign"},
-		"a flow on another's change":  {y.said(moved), "1: A4"},
-		"what changed, to a flow":     {y.said(moved), "to A4"},
-		"a flow as the person":        {y.said(person), "1: A4"},
-		"what an address is sent":     {heard.String(), "A4"},
-		"an export":                   {in(func(w io.Writer) error { return y.Export(ctx, y.ada, w, false) }), "A4 sign"},
-		"an export with what is kept": {in(func(w io.Writer) error { return y.ExportWhole(ctx, y.ada, w) }), "A4 sign"},
-		"the tags":                    {reads(y.TagNames(ctx, y.ada, "")), "A4 tag"},
-		"the room taken":              {reads(y.Storage(ctx, y.ada)), `"object":"berth","label":"Berths","count":1`},
-		"what an export leaves out":   {reads(y.KeptFrom(ctx, y.ada)), "0"},
+		"a flow on every change":           {y.said(every), "A4 A4 sign"},
+		"a flow on another's change":       {y.said(moved), "1: A4"},
+		"what changed, to a flow":          {y.said(moved), "to A4"},
+		"a flow as the person":             {y.said(person), "1: A4"},
+		"what an address is sent":          {heard.String(), "A4"},
+		"an export":                        {in(func(w io.Writer) error { return y.Export(ctx, y.ada, w, false) }), "A4 sign"},
+		"an export with what is kept":      {in(func(w io.Writer) error { return y.ExportWhole(ctx, y.ada, w) }), "A4 sign"},
+		"the tags":                         {reads(y.TagNames(ctx, y.ada, "")), "A4 tag"},
+		"a type's preview":                 {reads(y.Conversion(ctx, y.ada, "berth", "mark__c", FieldSpec{Type: "number"})), `"A4 sign"`},
+		"a formula":                        {reads(y.Get(ctx, y.ada, "boat", y.old, []string{"lies_at__c"})), "A4 A4 sign"},
+		"a formula through what is hidden": {reads(y.Get(ctx, y.ada, "boat", y.tern, []string{"lies_at__c", "name"})), "Tern"},
+		"the room taken":                   {reads(y.Storage(ctx, y.ada)), `"object":"berth","label":"Berths","count":1`},
+		"what an export leaves out":        {reads(y.KeptFrom(ctx, y.ada)), "0"},
+		"a roll-up":                        {reads(y.Get(ctx, bo, "boat", y.old, []string{"last_sign__c"})), `"last_sign__c":1`},
 	} {
 		if !strings.Contains(x.says, x.of) || strings.Contains(strings.ToLower(x.says), "zebra") || strings.Contains(x.says, fmt.Sprint("berth:", hidden)) {
 			t.Errorf("%s: %.1500s\nwant %s, and no zebra", road, x.says, x.of)
 		}
 	}
+	if own := reads(y.Get(ctx, bo, "boat", y.tern, []string{"lies_at__c"})); !strings.Contains(own, "Zebra berth Zebra sign") {
+		t.Errorf("Bo reads what lies at Bo's own: %s", own)
+	}
 	for _, try := range []int64{hidden, 77} {
 		if done, err := y.TryFlow(ctx, y.ada, FlowSpec{Name: "Try", Object: "berth", Trigger: "any_change", Steps: say[1:3]}, try); err == nil || err.Error() != "There's no such berth to try it on." {
 			t.Errorf("Ada tries a flow on %d: %v %v", try, done, err)
+		}
+	}
+	field(FieldSpec{Object: "boat", Label: "Winter", Type: "lookup", Lookup: "berth", Default: fmt.Sprint(hidden)})
+	for who, want := range map[*Viewer]string{y.ada: "Winter: there's no such berth, or it isn't yours to see.", bo: ""} {
+		if _, err := y.Create(ctx, who, "boat", map[string]any{"name": "Skua", "length": 7}); fmt.Sprint(err) != want && (want != "" || err != nil) {
+			t.Errorf("%s makes a boat that lies at Bo's unless it is said: %v", who.Name, err)
 		}
 	}
 }

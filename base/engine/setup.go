@@ -565,7 +565,15 @@ func (e *Engine) Conversion(ctx context.Context, v *Viewer, object, name string,
 	if f.onlyFor != 0 {
 		where += fmt.Sprintf(" AND id IN (SELECT id FROM record WHERE object_id = %d)", f.onlyFor)
 	}
-	err = Each(ctx, e.db, fmt.Sprintf(`SELECT %s, count(*) FROM %s WHERE %s GROUP BY 1 ORDER BY 2 DESC, 1`, Ident(f.Column), Ident(f.Object.Table), where), nil, func(rows *sql.Rows) error {
+	var args []any
+	if e.forAll[object] {
+		var seen string
+		if seen, args, err = e.idsSQL(c, v, Query{Object: object, Every: true}); err != nil {
+			return nil, err
+		}
+		where += " AND id IN (" + seen + ")"
+	}
+	err = Each(ctx, e.db, fmt.Sprintf(`SELECT %s, count(*) FROM %s WHERE %s GROUP BY 1 ORDER BY 2 DESC, 1`, Ident(f.Column), Ident(f.Object.Table), where), args, func(rows *sql.Rows) error {
 		var s Sample
 		if err := rows.Scan(&s.Value, &s.Count); err != nil {
 			return err

@@ -487,7 +487,7 @@ func (w *Work) settle(ch *Change) error {
 		if v == nil {
 			continue
 		}
-		if to := cmp.Or(f.Target, f.Of); to != nil && (w.e.scoped[to.Name] == nil || ch.Given(f.Name)) && !Same(v, ch.seen[f.Name]) {
+		if to := cmp.Or(f.Target, f.Of); to != nil && (w.e.scoped[to.Name] == nil || ch.Given(f.Name) || f.Default != "" && w.e.forAll[to.Name]) && !Same(v, ch.seen[f.Name]) {
 			wrong, err := w.unseen(ch, f)
 			if err != nil {
 				return err
@@ -762,6 +762,9 @@ func (w *Work) rollUp() error {
 func (e *Engine) RollupSQL(c *Catalog, r *Field, parent int64) (string, []any, error) {
 	s := e.Select(c, nil, c.ByName[r.Rollup.Object], true)
 	s.restrict(&Query{Free: true})
+	if may := s.Allows(s.root.o, "r", ToRead); may != "" {
+		s.Where = append(s.Where, may)
+	}
 	// The parent's own few: left to choose, SQLite may walk every record of the object instead.
 	s.hint = " NOT INDEXED"
 	s.Where = append(s.Where, s.column(s.root, r.Rollup.lookup)+" = "+s.Arg(parent))
