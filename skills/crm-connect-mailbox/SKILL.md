@@ -3,13 +3,13 @@ name: crm-connect-mailbox
 description: Connect any mailbox to llocal CRM with its address and a password (Gmail with an app password, iCloud, Yahoo, Fastmail, Zoho or a host of one's own, by IMAP and SMTP), and have it write as an address at one's own domain through a sending server such as Amazon SES. The person makes and pastes every password; the agent never sees one. Use when asked to connect a mailbox by IMAP, with an app password, at any provider but Google Workspace or Microsoft 365.
 license: MIT
 metadata:
-  crm-version: "0.12.0"
+  crm-version: "0.12.1"
   checked: "2026-12-23"
 ---
 
 # Connect a mailbox with a password
 
-Written for llocal CRM 0.12.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.12.1. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file) and keep its rules.
 
 **The password.** You never ask for it, read it, type it or look at the screen while it shows. Open
