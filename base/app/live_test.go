@@ -221,6 +221,12 @@ type listener struct {
 	shut func()
 }
 
+func listens(resp *http.Response, since string) *listener {
+	l := &listener{in: bufio.NewScanner(resp.Body), last: since}
+	l.in.Buffer(nil, 1<<20)
+	return l
+}
+
 func listen(t testing.TB, client *http.Client, address, who, since string) *listener {
 	ctx, shut := context.WithCancel(context.Background())
 	r, _ := http.NewRequestWithContext(ctx, "GET", address, nil)
@@ -232,9 +238,9 @@ func listen(t testing.TB, client *http.Client, address, who, since string) *list
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &listener{in: bufio.NewScanner(resp.Body), last: since, shut: func() { shut(); resp.Body.Close() }}
+	l := listens(resp, since)
+	l.shut = func() { shut(); resp.Body.Close() }
 	t.Cleanup(l.shut)
-	l.in.Buffer(nil, 1<<20)
 	return l
 }
 
