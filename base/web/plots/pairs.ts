@@ -41,7 +41,7 @@ export class Pairs extends Plot {
   protected readonly drawn = computed(() => {
     const a = this.answer(), two = a.columns?.length === 2 && a.values.length < 2, figs = two ? [0, 0] : [0, 1], floor = this.h() - 24, w = this.w();
     const names = two ? a.columns!.map(c => this.reports.group(c, a.across)) : a.values.slice(0, 2).map(v => v.label);
-    const colors = two ? a.columns!.map((c, i) => toned(c.tone, toned(i ? '' : 'plan', 'var(--accent-fill)'))) : a.values.slice(0, 2).map((v, i) => toned(v.tone, toned(i ? '' : 'plan', 'var(--accent-fill)')));
+    const colors = two ? a.columns!.map((c, i) => toned(c.tone, toned(i ? '' : 'plan', 'var(--accent-mark)'))) : a.values.slice(0, 2).map((v, i) => toned(v.tone, toned(i ? '' : 'plan', 'var(--accent-mark)')));
     const of = (r: Bucket): Bar[] => figs.map((f, i) => { const cell = two ? r.cells?.[i] : r, v = a.values.length ? cell?.values[f] : cell?.count; return { cell, v: typeof v === 'number' ? v : 0, column: two ? a.columns![i] : undefined }; });
     const all = a.rows.map(row => ({ row, bars: of(row) })), usual = a.usual;
     const most = Math.max(1e-9, ...all.flatMap(p => p.bars.map(b => b.v)), typeof usual === 'number' ? usual : 0), y = (v: number) => floor - (v / most) * (floor - 24);

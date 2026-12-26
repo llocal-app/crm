@@ -11,7 +11,6 @@
 }
 
 @media screen {
-  /*! beasties:include */
   [data-look="dark"] {
     color-scheme: dark;
 
@@ -57,7 +56,6 @@
   }
 
   @supports (color: oklch(from red l c h)) {
-    /*! beasties:include */
     [data-look="dark"] {
       --accent-fill: oklch(from var(--accent) clamp(0.47, l, 0.51) c h);
       --accent-fill-hover: oklch(from var(--accent) calc(clamp(0.47, l, 0.51) + 0.04) c h);

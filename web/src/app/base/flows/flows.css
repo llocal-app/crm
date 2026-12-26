@@ -30,7 +30,7 @@
 .fw-mini i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--rule-strong);color:var(--ink-soft)}
 .fw-mini i+i{margin-left:14px;position:relative}
 .fw-mini i+i::before{content:'';position:absolute;right:100%;top:50%;width:14px;height:1.5px;background:var(--rule-strong)}
-.fw-mini i.dark{background:#1b1e24;color:#fff;box-shadow:none}
+.fw-mini i.dark{background:var(--float);color:var(--on-accent);box-shadow:none}
 .fwl .fw-mini i{width:22px;height:22px}
 .fwl .fw-mini i+i{margin-left:8px}
 .fwl .fw-mini i+i::before{width:8px}
@@ -74,7 +74,7 @@ input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .fw-rail::before{content:"";position:absolute;top:22px;bottom:22px;left:21px;width:2px;background:var(--rule-strong)}
 .fw-step,.fw-fork,.fw-gap,.fw-addrow{position:relative;display:grid;grid-template-columns:44px minmax(0,1fr);gap:var(--space-3);align-items:start}
 .fw-node{position:relative;z-index:1;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-soft)}
-.fw-node.dark{background:#1b1e24;color:#fff;box-shadow:none}
+.fw-node.dark{background:var(--float);color:var(--on-accent);box-shadow:none}
 .fw-node[title]{cursor:pointer}
 .fw-node.sm{width:26px;height:26px;margin:0 9px;background:var(--ground);box-shadow:inset 0 0 0 1.5px var(--rule-strong)}
 .fw-node.dash{background:var(--ground);box-shadow:none;border:1.5px dashed var(--edge);color:var(--ink-mute)}
@@ -83,7 +83,7 @@ input.fw-name.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .fw-card.bone{display:flex;align-items:center;gap:var(--space-4);height:48px;padding:0 var(--pad)}
 .fw-step.open>.fw-card{box-shadow:0 0 0 1.5px var(--accent-ink),0 0 0 4px var(--accent-tint)}
 .fw-step.bad>.fw-card{box-shadow:0 0 0 1.5px var(--bad)}
-.fw-step.over>.fw-card{box-shadow:0 -3px 0 var(--accent-fill),var(--shadow-1)}
+.fw-step.over>.fw-card{box-shadow:0 -3px 0 var(--accent-mark),var(--shadow-1)}
 .fw-step.sub{margin-left:28px}
 .fw-line{position:relative;display:flex;align-items:center;gap:2px;width:100%;min-height:48px;text-align:left}
 button.fw-line,.fw-open{cursor:pointer}

@@ -41,7 +41,7 @@ type Load<T> = { state: 'loading' | 'ready' | 'failed'; value?: T };
 /* The amber of the blocks is keyed where the eye starts: the stalled count's mark is the block itself, in small. */
 .blockkey .age>i{width:14px;height:10px;border-radius:3px}
 /* What the blocks leave out: one blue block that says how many, one amber for the stalled. */
-.pl .trk i.rest.stale{background:var(--chart-warn);color:var(--ink)}
+.pl .trk i.rest.stale{background:var(--chart-warn);color:var(--on-bright)}
 .pl .trk i.rest{display:grid;place-items:center;min-width:34px;overflow:hidden;background:color-mix(in oklch,var(--accent-fill) 20%,var(--surface));color:var(--accent-ink);font-size:var(--m);font-style:normal;font-weight:var(--weight-strong);white-space:nowrap}`,
   imports: [State, Age, Approvals, Clock, Delta, FirstRun, Glyph, Hidden, Late, OutsideLink, Priority, RouterLink, Share, StageMark, Status, TaskMark, Tile],
   template: `

@@ -6,7 +6,7 @@
 .dq-heldt{margin-inline-start:var(--space-3)}
 .dq-next app-key{margin-inline-start:2px}
 /* While the cases come, the filled button's own shape holds its place. */
-.dq-nexts,.dq-nexts kbd{background:#e6e9ef;color:#0000;box-shadow:none}
+.dq-nexts,.dq-nexts kbd{background:var(--bone);color:#0000;box-shadow:none}
 .dq-n{display:inline-block;width:20px;height:16px;border-radius:8px}
 .dq{overflow-x:auto}
 .dq .dt{table-layout:fixed}
@@ -37,7 +37,7 @@
 .dq-s a.name>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dq .dq-s a.name.waits{color:var(--ink);font-weight:var(--weight-heavy)}
 .dq-s .dq-1>.meta{flex:none}
-.dq-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent-fill)}
+.dq-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--accent-mark)}
 /* The last words: a face, and the first of what it said. */
 .dq-said{display:flex;align-items:center;gap:7px;min-width:0;margin-top:3px;color:var(--ink-mute);font-size:var(--m)}
 .dq-said>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -51,7 +51,7 @@ input.ar-title:focus-visible{box-shadow:0 2px 0 var(--accent-ink)}
 .hc-bar a:hover{background:var(--wash);color:var(--ink)}
 .hc-page{display:grid;gap:14px;padding:20px 22px 26px}
 .hc-brand{display:flex;align-items:center;gap:10px;font-weight:var(--weight-strong);font-size:16px}
-.hc-brand i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:#fff;font-size:14px;font-weight:var(--weight-heavy)}
+.hc-brand i{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:var(--on-accent);font-size:14px;font-weight:var(--weight-heavy)}
 .hc-crumbs{display:flex;gap:6px;color:var(--ink-mute);font-size:var(--m)}
 .hc-card{padding:20px;border-radius:16px;background:var(--surface);box-shadow:var(--shadow-1)}
 .hc-title{font-size:clamp(20px,1.1rem + .5vw,26px);font-weight:var(--weight-strong);line-height:1.2;letter-spacing:-.01em;overflow-wrap:anywhere}

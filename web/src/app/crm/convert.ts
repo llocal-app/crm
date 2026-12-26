@@ -41,11 +41,11 @@ type Made = Record<'account' | 'contact' | 'opportunity', { id: number; name: st
 .cv-deal .field:first-child{grid-column:1/-1}
 .cv-made .rel-row:first-child{border-top:0}
 .cv-made .rel-row{padding-inline:0}
-.cv-ok{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--good);color:#fff}
+.cv-ok{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--good);color:var(--surface)}
 .cv-made .rel-row{animation:cv-land 360ms var(--ease-out) both;animation-delay:calc(var(--i) * 120ms)}
 .cv-made .rel-row>div{display:grid}
 .cv-tw{position:relative;display:block;flex:none;width:28px;height:28px}
-.cv-tick{position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--surface);color:#fff;animation:cv-tick 240ms var(--ease-out) both;animation-delay:calc(var(--i) * 120ms + 220ms)}
+.cv-tick{position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--good);box-shadow:0 0 0 2px var(--surface);color:var(--surface);animation:cv-tick 240ms var(--ease-out) both;animation-delay:calc(var(--i) * 120ms + 220ms)}
 .cv-tick .i{width:10px;height:10px}
 /* One that was already here was joined, not made: the link in ink on grey, never the green tick. */
 .cv-tick.old{background:var(--wash-strong);color:var(--ink-soft)}

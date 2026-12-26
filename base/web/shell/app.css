@@ -42,7 +42,7 @@
 .opt{width:100%;cursor:pointer}
 @media (hover:hover){a.lkv:hover,a.name:hover{color:var(--accent-ink)}}
 
-.skel{height:10px;background:#e6e9ef;animation:late-in 0s 120ms both}
+.skel{height:10px;background:var(--bone);animation:late-in 0s 120ms both}
 .skel.sq{width:18px;height:18px;flex:none}
 @keyframes late-in{from{opacity:0}}
 .cst,.state{display:grid;justify-items:center;align-content:center;gap:12px;padding:var(--space-8) var(--space-5);text-align:center;color:var(--ink-soft)}

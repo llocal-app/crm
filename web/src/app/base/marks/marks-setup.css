@@ -13,7 +13,7 @@
 .run{display:inline-flex;align-items:center;gap:4px}
 .run i{width:5px;height:5px;margin:2px;border-radius:50%;background:var(--rule-strong)}
 .run .ok{width:9px;height:9px;margin:0;background:var(--good)}
-.run .now{width:9px;height:9px;margin:0;background:var(--accent-fill);box-shadow:0 0 0 3px var(--accent-tint)}
+.run .now{width:9px;height:9px;margin:0;background:var(--accent-mark);box-shadow:0 0 0 3px var(--accent-tint)}
 .run .bad{width:9px;height:9px;margin:0;border-radius:2px;background:var(--bad);rotate:45deg}
 .run .stop{width:8px;height:8px;margin:0 1px;border-radius:2px;background:var(--ink-mute)}
 .run .end{width:9px;height:9px;margin:0;background:var(--good);box-shadow:0 0 0 3px var(--good-wash)}

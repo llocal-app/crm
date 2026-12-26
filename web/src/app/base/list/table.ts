@@ -43,7 +43,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
   styleUrl: './table.css',
   encapsulation: ViewEncapsulation.None,
   styles: `
-.dt .amb{display:inline-block;block-size:10px;margin-inline-end:10px;border-radius:3px;vertical-align:-1px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.dt .amb{display:inline-block;block-size:10px;margin-inline-end:10px;border-radius:3px;vertical-align:-1px;background:color-mix(in oklch,var(--accent-mark) 48%,var(--surface))}
 .dt .amb.stale{background:var(--chart-warn)}
 .wt{display:inline-flex;align-items:center;gap:4px;margin-inline-start:10px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 .plist .wt{margin:0}

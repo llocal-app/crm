@@ -24,7 +24,7 @@ const words = (text: string) => text.split(/[\s_|-]+/).filter(Boolean);
 function newest() {
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const inked = (face: string, ink: string) => { pen.clearRect(0, 0, 32, 32); pen.fillStyle = ink; pen.font = '20px sans-serif'; pen.fillText(face, 0, 24); return pen.getImageData(0, 0, 32, 32).data.join(); };
-  return Object.entries({ '🫨': 15, '🫩': 16, '🫪': 17, '🫫': 18 }).reduce((last, [face, set]) => (inked(face, '#000') === inked(face, '#fff') ? set : last), 14);
+  return Object.entries({ '🫨': 15, '🫩': 16, '🫪': 17, '🫫': 18 }).reduce((last, [face, set]) => (inked(face, 'black') === inked(face, 'white') ? set : last), 14);
 }
 
 function read(faces: string, there?: string): Smile[][] {

@@ -98,7 +98,7 @@ class Domains {
   styles: `
 .fam-t{margin:0;padding:0 0 10px;list-style:none}
 .fam-t li{position:relative;padding-inline-start:calc(var(--pad) + var(--d) * 22px)}
-.fam-t li.sub::before{content:"";position:absolute;inset-inline-start:calc(var(--pad) + var(--d) * 22px - 13px);top:0;height:22px;width:9px;border-inline-start:1.5px solid var(--rule-strong,#c9ced6);border-bottom:1.5px solid var(--rule-strong,#c9ced6);border-end-start-radius:6px}
+.fam-t li.sub::before{content:"";position:absolute;inset-inline-start:calc(var(--pad) + var(--d) * 22px - 13px);top:0;height:22px;width:9px;border-inline-start:1.5px solid var(--rule-strong);border-bottom:1.5px solid var(--rule-strong);border-end-start-radius:6px}
 .fam-n{display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;padding-inline-end:var(--pad);color:var(--ink);font-weight:var(--weight-medium)}
 .fam-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fam-t .here .fam-n{font-weight:var(--weight-heavy);color:var(--accent-ink)}

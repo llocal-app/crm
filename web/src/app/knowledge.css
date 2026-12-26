@@ -30,7 +30,7 @@
   .rtabs a{display:inline-flex;align-items:center;gap:6px;height:44px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--ink-mute);font-weight:var(--weight-medium)}
   .rtabs a:first-child{border-bottom-color:var(--accent-ink);color:var(--ink);font-weight:var(--weight-strong)}
 }
-.chart .ar{fill:var(--accent-fill);opacity:.09}
+.chart .ar{fill:var(--accent-mark);opacity:.09}
 @media (pointer:coarse){
   .seg>*{height:36px}
 }

@@ -7,11 +7,16 @@
   --chart-good: oklch(0.66 0.12 155);
   --chart-mute: #a9aeb9;
   --chart-rest: #c9cdd6;
+  --chart-soft: #c3c7d0;
   --ramp: 0.67;
 
   --hue-wash: 0.95 0.04;
   --hue-ink: 0.46 0.11;
   --hue-mark: 0.74 0.09;
+  --hue-strong: 0.55 0.13;
+  --hue-soft: 0.84 0.07;
+  --hue-pale: 0.96 0.03;
+  --hollow: 0.97;
 
   --star: #e0a100;
   --violet: #5e4db2;
@@ -28,7 +33,6 @@
 }
 
 @media screen {
-  /*! beasties:include */
   [data-look="dark"] {
     --accent-mark: color-mix(in oklch, var(--accent) 75%, #fff);
 
@@ -37,11 +41,16 @@
     --chart-good: oklch(0.7 0.12 155);
     --chart-mute: #717a89;
     --chart-rest: #4e5563;
+  --chart-soft: #59616f;
     --ramp: 0.82;
 
     --hue-wash: 0.33 0.05;
     --hue-ink: 0.83 0.09;
     --hue-mark: 0.66 0.1;
+  --hue-strong: 0.74 0.11;
+  --hue-soft: 0.46 0.07;
+  --hue-pale: 0.3 0.035;
+  --hollow: 0.3;
 
     --star: #f0b93a;
     --violet: #bcaef5;
@@ -49,7 +58,6 @@
   }
 
   @supports (color: oklch(from red l c h)) {
-    /*! beasties:include */
     [data-look="dark"] { --accent-mark: oklch(from var(--accent) clamp(0.66, l, 0.74) min(c, 0.16) h); }
   }
 }

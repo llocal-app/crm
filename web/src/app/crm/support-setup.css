@@ -36,14 +36,14 @@ input.sl-len{grid-row:1 / 3;grid-column:2;width:7ch;height:28px;min-height:0;pad
 .sl-ground i.shut,.sl-key .shut{background:repeating-linear-gradient(135deg,var(--wash-strong) 0 4px,color-mix(in oklch,var(--ink) 14%,transparent) 4px 5px);box-shadow:none}
 .sl-at{position:absolute;z-index:3;top:0;bottom:0;width:28px;margin-left:-14px;cursor:ew-resize;touch-action:none}
 .sl-at::before{content:"";position:absolute;left:13px;top:24px;bottom:0;width:2px;border-radius:1px;background:var(--ink)}
-.sl-at span{position:absolute;top:4px;left:50%;translate:-50% 0;height:20px;padding:0 8px;border-radius:var(--radius-full);background:var(--ink);color:#fff;font-size:11px;font-weight:var(--weight-strong);line-height:20px;white-space:nowrap}
+.sl-at span{position:absolute;top:4px;left:50%;translate:-50% 0;height:20px;padding:0 8px;border-radius:var(--radius-full);background:var(--ink);color:var(--surface);font-size:11px;font-weight:var(--weight-strong);line-height:20px;white-space:nowrap}
 .sl-at:focus-visible{outline:0}
 .sl-at:focus-visible span{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--focus)}
 .sl-bar{position:relative}
 .sl-bar i{position:absolute;bottom:17px;height:14px}
 .sl-bar .thread{bottom:23px;height:2px;background:repeating-linear-gradient(90deg,var(--accent-ink) 0 4px,#0000 4px 8px);opacity:.6}
-.sl-bar .runs,.sl-key .runs{border-radius:4px;background:var(--accent-fill)}
-.sl-bar .ends{z-index:1;width:16px;height:16px;bottom:16px;margin-left:-8px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 3.5px var(--accent-fill)}
+.sl-bar .runs,.sl-key .runs{border-radius:4px;background:var(--accent-mark)}
+.sl-bar .ends{z-index:1;width:16px;height:16px;bottom:16px;margin-left:-8px;border-radius:50%;background:var(--surface);box-shadow:inset 0 0 0 3.5px var(--accent-mark)}
 .sl-key .thread{height:2px;background:repeating-linear-gradient(90deg,var(--accent-ink) 0 4px,#0000 4px 8px);opacity:.6}
 .sl-key .shut{height:12px;border-radius:3px}
 input.sl-len:focus-visible{box-shadow:inset 0 0 0 1.5px var(--accent-ink),0 0 0 3px var(--accent-tint)}
@@ -60,7 +60,7 @@ input.sl-len.invalid{box-shadow:inset 0 0 0 1.5px var(--bad)}
 .yr span{padding:24px 0 0 6px;box-shadow:inset 1px 0 0 var(--rule-strong)}
 .yr span:first-child{box-shadow:none}
 .yr span.now{color:var(--ink);font-weight:var(--weight-strong)}
-.yr i{position:absolute;top:6px;height:14px;min-width:6px;border-radius:3px;background:var(--accent-fill)}
+.yr i{position:absolute;top:6px;height:14px;min-width:6px;border-radius:3px;background:var(--accent-mark)}
 .yr b{position:absolute;top:0;width:0;height:0;margin-left:-5px;border:5px solid #0000;border-top:7px solid var(--ink)}
 .hol-list{display:grid}
 .hol-list li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:44px;border-top:1px solid var(--rule)}

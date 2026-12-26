@@ -2,7 +2,7 @@
 .rc-side>*{min-width:0}
 .closepop::before{content:"";position:absolute;right:calc(50% - 6px);bottom:100%;border:6px solid #0000;border-bottom-color:var(--surface)}
 
-.agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--ink);color:#fff}
+.agt{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--ink);color:var(--surface)}
 .agt .i{width:60%;height:60%}
 .agt.lg{width:40px;height:40px;border-radius:13px}
 .agt.sm{width:18px;height:18px;border-radius:6px}
@@ -28,13 +28,13 @@
 .needs.blocks{font-weight:var(--weight-strong)}
 .needs .soft{width:5px;height:5px;margin:0 5px;border-radius:50%;background:var(--ink-mute)}
 .needs.reminds{color:var(--ink-soft)}
-.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:var(--surface);vertical-align:middle}
 .tk.done{background:var(--good);box-shadow:none}
 .tk.done .i{animation:draw var(--slow) var(--ease-out)}
 .tk::after{content:"";position:absolute;inset:-12px}
 .ftype{display:inline-grid;place-items:center;flex:none;width:38px;height:26px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft);font-size:var(--m);font-weight:var(--weight-heavy);letter-spacing:.02em}
 .swatch{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;background:var(--ink-mute)}
-.swatch.v1{background:#4f9db3}.swatch.v2{background:#b98f5a}.swatch.v3{background:#8f84b8}
+.swatch.v1{background:var(--variant-1)}.swatch.v2{background:var(--variant-2)}.swatch.v3{background:var(--variant-3)}
 .rated{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .rated .i{color:var(--ink-soft)}
 .hid{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
@@ -42,7 +42,7 @@
 .lscore svg{width:24px;height:14px;overflow:visible}
 .lscore path{fill:none;stroke:var(--rule-strong);stroke-width:3;stroke-linecap:round}
 .lscore path.on{stroke:var(--ink)}
-input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(#fff,#fff) center / 9px 2px no-repeat}
+input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(var(--on-accent),var(--on-accent)) center / 9px 2px no-repeat}
 .grow{flex:1 1 auto}
 .card-h{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 10px 0 var(--pad)}
 .card-h h2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -59,7 +59,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .c-check{width:38px;padding-right:0}
 .dt .name{color:var(--ink);font-weight:var(--weight-strong)}
 .dt tr.sel td{background:var(--accent-wash)}
-.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-mark)}
 .dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
 .dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
 .dt .stage,.dt .age,.dt .sla{vertical-align:middle}
@@ -478,7 +478,7 @@ input.chipin.grow{flex:1 1 140px;width:auto}
   .skel-hd .hd-top{display:flex;gap:14px}
   .skel-hd .skel.tall{max-width:60vw}
   .skel.pathbone{position:relative;height:64px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-1)}
-  .skel.pathbone::before{content:"";position:absolute;inset-inline-start:16px;top:26px;width:45%;height:12px;border-radius:6px;background:#e6e9ef}
+  .skel.pathbone::before{content:"";position:absolute;inset-inline-start:16px;top:26px;width:45%;height:12px;border-radius:6px;background:var(--bone)}
 }
 @media (max-width:639.98px){
   .lkv.mid{display:inline;white-space:normal;overflow-wrap:break-word}

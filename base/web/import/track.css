@@ -5,14 +5,14 @@
 .mv-track li::after{inset-inline:50% 0}
 .mv-track li:first-child::before,.mv-track li:last-child::after{display:none}
 .mv-track li.ok+li:is(.ok,.now,.waits,.bad)::before,.mv-track li.ok:has(+li:is(.ok,.now,.waits,.bad))::after{background:var(--good)}
-.mv-node{position:absolute;top:0;inset-inline-start:50%;z-index:1;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-11px;border-radius:50%;background:var(--surface);color:#fff}
+.mv-node{position:absolute;top:0;inset-inline-start:50%;z-index:1;display:grid;place-items:center;width:22px;height:22px;margin-inline-start:-11px;border-radius:50%;background:var(--surface);color:var(--surface)}
 .mv-node::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--rule-strong);box-shadow:0 0 0 3px var(--surface)}
 .mv-track .ok .mv-node{background:var(--good)}
 .mv-track .ok .mv-node::before,.mv-track .bad .mv-node::before{display:none}
 .mv-track .now .mv-node{background:var(--accent-fill);box-shadow:0 0 0 4px var(--accent-tint)}
-.mv-track .now .mv-node::before{background:#fff;box-shadow:none}
+.mv-track .now .mv-node::before{background:var(--on-accent);box-shadow:none}
 .mv-track .waits .mv-node{background:var(--warn);box-shadow:0 0 0 4px var(--warn-wash)}
-.mv-track .waits .mv-node::before{background:#fff;box-shadow:none}
+.mv-track .waits .mv-node::before{background:var(--surface);box-shadow:none}
 .mv-track .bad .mv-node{width:16px;height:16px;margin:3px 0 0 -8px;margin-inline:-8px 0;border-radius:3px;background:var(--bad);rotate:45deg}
 .mv-track .passed .mv-node::before{width:12px;height:2px;border-radius:1px;background:var(--edge)}
 .mv-track b{max-width:100%;overflow:hidden;font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap;color:var(--ink-mute)}

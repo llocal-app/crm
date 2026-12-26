@@ -23,7 +23,7 @@
 .gclear{display:grid;place-items:center;width:24px;height:24px;color:var(--ink-mute)}
 .btn kbd{margin-left:2px}
 
-.views a.changed::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 6px 4px;border-radius:50%;background:var(--accent-fill)}
+.views a.changed::after{content:"";display:inline-block;width:6px;height:6px;margin:0 0 6px 4px;border-radius:50%;background:var(--accent-mark)}
 .savepop{display:none;position:absolute;z-index:30;top:42px;left:0;width:280px;gap:8px;padding:12px}
 .watch{display:inline-flex}
 

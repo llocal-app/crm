@@ -324,22 +324,22 @@ button.mf:hover{background:var(--accent-tint);color:var(--accent-ink)}
   .dk:not(.open):not(.done){grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
   /* On a phone the status and Send are one button of two halves: what it does, and the status it submits as, which opens the others. */
   .dk-st{display:none}
-  .dk-go{align-items:stretch;margin-inline-start:auto;border-radius:var(--radius);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong),0 1px 2px rgb(21 23 28 / .04)}
+  .dk-go{align-items:stretch;margin-inline-start:auto;border-radius:var(--radius);background:var(--surface);box-shadow:inset 0 0 0 1px var(--rule-strong),0 1px 2px rgb(var(--shade) / .04)}
   .dk-go .dk-send{background:none;box-shadow:none;border-start-end-radius:0;border-end-end-radius:0;padding-inline-end:12px}
   .dk-asb{display:inline-flex;align-items:center;gap:5px;flex:none;padding:0 12px 0 10px;border-inline-start:1px solid var(--rule-strong);border-start-end-radius:var(--radius);border-end-end-radius:var(--radius);color:var(--ink-mute);cursor:pointer}
   .dk-asb .wasw{display:inline-flex;align-items:center;gap:4px;font-size:var(--m)}
   .dk-asb .wasw>b{display:inline-flex}
-  .dk-go.on{background:var(--accent-fill);box-shadow:inset 0 1px 0 rgb(255 255 255 / .14),0 1px 2px rgb(21 23 28 / .16)}
+  .dk-go.on{background:var(--accent-fill);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 14%,transparent),0 1px 2px rgb(var(--shade) / .16)}
   .dk-go.on .dk-send{border-start-start-radius:var(--radius);border-end-start-radius:var(--radius)}
-  .dk-go.on .dk-asb{border-inline-start-color:rgb(255 255 255 / .28);color:#fff}
+  .dk-go.on .dk-asb{border-inline-start-color:color-mix(in srgb,var(--on-accent) 28%,transparent);color:var(--on-accent)}
   .dk-go.on .dk-asb .st{background:var(--surface)}
-  .dk-go.on .dk-asb .was{color:rgb(255 255 255 / .82);text-decoration-color:rgb(255 255 255 / .6)}
+  .dk-go.on .dk-asb .was{color:color-mix(in srgb,var(--on-accent) 82%,transparent);text-decoration-color:color-mix(in srgb,var(--on-accent) 60%,transparent)}
   .dk-note .dk-go:not(.on){background:none}
   .dk:not(.open) :is(.dk-top,.dk-tools,.dk-send>span,.dk-foot>.grow,.dk-under){display:none}
   .dk:not(.open) .dk-go{flex-direction:row-reverse;border-radius:var(--radius-full)}
   .dk:not(.open) .dk-send{width:var(--tap);padding:0;border-radius:0 var(--radius-full) var(--radius-full) 0}
   .dk:not(.open) .dk-asb{border-inline-start:0;border-inline-end:1px solid var(--rule-strong);border-radius:var(--radius-full) 0 0 var(--radius-full);padding:0 8px 0 12px}
-  .dk:not(.open) .dk-go.on .dk-asb{border-inline-end-color:rgb(255 255 255 / .28)}
+  .dk:not(.open) .dk-go.on .dk-asb{border-inline-end-color:color-mix(in srgb,var(--on-accent) 28%,transparent)}
   .dk:not(.open) textarea.dk-box{min-height:var(--tap);padding:10px 14px;border-radius:22px;box-shadow:inset 0 0 0 1px var(--rule-strong);background:var(--surface)}
   /* Open, the dock is rows: Reply or Note with the tools; who it is to; the words; then the status and Send. */
   /* How it reaches them is the last line, under Send: an address, or that nothing is mailed, is never cut short to fit beside the name. */

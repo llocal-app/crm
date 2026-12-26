@@ -10,11 +10,11 @@
 .pl-svg .mark.late path{stroke:var(--warn)}
 .pl-svg .mark.late text{fill:var(--warn)}
 .pl-svg .guide{fill:none;stroke:var(--ink-mute);stroke-width:1.5;stroke-dasharray:3 5}
-.pl-svg .over{fill:none;stroke:var(--accent-fill);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
-.pl-svg .last{fill:var(--accent-fill);stroke:var(--surface);stroke-width:3}
+.pl-svg .over{fill:none;stroke:var(--accent-mark);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.pl-svg .last{fill:var(--accent-mark);stroke:var(--surface);stroke-width:3}
 .pl-svg .step{fill:var(--ink-soft);font-weight:var(--weight-strong)}
 .pl-svg .cross{stroke:var(--ink-mute);stroke-width:1;stroke-dasharray:2 3;pointer-events:none}
-.pl-svg .on{fill:var(--surface);stroke:var(--accent-fill);stroke-width:2;pointer-events:none}
+.pl-svg .on{fill:var(--surface);stroke:var(--accent-mark);stroke-width:2;pointer-events:none}
 .pl-svg .hit{fill:transparent;outline:0}
 .pl-svg .hit:focus-visible{fill:var(--surface);stroke:var(--ink);stroke-width:2}
 .pl-svg:has(.hit){cursor:pointer}
@@ -40,7 +40,7 @@
 .ch-keys i.dot{border-radius:50%;background:var(--ink-soft);opacity:.6}
 .ch-keys i.dot.far{background:var(--chart-warn);opacity:1}
 .ch-keys i.usual{width:16px;height:0;border-radius:0;border-top:1.5px dashed var(--ink-mute);background:none}
-.ch-keys i.line{width:16px;height:3px;border-radius:2px;background:var(--accent-fill)}
+.ch-keys i.line{width:16px;height:3px;border-radius:2px;background:var(--accent-mark)}
 
 .heat{overflow-x:auto}
 .heat table{width:100%;border-collapse:separate;border-spacing:3px}
@@ -52,7 +52,7 @@
 @media (pointer:coarse){.heat td{height:44px}}
 .heat td>i{background:var(--wash)}
 .heat td:not(.sum)>button{background:color-mix(in oklch,var(--accent-fill) calc(10% + var(--heat) * 78%),var(--surface));color:var(--ink);cursor:pointer}
-.heat td:not(.sum)>button.deep{color:#fff}
+.heat td:not(.sum)>button.deep{color:var(--on-accent)}
 .heat .sum>button{color:var(--ink-soft);font-weight:var(--weight-strong);cursor:pointer}
 .heat button:focus-visible,.days button:focus-visible,.road button:focus-visible,.road-v button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 @media (hover:hover){.heat td:not(.sum)>button:hover,.days-g button:hover{box-shadow:0 0 0 2px var(--ink)}}
@@ -68,7 +68,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .days-g .wk{color:var(--ink-mute);font-size:var(--m);text-align:center}
 .days-g>:not(.wk){position:relative;display:grid;place-items:center;min-height:36px;border-radius:8px;background:var(--wash)}
 .days-g>button:not(.wk){background:color-mix(in oklch,var(--accent-fill) calc(6% + var(--heat) * 82%),var(--surface));color:var(--ink);cursor:pointer}
-.days-g>button.deep:not(.wk){color:#fff}
+.days-g>button.deep:not(.wk){color:var(--on-accent)}
 .days-g small{position:absolute;top:2px;inset-inline-start:5px;font-size:10px}
 .days-g b{padding-top:8px;font-weight:var(--weight-strong);font-variant-numeric:tabular-nums}
 .days-g .now{box-shadow:inset 0 0 0 1.5px var(--accent-ink)}
@@ -76,7 +76,7 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .road{position:relative;margin:0 6px}
 .road .line,.road .gone{position:absolute;top:50%;left:0;height:4px;margin-top:-2px;border-radius:2px;background:var(--rule-strong)}
 .road .line{right:0}
-.road .gone{background:color-mix(in oklch,var(--accent-fill) 38%,var(--surface))}
+.road .gone{background:color-mix(in oklch,var(--accent-mark) 38%,var(--surface))}
 .road .mon{position:absolute;bottom:0;color:var(--ink-mute);font-size:var(--m)}
 .road .today{position:absolute;top:50%;translate:-50% 12px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-strong)}
 .road .today::before{content:"";position:absolute;left:50%;top:-20px;width:2px;height:16px;margin-left:-1px;border-radius:1px;background:var(--accent-ink)}
@@ -89,8 +89,8 @@ app-days.pl{display:flex;gap:var(--space-5)}
 .road .spot>span>button{font-weight:var(--weight-strong);text-align:inherit;cursor:pointer}
 .road .spot small{color:var(--ink-mute);font-size:var(--m)}
 .road .many{font-size:var(--m);font-weight:var(--weight-strong);border-width:2px}
-.flag{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;border:3px solid var(--accent-fill);background:var(--surface);box-shadow:0 0 0 3px var(--surface)}
-.flag.done{border-color:var(--chart-good);background:var(--chart-good);color:#fff}
+.flag{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;border:3px solid var(--accent-mark);background:var(--surface);box-shadow:0 0 0 3px var(--surface)}
+.flag.done{border-color:var(--chart-good);background:var(--chart-good);color:var(--surface)}
 .flag.due{border-color:var(--chart-warn)}
 .road-v{display:grid;margin:0;padding:0;list-style:none}
 .road-v button,.road-v .now{display:grid;grid-template-columns:104px 22px minmax(0,1fr) auto;align-items:center;gap:10px;width:100%;min-height:44px;text-align:start}
