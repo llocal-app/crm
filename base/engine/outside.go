@@ -75,6 +75,17 @@ func (o outward) RoundTrip(r *http.Request) (*http.Response, error) {
 	return o.RoundTripper.RoundTrip(r)
 }
 
+// dialer reaches public addresses, and the servers that stand in for outside ones.
+func (e *Engine) dialer(within time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: within, Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || !e.Outside(netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port())) && !e.standsIn(address) {
+			return ErrPrivate
+		}
+		return nil
+	}}
+}
+
 func (e *Engine) client() *http.Client {
 	dial := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
