@@ -30,7 +30,7 @@ func (w *Work) toldSoon(kind string, apps []string) error {
 // refuses waits alone; only where the app can't be reached does the rest wait with it.
 func (e *Engine) inTurn(ctx context.Context, j *Job, table string, next func() (ids []int64, tries int64, tell func() error, err error)) error {
 	if e.sibling(j.About) == nil {
-		j.Next = e.Now().Add(time.Hour)
+		j.Next, j.Done = e.Now().Add(time.Hour), e.Exists(ctx, e.db, `SELECT 1 FROM `+table+` WHERE app = ? LIMIT 1`, j.About) != nil
 		return nil
 	}
 	full := 0

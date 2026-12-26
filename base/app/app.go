@@ -141,7 +141,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Live.rights = e.Rights
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
 	e.Title, e.Hosts = s.Title, s.hosts()
-	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles
+	e.Siblings, e.LinkRoles = host{k}, func(string) []string { return rec.LinkRoles }
 	e.SetKey(key)
 	a.Use(policy(rec.Static))
 	a.refusals.by = map[string]refused{}

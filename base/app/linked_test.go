@@ -14,7 +14,7 @@ import (
 // Each door for a linked app is open to one kind of call: for a person through it, or with nobody there. Nobody else's is.
 func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 	h := newHarbor(t, func(e *engine.Engine) {
-		e.LinkRoles = []string{"viewer"}
+		e.LinkRoles = func(string) []string { return []string{"viewer"} }
 		e.Introduces("boat", engine.Introduction{Reads: []string{"name"}, Says: func(row map[string]any, _ string) engine.LinkedRecord {
 			return engine.LinkedRecord{Title: engine.Str(row["name"])}
 		}})

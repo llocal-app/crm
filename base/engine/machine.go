@@ -46,7 +46,8 @@ func (e *Engine) LinkedApp(slug string) *Viewer {
 	if s == nil {
 		s = &Sibling{Name: slug}
 	}
-	return &Viewer{Name: s.Name, Roles: e.LinkRoles, Admin: slices.Contains(e.LinkRoles, "admin"), Through: s.Name, Machine: linkedApp + ":" + slug, Linked: s.number}
+	roles := e.LinkRoles(slug)
+	return &Viewer{Name: s.Name, Roles: roles, Admin: slices.Contains(roles, "admin"), Through: s.Name, Machine: linkedApp + ":" + slug, Linked: s.number}
 }
 
 func (e *Engine) whoever(ctx context.Context, q Queryer, person int64, machine string) (*Viewer, error) {

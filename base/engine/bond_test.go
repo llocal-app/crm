@@ -121,7 +121,7 @@ func newPair(t *testing.T) *linkedPair {
 				return nil
 			}})
 		})
-		e.App, e.LinkRoles, e.Now = name, []string{"hand"}, func() time.Time { return p.at }
+		e.App, e.LinkRoles, e.Now = name, func(string) []string { return []string{"hand"} }, func() time.Time { return p.at }
 		return e
 	}
 	p.quay, p.yard = open("quay", "boat", "chore", "yard"), open("yard", "chore", "boat", "quay")
