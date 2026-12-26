@@ -19,10 +19,10 @@ test.beforeEach(() => { for (const app of [yard, loft]) { app.heard = []; app.to
 const as = (context: BrowserContext, name: string) => context.addCookies([{ name: 'llocal_dev_as', value: String(people.findIndex(p => p.name.startsWith(name))), url: linked }]);
 const ago = (minutes: number) => new Date(now() - minutes * 60_000).toISOString().slice(0, 19) + 'Z';
 const count = async (page: Page) => Number(((await page.locator('button.bell .count').count()) && (await page.locator('button.bell .count').textContent())) || 0);
-/** Says an app is asleep, as llocal does of one it won't wake to ask. */
-const asleep = (page: Page, word: string, app: string) => page.route(url => url.pathname === '/_llocal/' + word, async route => {
+/** Says these apps are asleep, as llocal does of one it won't wake to ask. */
+const asleep = (page: Page, word: string, ...apps: string[]) => page.route(url => url.pathname === '/_llocal/' + word, async route => {
   const response = await route.fetch(), all = await response.json();
-  await route.fulfill({ response, json: all.map((a: any) => (a.slug === app ? { slug: a.slug, name: a.name, address: a.address, icon: '', asleep: true } : a)) });
+  await route.fulfill({ response, json: all.map((a: any) => (apps.includes(a.slug) ? { slug: a.slug, name: a.name, address: a.address, icon: '', asleep: true } : a)) });
 });
 
 test('one bell counts what is new in every linked app', { tag: '@both' }, async ({ page, context }) => {
@@ -31,6 +31,7 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
   const notices = [
     { id: 'n-2', address: '/lofts/7', title: 'Maya moved Spring launch', line: 'Ready to print', at: ago(3), read: false },
     { id: 'n-1', address: '/lofts/9', title: 'Priya asked you about Fire doors', line: 'Which hinges did we use last time?', at: ago(200), read: false },
+    { id: 'n-1b', address: '/lofts/9', title: 'Priya asked you about Fire doors', line: 'And the closers?', at: ago(240), read: false },
     { id: 'n-0', address: '/lofts/1', title: 'Luis finished Snag list', line: '', at: ago(60 * 24 * 40), read: true },
   ];
   const unread = () => notices.filter(n => !n.read).length;
@@ -45,8 +46,11 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
   while ((await (await page.request.post('/api/work', { data: {} })).json()).more);
   await page.goto('/');
   const own = (await (await page.request.get('/api/notifications/count')).json()).unread as number;
-  await expect.poll(() => count(page)).toBe(own + 2);
+  await expect.poll(() => count(page)).toBe(own + 3);
   await bell.click();
+  await expect(panel.getByRole('link', { name: /Priya asked you about Fire doors/ }), 'two of the same are one').toHaveCount(1);
+  await panel.getByRole('button', { name: 'All 2' }).click();
+  await expect(panel).toContainText('And the closers?');
   await expect(panel.getByRole('link', { name: /^yard: Maya moved Spring launch Ready to print, .*unread$/ })).toHaveAttribute('href', yard.address + '/lofts/7');
   await expect(panel.getByRole('link', { name: 'loft, 4 unread' })).toHaveAttribute('href', loft.address);
   await expect(panel).not.toContainText('payroll');
@@ -59,7 +63,7 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
   words.count = 5;
   expect(yard.told('bell')).toHaveLength(asked);
   await ring();
-  await expect.poll(() => count(page)).toBe(own + 3);
+  await expect.poll(() => count(page)).toBe(own + 4);
 
   // Reading one marks it there, as whoever reads it.
   await bell.click();
@@ -68,8 +72,8 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
   await panel.getByRole('link', { name: /Kai gave you Window order/ }).click();
   await expect(page).toHaveURL(yard.address + '/lofts/8');
   await expect.poll(() => yard.told('mark_read')).toEqual(['tom {"id":"n-3"}']);
-  await page.goto('/');
-  await expect.poll(() => count(page)).toBe(own + 2);
+  await Promise.all([page.waitForResponse(/_llocal\/bell/), page.goto('/')]);
+  await expect.poll(() => count(page)).toBe(own + 3);
 
   // Whatever becomes of one, the rest of the bell stands, and what it last said here with it.
   const silent = new Promise(() => {});
@@ -79,22 +83,16 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
     await ring();
     await bell.click();
     await expect(panel.getByRole('link', { name: `loft, ${words.count} unread` }), `the yard ${what}`).toBeVisible();
-    expect(await count(page), `the yard ${what}`).toBe(own + 2);
+    expect(await count(page), `the yard ${what}`).toBe(own + 3);
     await expect(panel.getByRole('link', { name: /Maya moved Spring launch/ })).toBeVisible();
     await page.keyboard.press('Escape');
   }
-  await page.reload();
-  await expect.poll(() => count(page)).toBe(own);
-  await bell.click();
-  await expect(panel.getByRole('link', { name: /^loft/ })).toBeVisible();
-  await expect(panel.getByRole('link', { name: /^yard/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
 
   // All of it is read at once, everywhere but where it is conversations.
   await page.unrouteAll();
   yard.tools['bell'] = () => ({ count: unread(), notices });
   await ring();
-  await expect.poll(() => count(page)).toBe(own + 2);
+  await expect.poll(() => count(page)).toBe(own + 3);
   await bell.click();
   await panel.getByRole('button', { name: 'Mark all read' }).click();
   await expect(bell.locator('.count')).toHaveCount(0);
@@ -128,7 +126,7 @@ test('a record shows what is said about it to whoever hears it', { tag: '@both' 
   await expect(talk(page)).not.toContainText('Who can measure');
   expect(await talk(page).evaluate(el => el.scrollWidth - el.clientWidth), 'long words stay in their card').toBe(0);
   await shot(page, 'talk-channel');
-  await talk(page).getByRole('button', { name: '1 thread' }).click();
+  await talk(page).getByRole('button', { name: 'Also in #kitchen' }).click();
   await expect(talk(page).getByRole('link', { name: /#kitchen.*Who can measure on Friday/ })).toHaveAttribute('href', loft.address + '/c/9?thread=5');
   await shot(page, 'talk-threads');
 
@@ -164,14 +162,32 @@ test('a record shows what is said about it to whoever hears it', { tag: '@both' 
     await context.close();
   }
 
-  // The app is asleep: the way in stands. It is gone altogether: so is all of it.
-  await asleep(page, 'talk', 'loft');
-  await open(page);
-  await expect(talk(page).getByRole('link', { name: 'Talk' })).toBeVisible();
-  await page.unrouteAll();
+  // The app is gone altogether: so is all of it.
   loft.tools = {};
   const gone = page.waitForResponse(/_llocal\/talk/);
   await open(page);
   await gone;
   await expect(talk(page)).toHaveCount(0);
+});
+
+test('an app that gives no answer is never taken for one with nothing to say', { tag: '@both' }, async ({ page, context }) => {
+  await as(context, 'Tom');
+  const bell = page.locator('button.bell'), panel = page.getByRole('dialog', { name: 'Notifications' }), talk = page.getByRole('region', { name: 'Talk' });
+  yard.tools = { bell: () => ({ count: 3, notices: [{ id: 1, address: '/lofts/7', title: 'Maya moved Spring launch', line: '', at: ago(3), read: false }] }) };
+  loft.tools = { talk: () => [], bell: () => ({ count: 4, notices: [] }) };
+  await page.goto('/');
+  const own = (await (await page.request.get('/api/notifications/count')).json()).unread as number;
+  await expect.poll(() => count(page)).toBe(own + 3);
+
+  for (const word of ['bell', 'talk']) await asleep(page, word, 'yard', 'loft');
+  const account = (await (await page.request.get('/api/records/account?scope=all&fields=name&limit=1')).json()).records[0];
+  await page.goto(`/o/account/${account.id}`);
+  await expect(talk.getByRole('link', { name: 'loft Open to see what’s said here' })).toHaveAttribute('href', new RegExp(`^${loft.address}/about`));
+  await shot(page, 'talk-silent');
+  await expect.poll(() => count(page)).toBe(own + 3);
+  await bell.click();
+  await expect(panel.getByRole('link', { name: 'yard Open to see what’s new 3' })).toHaveAttribute('href', yard.address);
+  await expect(panel.getByRole('link', { name: 'loft Open to see what’s new 4' })).toBeVisible();
+  await expect(panel).not.toContainText('Nothing new');
+  await shot(page, 'bell-silent', false);
 });

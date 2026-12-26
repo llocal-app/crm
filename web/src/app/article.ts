@@ -94,6 +94,7 @@ export function diff(a: string, b: string): Part[] {
         <a href="" [class.on]="pane() === 'preview'" (click)="$event.preventDefault(); pane.set('preview')">Preview</a>
         <a href="" [class.on]="pane() === 'versions'" (click)="$event.preventDefault(); pane.set('versions')">Versions</a>
       </nav>
+      @if (linkedApps().length && phone) {@defer (on idle) {<app-talk class="card" [class.brief]="pane() === (may() ? 'write' : 'preview')" object="article" [id]="r['id']" />}}
 
       <div [class]="'ar t-' + pane()" [class.alone]="!may()">
         @if (may()) {
@@ -145,7 +146,7 @@ export function diff(a: string, b: string): Part[] {
               <div class="hc-none"><app-i m="history" [s]="24" />No version yet. Publish makes the first.</div>
             }
           </section>
-          @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" object="article" [id]="r['id']" />}}
+          @if (linkedApps().length && !phone) {@defer (on idle) {<app-talk class="card" object="article" [id]="r['id']" />}}
         </aside>
       </div>
       <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
@@ -183,6 +184,7 @@ export class ArticlePage {
   protected readonly category = signal('');
   protected readonly visibility = signal<'public' | 'internal'>('internal');
   protected readonly pane = signal<'write' | 'preview' | 'versions'>('write');
+  protected readonly phone = this.api.browser && matchMedia('(max-width: 639.98px)').matches;
   /** The entry opened by hand; until one is, the first: what publishing would change, or the last version. */
   protected readonly opened = signal<string | undefined>(undefined);
   protected readonly saved = signal('');

@@ -37,7 +37,7 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; time_shown?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number; emoji_open: boolean };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> } };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; time_zone: string | null; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> } };
   alone: boolean;
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
@@ -102,7 +102,7 @@ export class Api {
   readonly browser = isPlatformBrowser(inject(PLATFORM_ID));
 
   readonly catalog = steady(httpResource<Catalog>(() => (this.browser ? '/api/catalog' : undefined)));
-  private readonly zoned = effect(() => { if (this.catalog.hasValue()) { const { time_zone, dates } = this.catalog.value().company; useZone(time_zone); useDates(dates); } });
+  private readonly zoned = effect(() => { if (this.catalog.hasValue()) { const { me, company } = this.catalog.value(); useZone(me.time_zone ?? company.time_zone); useDates(company.dates); } });
   private readonly placed = effect(() => {
     const c = this.catalog.hasValue() && this.catalog.value();
     if (c && c.company.zone_unset && c.me.is_admin && browserZone() !== c.company.time_zone) untracked(() => firstValueFrom(this.http.post('/api/setup/zone', { time_zone: browserZone() })).then(() => this.catalog.reload()));
@@ -301,6 +301,8 @@ export class Api {
       else if (!app.awake) shut();
     });
     addEventListener('offline', () => this.offline.set(true));
+    // A stream that outlived the cut never opens again to say so.
+    addEventListener('online', () => { if (events?.readyState === EventSource.OPEN) this.offline.set(false); else if (events) open(); });
     if (!document.hidden || app.awake) open();
   }
 }

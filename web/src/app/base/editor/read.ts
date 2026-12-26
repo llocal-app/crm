@@ -75,7 +75,10 @@ function code(n: DocNode) {
   copy.type = 'button';
   copy.ariaLabel = copy.title = t('editor.copy_code', 'Copy');
   copy.onclick = () => navigator.clipboard.writeText(text).then(() => { copy.replaceChildren(glyph('done', 16)); setTimeout(() => copy.replaceChildren(glyph('copy', 16)), 1500); });
-  return make('div', 'rt-code', ...(language ? [make('span', 'rt-lang', language)] : []), copy, make('pre', '', make('code', language ? `language-${language}` : '', text)));
+  const pre = make('pre', '', make('code', language ? `language-${language}` : '', text));
+  // Its long lines are read by scrolling, which the arrows do once it has the focus.
+  pre.tabIndex = 0;
+  return make('div', 'rt-code', ...(language ? [make('span', 'rt-lang', language)] : []), copy, pre);
 }
 
 export function media(a: Attrs) {

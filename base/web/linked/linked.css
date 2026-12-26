@@ -30,12 +30,15 @@
 .rth .sheet .meta{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ltk{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);padding:var(--space-3) var(--pad,16px)}
 .ltk>.btn{justify-self:start}
-.ltk-h{display:flex;align-items:center;gap:10px;min-inline-size:0}
-.ltk-h a{flex:1;min-inline-size:0;overflow:hidden;color:var(--ink);font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
+.ltk-chip{display:contents}
+.ltk-chip span{max-inline-size:12rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltk-c{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;color:var(--ink-soft)}
+.ltk-c b{overflow:hidden;color:var(--ink);font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
+.ltk-c>:is(.avs,time){justify-self:end}
 .ltk .avs .meta{margin-inline-start:4px}
-.ltk-l{display:flex;gap:10px;margin:0;color:var(--ink-soft)}
-.ltk-l span{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ltk-l time{flex:none}
+.ltk-l{grid-column:1/3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ltk .ltk-s,.ltk-s b{color:var(--ink-mute)}
+.ltk-s>:is(.logo,.i){opacity:.5}
 .ltk-w{display:flex;align-items:flex-end;gap:6px;padding:4px 4px 4px 12px;border-radius:var(--radius);background:var(--wash)}
 .ltk-w:focus-within{box-shadow:inset 0 0 0 2px var(--focus)}
 .ltk-w textarea{flex:1;align-self:center;min-inline-size:0;min-block-size:24px;max-block-size:160px;margin-block:4px;padding:0;border:0;outline:0;background:none;resize:none;field-sizing:content}
@@ -47,7 +50,10 @@
 .ltk li a{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding-block:8px;color:var(--ink-soft)}
 .ltk li a>*{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ltk li b{color:var(--ink);font-weight:var(--weight-medium)}
-@media (hover:hover){.ltk :is(.ltk-h a,li b):hover{color:var(--accent-ink)}}
+@media (hover:hover){.ltk-c:not(.ltk-s):hover b,.ltk li a:hover b{color:var(--accent-ink)}}
+@media (pointer:coarse){.ltk :is(.ltk-c,li a){min-block-size:var(--tap)}}
+@media (max-width:639.98px){app-talk.card{margin-block-end:var(--space-3)}}
+app-talk.brief :is(.ltk-w,.ltk-e,.ltk-m,ul,.btn),app-talk.brief:not(:has(.ltk-c)){display:none}
 .tl-on{color:var(--accent-ink);font-size:var(--m)}
 @media (max-width:639.98px){.rth .sheet a{flex-wrap:wrap}.rth .sheet b{flex:1}.rth .sheet .meta{flex:1 0 100%;order:1}}
 .lcd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;position:relative;box-sizing:border-box;inline-size:100%;max-inline-size:34rem;min-block-size:48px;padding:10px var(--space-3);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow-1);container-type:inline-size}

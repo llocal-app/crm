@@ -37,7 +37,7 @@ interface Box { begin(early: Early | undefined, focus: boolean): void; go(): voi
       </div>
     }
     @defer (on immediate) {
-      <app-line-write #w [kept]="kept()" [place]="draft()" [placeholder]="placeholder()" [label]="label() || placeholder()" [pickers]="pickers()" [put]="put()" [adds]="adds()" [later]="later()" [sends]="sends()" [most]="most()"
+      <app-line-write #w [kept]="kept()" [place]="draft()" [placeholder]="placeholder()" [label]="label() || placeholder()" [pickers]="pickers()" [put]="put()" [adds]="adds()" [later]="later()" [sends]="sends()" [does]="does()" [most]="most()"
         (typed)="typed($event)" (send)="send.emit($event)" (typing)="typing.emit()" (stands)="stands = true; begin()"><ng-content select="[above]" ngProjectAs="[above]" /><ng-content /><ng-content select="[under]" ngProjectAs="[under]" /></app-line-write>
     } @error {
       <p class="field-error" role="alert">{{ t('editor.not_loaded', 'The editor didn’t load. Check your connection, then open this again.') }}</p>
@@ -55,6 +55,8 @@ export class Line {
   readonly later = input<Later[]>([]);
   readonly enter = input<'sends' | 'breaks'>('sends');
   readonly first = input(false);
+  /** What its arrow does, where that isn't to send: "Save", for a message that is changed. */
+  readonly does = input('');
   readonly most = input(40_000);
   readonly send = output<Sent>();
   readonly typing = output();

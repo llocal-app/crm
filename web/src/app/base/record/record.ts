@@ -223,6 +223,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
           <a href="" [class.on]="tab() === 'activity'" (click)="$event.preventDefault(); tab.set('activity')">{{ t('record.activity', 'Activity') }}</a>
           <a href="" [class.on]="tab() === 'details'" (click)="$event.preventDefault(); tab.set('details')">{{ t('record.details', 'Details') }}</a>
         </nav>
+        @if (linkedApps().length && phone()) {@defer (on idle) {<app-talk class="card" [class.brief]="tab() === 'activity'" [object]="o.name" [id]="r['id']" />}}
 
         <div class="rc" [class.details]="tab() === 'details'">
           <div class="rc-main">
@@ -231,7 +232,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
             @if (mayChange() && !phone() && kind().talk.oldest()) {<app-composer [kind]="kind()" />}
           </div>
           <aside class="rc-side" #side>
-            @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" [object]="o.name" [id]="r['id']" />}}
+            @if (linkedApps().length && !phone()) {@defer (on idle) {<app-talk class="card" [object]="o.name" [id]="r['id']" />}}
             @if (kind().above; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind(), at: 'hide-phone' }" />}
             @if (kind().side; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind() }" />}
             <app-about [kind]="kind()" [head]="inHead()" [asked]="pathAsks()" [tick]="tick()" (saved)="rec.set($event)" (asking)="asking.set($event)" />

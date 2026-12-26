@@ -178,6 +178,7 @@ function fold(body: string): [string, string] {
 
       <div class="cs-b">
         <div class="cs-main">
+        @if (linkedApps().length && phone && tab() === 'talk') {@defer (on idle) {<app-talk class="card brief" object="case" [id]="r['id']" />}}
         <div class="cs-talkw" [class.runs-on]="above()" [class.runs-under]="under()">
           <!-- It opens at the newest whole message: what came before is above, a press or a scroll away. -->
           <!-- Where the day's own line of the first message shown is out of sight above it, that line stands at the top, the pill beside its name. -->
@@ -324,7 +325,7 @@ function fold(body: string): [string, string] {
               <app-bound #bound object="case" [id]="r['id']" />
             </section>
           }
-          @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" object="case" [id]="r['id']" />}}
+          @if (linkedApps().length && !(phone && tab() === 'talk')) {@defer (on idle; when phone) {<app-talk class="card" object="case" [id]="r['id']" />}}
           @if (rest().length) {
             <section class="card" aria-label="Other cases">
               <div class="card-h"><h2>{{ t('case.other_cases', 'Other cases') }}</h2><app-count [n]="otherCount() - twins().length" /></div>
@@ -577,6 +578,7 @@ export class CasePage {
   protected readonly teams = signal<Rec[]>([]);
   protected readonly following = signal(false);
   protected readonly tab = signal<'talk' | 'customer'>('talk');
+  protected readonly phone = this.api.browser && matchMedia('(max-width: 639.98px)').matches;
   protected readonly tick = signal(0);
   protected readonly merging = signal(false);
   protected readonly escalating = signal(false);
