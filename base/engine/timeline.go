@@ -26,7 +26,7 @@ func (e *Engine) Timeline(ctx context.Context, v *Viewer, object string, id int6
 }
 
 func (e *Engine) TimelineOf(ctx context.Context, v *Viewer, object string, id int64, kinds []string, after string, limit int, own bool) (_ *Timeline, err error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	ctx, done := Bounded(ctx, &err)
@@ -438,7 +438,7 @@ func (e *Engine) NextSQL(c *Catalog, v *Viewer, object string, rec int64, own bo
 }
 
 func (e *Engine) Undo(ctx context.Context, v *Viewer, object string, id, change int64) error {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return err
 	}
 	c := e.Catalog()

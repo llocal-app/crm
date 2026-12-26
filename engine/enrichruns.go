@@ -631,6 +631,9 @@ func (e *Engine) RejectMatch(ctx context.Context, v *base.Viewer, line int64) (i
 // FilledOn is what agents filled on a record that is still its value, newest first, of the
 // fields the viewer may see: each with its run and the pages it came from.
 func (e *Engine) FilledOn(ctx context.Context, v *base.Viewer, object string, id int64) ([]AgentValue, error) {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
+		return nil, err
+	}
 	rec, err := e.Get(ctx, v, object, id, nil)
 	if err != nil {
 		return nil, err

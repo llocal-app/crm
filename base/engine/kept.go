@@ -65,7 +65,7 @@ func (e *Engine) audienceName(c string) string {
 }
 
 func (e *Engine) Audiences(ctx context.Context, v *Viewer, object string, id int64) ([]Kept, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	return e.among(ctx, e.db, v, id, Audience.offered)

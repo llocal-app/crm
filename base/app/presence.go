@@ -23,7 +23,7 @@ func (a *App) presence(v *engine.Viewer, r *http.Request) (any, error) {
 		a.Live.Leave(at, v.ID)
 		return nil, nil
 	}
-	if _, err := a.E.Get(r.Context(), v, at.Object, at.ID, []string{"id"}); err != nil {
+	if err := a.E.IsRecord(r.Context(), v, at.Object, at.ID); err != nil {
 		return nil, err
 	}
 	if r.Method == http.MethodGet {

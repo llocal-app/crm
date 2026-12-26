@@ -270,7 +270,7 @@ type Span struct {
 }
 
 func (e *Engine) Path(ctx context.Context, v *Viewer, object string, id int64) ([]Span, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()

@@ -42,7 +42,7 @@ func (e *Engine) Untag(ctx context.Context, v *Viewer, object string, id int64, 
 }
 
 func (e *Engine) Tags(ctx context.Context, v *Viewer, object string, id int64) ([]Tag, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	return e.tags(ctx, `SELECT g.name, g.color FROM record_tag rt JOIN tag g ON g.id = rt.tag_id WHERE rt.record_id = ? ORDER BY g.name`, id)

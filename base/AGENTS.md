@@ -154,6 +154,8 @@ e.Scope("berth", func(s *engine.Select, rec string, act engine.Act) string {
 - Only the statement's own list is `s.Lists("berth", rec)`: there `s.Col("name")` is a column of the record, and `s.Narrow()`
   says few are found by the condition, so the list starts from them.
 - A lookup to a record of such an object the viewer can't read is blank, by whatever road.
+- What hangs on a record is kept by its number, and people, teams and hours have numbers of their own: whatever takes an object
+  and a number to such a table asks `e.IsRecord(ctx, v, object, id)` first.
 - `"file"`, `"item"` (a note) and `"follower"` take one too, over the row, for who adds, changes and removes them.
 - `e.Many` may refuse changing several records at once. A machine's key is `Viewer.Key`. A key or an
   inbound address (`Viewer.Machine`) writes under the id of whoever made it and is nobody: `v.Self()` is 0.

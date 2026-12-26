@@ -211,7 +211,7 @@ func (w *Work) retally() error {
 }
 
 func (e *Engine) Earned(ctx context.Context, v *Viewer, object string, id int64, rules []PointRule) (map[int64]int64, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()

@@ -1085,7 +1085,7 @@ func (e *Engine) Bulk(ctx context.Context, v *Viewer, object string, ids []int64
 }
 
 func (e *Engine) Viewed(ctx context.Context, v *Viewer, object string, id int64) error {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil || v == nil || v.ID == 0 {
+	if err := e.IsRecord(ctx, v, object, id); err != nil || v == nil || v.ID == 0 {
 		return err
 	}
 	return e.Write(ctx, v, func(w *Work) error {
@@ -1138,7 +1138,7 @@ func (e *Engine) unhidden(v *Viewer, o *Object, names string) string {
 }
 
 func (e *Engine) History(ctx context.Context, v *Viewer, object string, id int64) ([]Past, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()

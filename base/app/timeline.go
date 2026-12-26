@@ -68,7 +68,7 @@ func (a *App) note(v *engine.Viewer, r *http.Request) (any, error) {
 	if err := Sent(r, &in); err != nil {
 		return nil, err
 	}
-	if _, err := a.E.Catalog().Object(r.PathValue("object")); err != nil {
+	if err := a.E.IsRecord(r.Context(), v, r.PathValue("object"), ID(r)); err != nil {
 		return nil, err
 	}
 	in.Records = append([]int64{ID(r)}, in.AlsoOn...)

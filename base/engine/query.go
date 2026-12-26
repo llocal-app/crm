@@ -725,7 +725,8 @@ func (e *Engine) Prepare(c *Catalog, v *Viewer, q *Query) (*Select, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o.Kind == "talk" && q.report == nil || o.Kind == "base" && !q.Free && !q.Bin {
+	hung := q.Words != "" || q.Tag != "" || q.Scope != "" && q.Scope != "all"
+	if o.Kind == "talk" && q.report == nil || o.Kind == "base" && !q.Free && !q.Bin || o.Kind == "kit" && hung {
 		return nil, Refusing(400, i18n.T("query.not_listed", "{plural} are not listed this way.", "plural", o.Plural))
 	}
 	s := e.Select(c, v, o, q.Free)
@@ -1047,9 +1048,26 @@ func (e *Engine) Get(ctx context.Context, v *Viewer, object string, id int64, fi
 		return nil, err
 	}
 	if len(page.Records) == 0 {
-		return nil, Refusing(404, i18n.T("record.none", "There's no such {object}, or it isn't yours to see.", "object", strings.ToLower(o.Label)))
+		return nil, noRecord(o)
 	}
 	return page.Records[0], nil
+}
+
+// IsRecord refuses what is no record, or none the viewer may read. What hangs on a record is kept by its number alone, and people, teams
+// and hours have numbers of their own: whatever takes an object and a number to it asks this first.
+func (e *Engine) IsRecord(ctx context.Context, v *Viewer, object string, id int64) error {
+	o, err := e.Catalog().Object(object)
+	if err == nil && !o.Stored() {
+		err = noRecord(o)
+	}
+	if err == nil {
+		_, err = e.Get(ctx, v, object, id, []string{"id"})
+	}
+	return err
+}
+
+func noRecord(o *Object) error {
+	return Refusing(404, i18n.T("record.none", "There's no such {object}, or it isn't yours to see.", "object", strings.ToLower(o.Label)))
 }
 
 func (e *Engine) ValueAt(ctx context.Context, db Queryer, c *Catalog, v *Viewer, o *Object, id int64, path string) (any, error) {
@@ -1331,7 +1349,7 @@ type RelatedList struct {
 }
 
 func (e *Engine) Related(ctx context.Context, v *Viewer, object string, id int64, limit int) ([]RelatedList, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	c := e.Catalog()

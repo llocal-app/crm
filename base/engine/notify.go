@@ -341,7 +341,7 @@ type Follower struct {
 }
 
 func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int64) ([]Follower, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	out := []Follower{}
@@ -358,6 +358,9 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 func (e *Engine) Watching(may func(w *Work, object string, record int64) error) { e.watching = may }
 
 func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, person int64, on bool) error {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
+		return err
+	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if v == nil || v.ID == 0 && w.Ctx.Value(running{}) == nil {
 			return Refusing(403, i18n.T("follow.signed_in", "Only someone signed in follows a record."))
@@ -405,7 +408,7 @@ type Colleague struct {
 
 // Readers are the colleagues who may be told of what is written on a record, and the teams they are in.
 func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64, audience string) ([]Colleague, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	var all []Colleague

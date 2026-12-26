@@ -109,7 +109,7 @@ func (e *Engine) DraftFile(ctx context.Context, v *Viewer, object string, id int
 }
 
 func (e *Engine) addFile(ctx context.Context, v *Viewer, object string, id int64, name string, body io.Reader, draft bool) (*FileInfo, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	if err := e.Write(ctx, v, func(w *Work) error { return w.attaches(id, draft) }); err != nil {
@@ -316,7 +316,7 @@ func (s *Select) ofFile() string {
 }
 
 func (e *Engine) Files(ctx context.Context, v *Viewer, object string, id int64) ([]FileInfo, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	out := []FileInfo{}
@@ -377,7 +377,7 @@ func (e *Engine) File(ctx context.Context, v *Viewer, id int64) (*FileInfo, *os.
 	if err := e.heardFile(ctx, e.db, v, id); err != nil {
 		return nil, nil, err
 	}
-	if _, err := e.Get(ctx, v, object, f.Record, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, f.Record); err != nil {
 		var refusal *Error
 		if errors.As(err, &refusal) {
 			err = Refusing(404, i18n.T("file.none", "There's no such file, or it isn't yours to see."))
