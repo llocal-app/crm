@@ -27,6 +27,15 @@ func (e *Engine) Scope(of string, scope Scope) {
 	}
 }
 
+// ScopeForAll is a Scope nobody is above. An Admin's reading is asked of it as anyone's is, an export of everything and a count of what
+// is kept too, and what is read for nobody, by a flow, a formula or a roll-up, is read as the app itself: an Admin who is nobody.
+func (e *Engine) ScopeForAll(of string, scope Scope) {
+	e.Scope(of, scope)
+	e.forAll[of] = true
+}
+
+var itself = &Viewer{Admin: true}
+
 // PeopleFound says in SQL which people somebody finds who asks for people as such: in a list, a count, a report, by their
 // number, among those to share with or among a record's readers. They mention nobody else and have nobody else follow a record.
 // Whoever is named on what they may read is named to them all the same.
@@ -97,8 +106,11 @@ func (s *Select) Allows(o *Object, rec string, act Act) string {
 }
 
 func (s *Select) allows(o *Object, rec string, act Act) string {
-	if scope := s.e.scoped[o.Name]; scope != nil && !s.free {
-		if s.v == nil {
+	if scope := s.e.scoped[o.Name]; scope != nil && (!s.free || s.e.forAll[o.Name]) {
+		if s.v == nil && s.free {
+			s.v = itself
+			defer func() { s.v = nil }()
+		} else if s.v == nil {
 			return "0"
 		}
 		return scope(s, rec, act)
