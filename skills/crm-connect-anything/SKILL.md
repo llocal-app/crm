@@ -3,13 +3,13 @@ name: crm-connect-anything
 description: Connect llocal CRM to any other system both ways, without waiting for a built-in connector: Zapier, Make, n8n or the company's own code. Out, the CRM calls an address with each change of the records picked, signed, and tries again by itself; in, an address here takes what another system posts and makes or changes records by a mapping tried on a sample first; and a key lets a machine use the CRM's API with one role. Secrets move by copy and paste, unread. Use when asked to connect, sync, integrate or wire llocal CRM to another app, set up webhooks, an API key, a Zapier zap, a Make scenario or an n8n workflow.
 license: MIT
 metadata:
-  crm-version: "0.12.0"
+  crm-version: "0.12.1"
   checked: "2026-12-11"
 ---
 
 # Connect anything
 
-Written for llocal CRM 0.12.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.12.1. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `<crm>/skills/integrations.md` is the whole guide (what is sent, how a signature
 is checked, the API's routes, the limits); `references/recipes.md` has Zapier's, Make's and

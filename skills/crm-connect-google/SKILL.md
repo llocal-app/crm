@@ -3,13 +3,13 @@ name: crm-connect-google
 description: Connect llocal CRM to Gmail and Google Calendar (Google Workspace or a gmail.com account) through the company's own app in Google Cloud, made by the agent in the person's browser: a project, the two APIs, the sign-in screen and a Web client with the CRM's return address. The client file goes to the CRM unread, then is tested. Use when asked to connect Gmail, Google Calendar, Google Workspace or a Google mailbox to llocal CRM.
 license: MIT
 metadata:
-  crm-version: "0.12.0"
+  crm-version: "0.12.1"
   checked: "2026-12-11"
 ---
 
 # Connect Google Workspace
 
-Written for llocal CRM 0.12.0. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
+Written for llocal CRM 0.12.1. First follow `crm-agent-setup` (at `<crm>/skills/crm-agent-setup`,
 or `../crm-agent-setup/SKILL.md` beside this file): find your tools, check the CRM's version, and
 keep its rules. `references/google-console.md` has the click path
 as an agent last walked it.
