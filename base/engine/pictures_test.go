@@ -122,6 +122,21 @@ func TestSmallPictures(t *testing.T) {
 	ids = []int64{ids[0], ids[9]}
 	gather(files+2-7, 8)
 	right("with some gone")
+	var pack string
+	var last int64
+	if err := e.db.QueryRow(`SELECT sha256, max(file_id) FROM picture WHERE sha256 IS NOT NULL`).Scan(&pack, &last); err != nil {
+		t.Fatal(err)
+	}
+	then := time.Now().Add(-packKept - time.Hour)
+	if err := CmpErr(e.RemoveFile(ctx, bo, last), e.Data.Chtimes(e.stored(pack), then, then)); err != nil {
+		t.Fatal(err)
+	}
+	delete(smalls, last)
+	gather(files+2-7, 7)
+	right("with one gone, days later")
+	if kept, err := e.named(ctx, pack); kept || err != nil {
+		t.Errorf("what was deleted is still kept: %v", err)
+	}
 
 	copied, err := map[int64]int64(nil), error(nil)
 	other := first(e.Create(ctx, ada, "boat", map[string]any{"name": "Gull", "length": 8}))

@@ -91,8 +91,11 @@ func (e *Engine) pictureOf(ctx context.Context, file int64) (*Picture, error) {
 	return &p, err
 }
 
+// packKept is how long a gathered file may hold what was deleted: not long, since a backup holds it for weeks more.
+const packKept = 5 * 24 * time.Hour
+
 // gatherSmalls puts small pictures by the hundred into files that never change, so that neither the disk holds a file for each nor
-// every copy of the database all of them. One of which half is gone, or anything for a month, gives back the rest, to go into the next.
+// every copy of the database all of them. One of which half is gone, or, once it is packKept old, anything, gives back the rest, to go into the next.
 func (e *Engine) gatherSmalls(ctx context.Context, until time.Time) error {
 	most := min(packSize, e.mostFile())
 	packs, err := Table(ctx, e.db, `SELECT sha256, sum(size) AS size FROM picture WHERE sha256 IS NOT NULL GROUP BY sha256`)
@@ -102,7 +105,7 @@ func (e *Engine) gatherSmalls(ctx context.Context, until time.Time) error {
 		if err = CmpErr(err, lost); err != nil {
 			return err
 		}
-		if left < file.Size()/2 || left < file.Size() && time.Since(file.ModTime()) > 30*24*time.Hour {
+		if left < file.Size()/2 || left < file.Size() && time.Since(file.ModTime()) > packKept {
 			if err := e.loosen(ctx, sha); err != nil {
 				return err
 			}
