@@ -1,12 +1,12 @@
 import { Component, ElementRef, ViewEncapsulation, computed, effect, input, output, signal, untracked, viewChild } from '@angular/core';
 import { t } from '../i18n';
 import { Doc, fromText, plain } from './doc';
-import type { Put } from './paste';
+import type { Puts } from './paste';
 import { Read } from './read';
 import { Write } from './write';
 
 export interface Person { id: number; name: string; team?: boolean }
-export interface Around { put?: (file: File, whole?: boolean) => Promise<Put>; people?: () => Promise<Person[]> }
+export interface Around { put?: Puts; people?: () => Promise<Person[]> }
 
 @Component({
   selector: 'app-editor',

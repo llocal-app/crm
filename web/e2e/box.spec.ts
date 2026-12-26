@@ -206,12 +206,18 @@ test('a message begun before the box has come, left, gone on with elsewhere, and
   await elsewhere.close();
 
   const picture = (await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } })).toString('base64');
+  await page.route('**/files?*', r => r.abort(), { times: 1 });
   await words(page).evaluate((el, picture) => {
     const clipboardData = new DataTransfer();
     clipboardData.items.add(new File([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], 'hood.png', { type: 'image/png' }));
     el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
   }, picture);
   await expect(page.getByRole('list', { name: 'Files to send' }).getByRole('img', { name: 'hood.png' })).toBeVisible();
+  const again = page.getByRole('button', { name: 'Try hood.png again' });
+  await expect(again).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  await again.click();
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled();
   await expect.poll(() => page.request.get('/api/drafts').then(r => r.json()).then(all => all[0]?.files.length)).toBe(1);
   await page.reload();
   await stands(page);

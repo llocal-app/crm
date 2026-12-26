@@ -52,7 +52,7 @@ func (a *App) timelineRoutes(on shared) {
 		return nil, a.E.DropUpload(r.Context(), v, r.PathValue("id"))
 	}))
 	on.Get("/api/files/{id}", a.Stream(a.Download))
-	on.Get("/api/files/{id}/small", a.Stream(a.small))
+	on.Get("/api/files/{id}/small", a.Stream(a.Small))
 	on.Delete("/api/files/{id}", a.As(a.removeFile))
 	on.Get("/api/records/{object}/{id}/tags", a.As(a.tags))
 	on.Post("/api/records/{object}/{id}/tags", a.As(a.tag))
@@ -222,8 +222,8 @@ func withPicture(r *http.Request) (io.Reader, *engine.Picture, error) {
 	return file, picture, nil
 }
 
-// small answers with the picture itself where it has no smaller one.
-func (a *App) small(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
+// Small answers with the picture itself where it has no smaller one.
+func (a *App) Small(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	small, f, err := a.E.Small(r.Context(), v, ID(r))
 	if err != nil {
 		return err
@@ -258,7 +258,7 @@ func (a *App) addPiece(v *engine.Viewer, r *http.Request) (any, error) {
 	return a.E.AddPiece(r.Context(), v, r.PathValue("id"), at, http.MaxBytesReader(nil, arriving{r.Body, r.Context()}, engine.UploadPiece))
 }
 
-// Only an image shows in the page: nothing else is ever rendered, whatever it is called.
+// Only a picture, a video and a sound show in the page: nothing else is ever rendered, whatever it is called.
 func (a *App) Download(v *engine.Viewer, w http.ResponseWriter, r *http.Request) error {
 	f, file, err := a.E.File(r.Context(), v, ID(r))
 	if err != nil {
@@ -270,7 +270,7 @@ func (a *App) Download(v *engine.Viewer, w http.ResponseWriter, r *http.Request)
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	h.Set("Cache-Control", "private, no-cache")
 	disposition, kind := "attachment", "application/octet-stream"
-	if f.Inline {
+	if f.Inline || engine.Sound(f.Type) {
 		disposition, kind = "inline", f.Type
 	} else if f.Type == "application/pdf" && r.URL.Query().Has("look") {
 		// The browser's own reader draws it apart from this app's pages, and doesn't start in a sandbox.

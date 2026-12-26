@@ -1980,6 +1980,7 @@
   "leave.line": "Zmiany na tej stronie nie są zapisane.",
   "leave.stay": "Zostań",
   "leave.title": "Wyjść bez zapisywania?",
+  "line.again": "Spróbuj jeszcze raz: {name}",
   "line.attach": "Dodaj",
   "line.big": "Duży nagłówek",
   "line.code_block": "Blok kodu",

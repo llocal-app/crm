@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ApplicationRef, Component, ComponentRef, EnvironmentInjector, Service, createComponent, inject, signal } from '@angular/core';
+import { ApplicationRef, Component, ComponentRef, EnvironmentInjector, Service, computed, createComponent, inject, signal } from '@angular/core';
 import { BehaviorSubject, Observable, filter, firstValueFrom, takeUntil } from 'rxjs';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
@@ -7,7 +7,7 @@ import type { Said } from '../pictures/shrink';
 import type { FileInfo } from './api';
 
 interface Upload { id: string; received_bytes: number; total_bytes: number; file?: FileInfo }
-interface Going { id: string; name: string; part: number; waits: boolean; stop: () => void }
+interface Going { id: string; name: string; part: number; waits: boolean; quiet: boolean; stop: () => void }
 
 const least = 1 << 20, most = 32 << 20;
 
@@ -27,13 +27,14 @@ export class Sending {
     this.app.attachView(this.shown.hostView);
   }
 
-  async send(object: string, record: number, file: File, is_draft: boolean, picture?: Said): Promise<FileInfo> {
+  /** With tell, whoever sends it shows how far it is: nothing is shown here. */
+  async send(object: string, record: number, file: File, is_draft: boolean, picture?: Said, tell?: (part: number) => void): Promise<FileInfo> {
     let u = await firstValueFrom(this.http.post<Upload>(`/api/records/${object}/${record}/uploads`, { name: file.name, total_bytes: file.size, mark: String(file.lastModified), is_draft, picture }));
     const at = `/api/uploads/${u.id}`, stops = new BehaviorSubject(false), stopped = stops.pipe(filter(on => on)), ask = (what: Observable<Upload>) => firstValueFrom(what.pipe(takeUntil(stopped)));
     const say = (change: Partial<Going>) => this.going.update(all => all.map(g => (g.id === u.id ? { ...g, ...change } : g)));
     let size = least, tries = 0, over = false;
-    if (!this.shown) this.show();
-    this.going.update(all => [...all, { id: u.id, name: file.name, part: u.received_bytes / file.size, waits: false, stop: () => { over = true; stops.next(true); } }]);
+    if (!this.shown && !tell) this.show();
+    this.going.update(all => [...all, { id: u.id, name: file.name, part: u.received_bytes / file.size, waits: false, quiet: !!tell, stop: () => { over = true; stops.next(true); } }]);
     try {
       while (!u.file) {
         const from = u.received_bytes, began = performance.now();
@@ -49,6 +50,7 @@ export class Sending {
           u = await ask(this.http.get<Upload>(at)).catch(() => u);
         }
         say({ part: u.received_bytes / file.size, waits: tries > 1 });
+        tell?.(u.received_bytes / file.size);
       }
       return u.file;
     } catch (e) {
@@ -65,7 +67,7 @@ export class Sending {
   imports: [Glyph],
   styleUrl: './send.css',
   template: `
-    @for (g of sending.going(); track g.id) {
+    @for (g of shown(); track g.id) {
       <div class="toast">
         <p><span class="n">{{ g.waits ? t('upload.waits', 'Waiting for the connection') : g.name }}</span><span class="bar" role="progressbar" [attr.aria-label]="g.name" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="pct(g)" [class.waits]="g.waits"><i [style.width.%]="g.part * 100"></i></span></p>
         <span class="of">{{ t('audit.percent', '{n}%', { n: pct(g) }) }}</span>
@@ -75,6 +77,7 @@ export class Sending {
 })
 export class Progress {
   protected readonly t = t;
-  protected readonly sending = inject(Sending);
+  private readonly sending = inject(Sending);
+  protected readonly shown = computed(() => this.sending.going().filter(g => !g.quiet));
   protected pct(g: Going) { return Math.floor(g.part * 100); }
 }

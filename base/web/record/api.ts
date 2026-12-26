@@ -6,6 +6,7 @@ import { Toasts } from '../../ui';
 import type { Around, Person } from '../editor/editor';
 import { t } from '../i18n';
 import type { Said } from '../pictures/shrink';
+import { sent } from './sent';
 
 export interface Step extends Stage { days: number; is_current: boolean; needs: Need[] }
 export interface Path { pipeline?: { id: number; name: string }; stage_id?: number; stages?: Step[] }
@@ -52,8 +53,8 @@ export class RecordApi {
   private toName(object: string, id: number, audience = '') { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`, { params: audience ? { audience } : {} })); }
   around(object: string, id: number, audience = ''): Around {
     return {
-      put: async (given, whole) => {
-        const { file, said, unread } = await (await import('../pictures/shrink')).ready(given, whole), got = await this.addFile(object, id, file, true, said);
+      put: async (given, whole, tell) => {
+        const { file, said, unread } = await (await import('../pictures/shrink')).ready(given, whole), got = await this.addFile(object, id, file, true, said, tell);
         if (unread) this.toasts.show(t('picture.unread', 'This browser can’t open {name}, so it goes as it is, with where and when it was taken.', { name: file.name }));
         return { file: got.id, name: got.name, shown: /^(image|video)\//.test(got.media_type) && got.is_inline, picture: got.picture, spared: given.size - file.size };
       },
@@ -61,11 +62,12 @@ export class RecordApi {
     };
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
-  addFile(object: string, id: number, file: File, draft = false, picture?: Said): Promise<FileInfo> {
-    if (file.size > whole) return import('./send').then(m => this.injector.get(m.Sending).send(object, id, file, draft, picture));
+  addFile(object: string, id: number, file: File, draft = false, picture?: Said, tell?: (part: number) => void): Promise<FileInfo> {
+    if (file.size > whole) return import('./send').then(m => this.injector.get(m.Sending).send(object, id, file, draft, picture, tell));
     const both = new FormData();
     both.append('picture', JSON.stringify(picture));
     both.append('file', file);
+    if (tell) return sent(`/api/records/${object}/${id}/files?${new URLSearchParams({ name: file.name, ...(draft ? { draft: 'true' } : {}) })}`, picture ? both : file, tell);
     return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, picture ? both : file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } }));
   }
   present(object: string, id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/${object}/${id}/presence`)); }

@@ -595,12 +595,13 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// SampleIn says which run brought the sample data, if it is in; Skills names the kinds of
 	// skill and their skills, no record, and who holds each only to an Admin (TestRouting);
 	// FlowsToRun names flows the viewer may start by hand, and no record; Address only makes a path whole;
+	// Disk is how large the disk is, and Fetch asks an address outside, for the app's own work;
 	// NextDue says when a job falls due, and nothing of it;
 	// ZoomHost says what Zoom does for the person asking, no record; whom a saved thing is shared with, which
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
 	// a report or a gadget asks for: a record it is told is read as the person. The devices somebody is told
 	// on are their own, and what is told there is the app's to say (TestADevicesLife).
-	neither := []string{"Devices", "SaveDevice", "RemoveDevice", "EndDevices", "PushKey", "Pushes", "Push", "TryPush", "TakeBack",
+	neither := []string{"Devices", "SaveDevice", "RemoveDevice", "EndDevices", "PushKey", "Pushes", "Push", "TryPush", "TakeBack", "Disk", "Fetch",
 		"Stop", "NextDue", "Offers", "Joins", "Rights", "Arrives", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares",
 		"ViewColumns", "KeepColumns", "ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins",
 		"Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied",
@@ -653,7 +654,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"standInCalendar.Changes", "standInCalendar.Busy", "standInCalendar.Put", "standInCalendar.Cancel", "untilQuote.Read", "wrapped.Write", "sparing.Write", "SentenceCase", "Pipeline.Needs", "FreeMail",
 		"Step.MarshalJSON", "Step.UnmarshalJSON", "Standing.ToAll", "Asking.Say", "Asking.Tell", "Asking.Like", "Answer.Row", "Answer.Of", "Behind", "Point", "UsualOf", "Detail.MarshalJSON", "Detail.UnmarshalJSON",
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String", "Reader.Moment"}
-	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
+	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline Sound FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
 		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad ClipTo BrowserOf`) {
 		plain = append(plain, name)

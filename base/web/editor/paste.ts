@@ -7,7 +7,8 @@ import { safe, schema } from './schema';
 
 /** What a file became here. Of a picture that was drawn again, spared is how many bytes that saved. */
 export interface Put { file: number; name: string; shown: boolean; picture?: { width: number; height: number; moves?: boolean }; spared?: number }
-export interface Taking { put?: (file: File, whole?: boolean) => Promise<Put>; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void }
+export type Puts = (file: File, whole?: boolean, tell?: (part: number) => void) => Promise<Put>;
+export interface Taking { put?: Puts; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void }
 
 /** The pictures made smaller on this page, as they were picked, by the file each became. */
 export const picked = new Map<number, File>();

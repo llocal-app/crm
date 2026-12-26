@@ -1980,6 +1980,7 @@
   "leave.line": "What you changed here is not saved.",
   "leave.stay": "Stay",
   "leave.title": "Leave without saving?",
+  "line.again": "Try {name} again",
   "line.attach": "Attach",
   "line.big": "Big heading",
   "line.code_block": "Code block",
