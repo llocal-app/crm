@@ -20,7 +20,7 @@ export function around(state: EditorState, is: (type: NodeType) => boolean) {
   return undefined;
 }
 
-function also(state: EditorState, tr: Transaction, command: Command) {
+export function also(state: EditorState, tr: Transaction, command: Command) {
   command(state.apply(tr), more => {
     more.steps.forEach(step => tr.step(step));
     tr.setSelection(Selection.fromJSON(tr.doc, more.selection.toJSON()));
@@ -52,9 +52,9 @@ export const within = (type: NodeType, attrs?: Attrs): Command => (state, dispat
   return true;
 };
 
-const atStart = (state: EditorState) => state.selection.empty && state.selection.$from.parentOffset === 0;
+export const atStart = (state: EditorState) => state.selection.empty && state.selection.$from.parentOffset === 0;
 
-const backwards: Command = (state, dispatch) => {
+export const backwards: Command = (state, dispatch) => {
   if (!atStart(state)) return false;
   const { $from } = state.selection, first = $from.depth > 1 && $from.index(-1) === 0, on = $from.node(-1);
   if ($from.parent.type !== nodes['paragraph']) return setBlockType(nodes['paragraph'])(state, dispatch);
@@ -69,7 +69,7 @@ const fenced: Command = (state, dispatch) => {
   return true;
 };
 
-const leavesCode: Command = (state, dispatch) => {
+export const leavesCode: Command = (state, dispatch) => {
   const { $from, empty } = state.selection;
   if (!empty || !$from.parent.type.spec.code || $from.parentOffset < $from.parent.content.size || !$from.parent.textContent.endsWith('\n\n')) return false;
   dispatch?.(also(state, state.tr.delete($from.pos - 2, $from.pos), exitCode));
@@ -82,19 +82,19 @@ const newLine: Command = (state, dispatch) => {
   return true;
 };
 
-const indent: Command = (state, dispatch) => {
+export const indent: Command = (state, dispatch) => {
   if (!state.selection.$from.parent.type.spec.code) return false;
   dispatch?.(state.tr.insertText('\t'));
   return true;
 };
 
-const plainly: Command = (state, dispatch) => {
+export const plainly: Command = (state, dispatch) => {
   const { from, to } = state.selection;
   dispatch?.(state.tr.removeMark(from, to).setStoredMarks([]));
   return true;
 };
 
-const inItem = (command: (type: NodeType) => Command) => chainCommands(command(nodes['listItem']), command(nodes['taskItem']));
+export const inItem = (command: (type: NodeType) => Command) => chainCommands(command(nodes['listItem']), command(nodes['taskItem']));
 const { ['Mod-Enter']: _, ...base } = baseKeymap;
 
 export const written = (more: Record<string, Command>) => [
@@ -113,15 +113,17 @@ export const written = (more: Record<string, Command>) => [
   keymap(base),
 ];
 
-const mark = (sign: string, type: MarkType) => {
+export const mark = (sign: string, type: MarkType, stays = (before: string) => false) => {
   const c = sign[0] === '*' ? '\\*' : sign[0], s = c.repeat(sign.length);
-  return new InputRule(new RegExp(`(^|[^\\w${c}])${s}([^${c}\\s](?:[^${c}]*[^${c}\\s])?)${s}$`), (state, m, start, end) => {
-    const from = start + m[1].length, to = end - sign.length + 1;
-    return state.tr.delete(to, end).delete(from, from + sign.length).addMark(from, to - sign.length, type.create()).removeStoredMark(type);
+  // A phone's word is in the document before its sign is heard, so what was typed may be none of it.
+  return new InputRule(new RegExp(`(^|[^\\w${c}])${s}([^${c}\\s](?:[^${c}]*[^${c}\\s])?)${s}$`), (state, m, start, at, typed) => {
+    if (stays(m.input!)) return null;
+    const tr = typed ? state.tr.insertText(typed, at) : state.tr, from = start + m[1].length, end = at + typed.length, to = end - sign.length;
+    return tr.delete(to, end).delete(from, from + sign.length).addMark(from, to - sign.length, type.create()).removeStoredMark(type);
   });
 };
 
-const linking = (pattern: RegExp, of: (m: RegExpMatchArray) => { text: string; href: string; before?: string; after?: string }) => new InputRule(pattern, (state, m, start, end) => {
+export const linking = (pattern: RegExp, of: (m: RegExpMatchArray) => { text: string; href: string; before?: string; after?: string }) => new InputRule(pattern, (state, m, start, end) => {
   const { text, href, before = '', after = '' } = of(m), on = state.doc.resolve(start).marks();
   if (!safe(href)) return null;
   const tr = state.tr.replaceWith(start + before.length, end, schema.text(text, marks['link'].create({ href }).addToSet(on)));

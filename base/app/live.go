@@ -89,7 +89,7 @@ func (h *Hub) say(notes ...note) {
 func fewer(notes []note) []note {
 	if changed := slices.DeleteFunc(slices.Clone(notes), func(n note) bool { return n.word != "" }); len(changed) > 8 {
 		for i, n := range notes {
-			if n.word == "" && n.on.Object != "notification" {
+			if n.word == "" && n.on.Object != "notification" && n.on.Object != "draft" {
 				notes[i].on.ID = 0
 			}
 		}

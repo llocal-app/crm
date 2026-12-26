@@ -4,10 +4,10 @@ import { toggleMark } from 'prosemirror-commands';
 import { dropCursor } from 'prosemirror-dropcursor';
 import { gapCursor } from 'prosemirror-gapcursor';
 import { history } from 'prosemirror-history';
-import { Mark, Node, Slice } from 'prosemirror-model';
+import { Node, Slice } from 'prosemirror-model';
 import { Command, EditorState, NodeSelection, Plugin, Selection, TextSelection } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
-import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import { EditorView } from 'prosemirror-view';
 import { firstValueFrom } from 'rxjs';
 import { Toasts } from '../../ui';
 import { refusal } from '../api';
@@ -23,9 +23,10 @@ import type { Around, Person } from './editor';
 import { findEmoji } from './emoji';
 import { around, asList, asText, typedAs, written } from './keys';
 import { Names } from './names';
+import { hrefOf, leafOf, linkAt, marked, place, spanOf } from './near';
 import { nodeViews } from './nodes';
 import { Taking, paste, send } from './paste';
-import { safe, schema } from './schema';
+import { schema } from './schema';
 
 type Sign = '/' | '@' | ':';
 interface Asking { sign: Sign; from: number; to: number; q: string }
@@ -199,7 +200,7 @@ export class Write {
       refused: e => this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')),
     };
     this.taking = taking;
-    const redraw = new Plugin({ props: { decorations: state => this.decorated(state) } });
+    const redraw = new Plugin({ props: { decorations: state => marked(state, this.hint(), this.names) } });
     const moves = (by: number): Command => () => { const n = this.choices().length; if (!this.asked() || !n) return false; this.on.update(i => (i + by + n) % n); return true; };
     const chosen: Command = () => { const c = this.asked() && this.choices()[this.on()]; if (!c) return false; this.choose(c); return true; };
     this.plugins = [
@@ -222,7 +223,7 @@ export class Write {
       },
       handleKeyDown: (_, e) => { if (e.key === 'Escape' && this.asked() && this.choices().length) e.stopPropagation(); return false; },
       handleClickOn: (view, _, node, pos, __, direct) => { if (!direct || !['date', 'status'].includes(node.type.name)) return false; view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos))); return true; },
-      clipboardTextSerializer: slice => slice.content.textBetween(0, slice.content.size, '\n\n', leaf => this.leaf(leaf)),
+      clipboardTextSerializer: slice => slice.content.textBetween(0, slice.content.size, '\n\n', leafOf(this.names)),
     });
     this.last = this.value();
     this.state.set(this.view.state);
@@ -232,7 +233,6 @@ export class Write {
   private taking?: Taking;
   private plugins: Plugin[] = [];
 
-  private leaf(n: Node) { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? '@' + (a['name'] || this.names.called(a)) : (a['day'] ?? a['text'] ?? a['name'] ?? ''); }
   private read(doc: Doc | null | undefined) {
     const read = Node.fromJSON(schema, this.names.in(doc ?? fromText('')) && (doc ?? fromText('')));
     const whole = ends(read) ? read : read.copy(read.content.addToEnd(nodes['paragraph'].create()));
@@ -248,13 +248,6 @@ export class Write {
     const view = this.view!;
     view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
     view.focus();
-  }
-
-  private decorated(state: EditorState) {
-    const { doc } = state, out: Decoration[] = [];
-    if (doc.childCount === 1 && doc.firstChild!.type === nodes['paragraph'] && !doc.firstChild!.content.size) out.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'ed-ph', 'data-ph': this.hint() }));
-    if (this.names.keys()) doc.descendants((n, pos) => { if (n.isText && !marks['code'].isInSet(n.marks)) for (const { key, at } of this.names.found(n.text!)) out.push(Decoration.inline(pos + at, pos + at + key.length, { class: 'rt-key' })); });
-    return DecorationSet.create(doc, out);
   }
 
   private async offer(a: Asking | undefined) {
@@ -311,7 +304,7 @@ export class Write {
   }
 
   protected setLink(typed: string) {
-    const text = typed.trim(), href = !text || safe(text) ? text : /^[^\s@]+@[^\s@]+$/.test(text) ? `mailto:${text}` : `https://${text}`, view = this.view!, { state } = view;
+    const text = typed.trim(), href = hrefOf(text), view = this.view!, { state } = view;
     const { from, to } = state.selection.empty ? (linkAt(state) ?? state.selection) : state.selection, tr = state.tr.removeMark(from, to, marks['link']);
     if (href) from === to ? tr.insert(from, schema.text(text, [marks['link'].create({ href })])) : tr.addMark(from, to, marks['link'].create({ href }));
     view.dispatch(tr);
@@ -327,29 +320,3 @@ const trimmed = (doc: Node): Doc => {
   for (let n = doc.childCount - 1; n > 0 && doc.child(n).type === nodes['paragraph'] && !doc.child(n).content.size; n--) to -= 2;
   return doc.cut(0, to).toJSON();
 };
-
-function linkAt(state: EditorState): { mark: Mark; from: number; to: number } | undefined {
-  const { $from } = state.selection, mark = marks['link'].isInSet($from.marks()) ?? ($from.nodeAfter && marks['link'].isInSet($from.nodeAfter.marks));
-  if (!mark) return undefined;
-  let from = $from.start(), to = from, found: { mark: Mark; from: number; to: number } | undefined;
-  $from.parent.forEach((n, at) => {
-    const on = mark.isInSet(n.marks), start = $from.start() + at;
-    if (!on) from = start + n.nodeSize;
-    else { to = start + n.nodeSize; if (from <= $from.pos && $from.pos <= to) found = { mark, from, to }; }
-  });
-  return found;
-}
-
-interface Spot { left: number; top: number; bottom: number }
-function spanOf(view: EditorView, from: number, to: number): Spot {
-  const a = view.coordsAtPos(from), b = view.coordsAtPos(to, -1);
-  return { left: a.top === b.top ? a.left : Math.min(a.left, b.left), top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom) };
-}
-
-function place(el: HTMLElement, at: Spot | undefined, above = false) {
-  if (!at) return void (el.matches(':popover-open') && el.hidePopover());
-  if (!el.matches(':popover-open')) el.showPopover();
-  const { offsetWidth: w, offsetHeight: h } = el, over = at.top - h - 8, under = at.bottom + 6, floor = visualViewport!.height + visualViewport!.offsetTop - 8;
-  el.style.left = `${Math.max(8, Math.min(at.left, document.documentElement.clientWidth - w - 8))}px`;
-  el.style.top = `${above ? (over > 60 ? over : under) : under + h > floor && over > 8 ? over : under}px`;
-}

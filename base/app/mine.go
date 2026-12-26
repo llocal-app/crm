@@ -31,6 +31,16 @@ func Read[T any](raw json.RawMessage) (v T, ok bool) {
 
 func bad(m i18n.Msg) (any, *i18n.Msg) { return nil, &m }
 
+// EnterSends is for an app whose people write a line at a time: whether Enter sends it, or starts another line.
+var EnterSends = Setting{Name: "enter_sends", Start: func(*engine.Viewer) any { return int64(1) }, Show: func(kept any) any { return kept == int64(1) },
+	Keep: func(raw json.RawMessage) (any, *i18n.Msg) {
+		sends, ok := Read[bool](raw)
+		if !ok {
+			return bad(i18n.T("me.enter_sends", "Enter sends what you write, true, or starts a new line, false."))
+		}
+		return map[bool]int64{false: 0, true: 1}[sends], nil
+	}}
+
 func (a *App) mySettings() []Setting {
 	return append([]Setting{
 		{Name: "is_away", Start: func(*engine.Viewer) any { return int64(0) }, Show: func(kept any) any { return kept == int64(1) },

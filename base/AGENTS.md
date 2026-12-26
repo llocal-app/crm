@@ -403,6 +403,48 @@ On an app's page:
   `tabs` is true shows one of its `filters` at a time, and `words` names what it writes;
 - `web/package.json` of an app needs the `prosemirror-` packages and `gemoji` at the CRM's versions.
 
+## A line at a time
+
+`editor/line.ts` is the box of an app whose people write to each other: the same document, in another dress.
+
+```html
+<app-line #box [placeholder]="'Message #' + c.name" [draft]="'channel:' + c.id" [pickers]="pickers" [put]="put" [enter]="enter()"
+  (send)="post($event)" (typing)="tell()" (keydown.arrowup)="box.bare() ? changeMyLast() : undefined" />
+```
+
+- `(send)` gives `{doc, plain, files, went}`. The box keeps it all until `went()`, and for good where told `went(false)`; what is typed meanwhile
+  stays either way. A file of `files` has its `name`, `seen` (a picture of it, there at once) and `put`, a promise of what it became here,
+  which may still fail.
+- `put` takes a file, as an `Around`'s does; without it there are no files. `attach(files)` is for what is dropped elsewhere on the page.
+- A picker is `{sign, find, draw?}` for `@`, `#`, `:` or `/` (at the start alone). `find` answers from memory where it can. A choice `puts` words, or a
+  node such as `{type: 'mention', attrs: {person: 12}}`; `{name: 'here'}` is a mention of nobody. `draw` is a component that takes a choice as
+  `found`, and what it needs besides goes in the choice's `of`. With no picker for `:` it has the emoji's.
+- `draft` is a place, a short name of the app's own. What is typed there is in the page at each letter, on the server once the hand
+  rests, and at the person's other pages (`Drafts`, whose `places()` are where something waits). Nobody else ever reads it, an Admin included, and no tool does. Once
+  a message went its draft is gone. `value` is what the box begins with in place of one: a message being changed.
+- `adds` are more choices of its plus, `later` those of the arrow beside Send, each given what is sent. `[above]` and `[under]` in it are lines over and under the words, and
+  anything else stands beside its buttons. `fill({doc, files})` puts what was sent back into it, and `bare()` is true while nothing is in it.
+- `a.Setting(app.EnterSends)` lets each person choose whether Enter sends (`enter_sends`), and the app hands it on as `enter`: `sends` or `breaks`.
+- Its code is a chunk of its own, asked for as soon as a page that has one is read. Until it stands a plain box takes the words.
+
+Its keys follow the habits of Slack, and the CRM's own editor keeps its other ones:
+
+| Typed | Is |
+|---|---|
+| Enter | sent; in code a line. With `breaks`, and always on a touch screen, a line |
+| Mod+Enter | sent, from anywhere |
+| Shift+Enter | a line: the next item, more of a quote or code. On an empty item it leaves the list; code and a quote are left by the third |
+| Backspace at a line's start | out of the list, the quote or the code |
+| `*a*` or `**a**`, `_a_`, `~a~`, `` `a` `` | bold, italic, struck, code; nothing between backticks is read |
+| `- ` or `* `, `1. `, `> `, three backticks, `# ` to `### ` | a list, a quote, code, a heading |
+| Mod+B, I, U; Mod+Shift+X, C, U | bold, italic, underlined; struck, code, a link |
+| Mod+Shift+7, 8, 9; Mod+Alt+Shift+C or Mod+Shift+Enter | numbers, bullets, a quote; code |
+| Mod+Shift+F | the Markdown chosen, or all there is, is read |
+| Mod+Z right after a sign | the sign as it was typed |
+
+While it is written each line is a paragraph; `line-shape.ts` makes them one with breaks, and an empty line parts two. Pasted Markdown is
+read, but not with Shift held. `web/e2e/box.spec.ts` in the CRM has each key and paste with what it leaves, on a page of its own (`npx ng build box`).
+
 ## An app's screens
 
 Angular compiles an app's own folder, so an app holds copies, which `go run
