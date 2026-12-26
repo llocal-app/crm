@@ -1,9 +1,22 @@
-import type { Mark } from 'prosemirror-model';
+import type { Mark, Node } from 'prosemirror-model';
 import type { EditorState } from 'prosemirror-state';
-import type { EditorView } from 'prosemirror-view';
-import { schema } from './schema';
+import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import type { Names } from './names';
+import { safe, schema } from './schema';
 
-const { marks } = schema;
+const { nodes, marks } = schema;
+
+export const hrefOf = (typed: string) => (!typed || safe(typed) ? typed : /^[^\s@]+@[^\s@]+$/.test(typed) ? `mailto:${typed}` : `https://${typed}`);
+
+/** What stands for a part with no words of its own, among plain ones. */
+export const leafOf = (names: Names) => (n: Node): string => { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? '@' + (a['name'] || names.called(a)) : (a['day'] ?? a['text'] ?? a['name'] ?? ''); };
+
+export function marked({ doc }: EditorState, hint: string, names: Names) {
+  const out: Decoration[] = [];
+  if (doc.childCount === 1 && doc.firstChild!.type === nodes['paragraph'] && !doc.firstChild!.content.size) out.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'ed-ph', 'data-ph': hint }));
+  if (names.keys()) doc.descendants((n, pos) => { if (n.isText && !marks['code'].isInSet(n.marks)) for (const { key, at } of names.found(n.text!)) out.push(Decoration.inline(pos + at, pos + at + key.length, { class: 'rt-key' })); });
+  return DecorationSet.create(doc, out);
+}
 
 export function linkAt(state: EditorState): { mark: Mark; from: number; to: number } | undefined {
   const { $from } = state.selection, mark = marks['link'].isInSet($from.marks()) ?? ($from.nodeAfter && marks['link'].isInSet($from.nodeAfter.marks));

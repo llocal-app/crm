@@ -10,10 +10,10 @@ export interface Taking { put?: (file: File) => Promise<Put>; read: (markdown: s
 
 const { nodes, marks } = schema;
 const coming = new PluginKey<DecorationSet>('coming');
-const markdown = /^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|\s*$|---\s*$)|\*\*\S|~~\S|\[[^\]\n]+\]\((https?:|mailto:)/m;
-const formatted = /<(p|h[1-6]|ul|ol|table|strong|b|em|i|a|blockquote|img)\b/i;
+export const markdown = /^(#{1,6} |[-*+] |\d+[.)] |> |```|\|.+\|\s*$|---\s*$)|\*\*\S|~~\S|\[[^\]\n]+\]\((https?:|mailto:)/m;
+export const formatted = /<(p|h[1-6]|ul|ol|table|strong|b|em|i|a|blockquote|img)\b/i;
 
-function code(data: DataTransfer) {
+export function code(data: DataTransfer) {
   const from = data.getData('vscode-editor-data');
   return from && data.getData('text/plain').includes('\n') ? nodes['codeBlock'].create({ language: JSON.parse(from).mode ?? '' }, schema.text(data.getData('text/plain').replace(/\r\n?/g, '\n'))) : undefined;
 }
@@ -63,7 +63,7 @@ export const paste = (take: Taking) => new Plugin({
   },
 });
 
-function link(view: EditorView, href: string) {
+export function link(view: EditorView, href: string) {
   const { state } = view, { from, to, empty } = state.selection, mark = marks['link'].create({ href });
   view.dispatch(empty ? state.tr.replaceSelectionWith(schema.text(href, [mark]), false) : state.tr.addMark(from, to, mark));
   return true;

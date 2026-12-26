@@ -7,7 +7,7 @@ import { history } from 'prosemirror-history';
 import { Node, Slice } from 'prosemirror-model';
 import { Command, EditorState, NodeSelection, Plugin, Selection, TextSelection } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
-import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
+import { EditorView } from 'prosemirror-view';
 import { firstValueFrom } from 'rxjs';
 import { Toasts } from '../../ui';
 import { refusal } from '../api';
@@ -23,10 +23,10 @@ import type { Around, Person } from './editor';
 import { findEmoji } from './emoji';
 import { around, asList, asText, typedAs, written } from './keys';
 import { Names } from './names';
-import { linkAt, place, spanOf } from './near';
+import { hrefOf, leafOf, linkAt, marked, place, spanOf } from './near';
 import { nodeViews } from './nodes';
 import { Taking, paste, send } from './paste';
-import { safe, schema } from './schema';
+import { schema } from './schema';
 
 type Sign = '/' | '@' | ':';
 interface Asking { sign: Sign; from: number; to: number; q: string }
@@ -200,7 +200,7 @@ export class Write {
       refused: e => this.toasts.show(refusal(e).lines.map(l => l.text).join(' ')),
     };
     this.taking = taking;
-    const redraw = new Plugin({ props: { decorations: state => this.decorated(state) } });
+    const redraw = new Plugin({ props: { decorations: state => marked(state, this.hint(), this.names) } });
     const moves = (by: number): Command => () => { const n = this.choices().length; if (!this.asked() || !n) return false; this.on.update(i => (i + by + n) % n); return true; };
     const chosen: Command = () => { const c = this.asked() && this.choices()[this.on()]; if (!c) return false; this.choose(c); return true; };
     this.plugins = [
@@ -223,7 +223,7 @@ export class Write {
       },
       handleKeyDown: (_, e) => { if (e.key === 'Escape' && this.asked() && this.choices().length) e.stopPropagation(); return false; },
       handleClickOn: (view, _, node, pos, __, direct) => { if (!direct || !['date', 'status'].includes(node.type.name)) return false; view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos))); return true; },
-      clipboardTextSerializer: slice => slice.content.textBetween(0, slice.content.size, '\n\n', leaf => this.leaf(leaf)),
+      clipboardTextSerializer: slice => slice.content.textBetween(0, slice.content.size, '\n\n', leafOf(this.names)),
     });
     this.last = this.value();
     this.state.set(this.view.state);
@@ -233,7 +233,6 @@ export class Write {
   private taking?: Taking;
   private plugins: Plugin[] = [];
 
-  private leaf(n: Node) { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? '@' + (a['name'] || this.names.called(a)) : (a['day'] ?? a['text'] ?? a['name'] ?? ''); }
   private read(doc: Doc | null | undefined) {
     const read = Node.fromJSON(schema, this.names.in(doc ?? fromText('')) && (doc ?? fromText('')));
     const whole = ends(read) ? read : read.copy(read.content.addToEnd(nodes['paragraph'].create()));
@@ -249,13 +248,6 @@ export class Write {
     const view = this.view!;
     view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
     view.focus();
-  }
-
-  private decorated(state: EditorState) {
-    const { doc } = state, out: Decoration[] = [];
-    if (doc.childCount === 1 && doc.firstChild!.type === nodes['paragraph'] && !doc.firstChild!.content.size) out.push(Decoration.node(0, doc.firstChild!.nodeSize, { class: 'ed-ph', 'data-ph': this.hint() }));
-    if (this.names.keys()) doc.descendants((n, pos) => { if (n.isText && !marks['code'].isInSet(n.marks)) for (const { key, at } of this.names.found(n.text!)) out.push(Decoration.inline(pos + at, pos + at + key.length, { class: 'rt-key' })); });
-    return DecorationSet.create(doc, out);
   }
 
   private async offer(a: Asking | undefined) {
@@ -312,7 +304,7 @@ export class Write {
   }
 
   protected setLink(typed: string) {
-    const text = typed.trim(), href = !text || safe(text) ? text : /^[^\s@]+@[^\s@]+$/.test(text) ? `mailto:${text}` : `https://${text}`, view = this.view!, { state } = view;
+    const text = typed.trim(), href = hrefOf(text), view = this.view!, { state } = view;
     const { from, to } = state.selection.empty ? (linkAt(state) ?? state.selection) : state.selection, tr = state.tr.removeMark(from, to, marks['link']);
     if (href) from === to ? tr.insert(from, schema.text(text, [marks['link'].create({ href })])) : tr.addMark(from, to, marks['link'].create({ href }));
     view.dispatch(tr);
