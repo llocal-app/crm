@@ -11,7 +11,8 @@ import (
 	"github.com/llocal-app/crm/base/i18n"
 )
 
-// waits is Home's day for the person's other apps: their tasks that are due, the cases that wait for them and what still begins today.
+// waits is Home's day for the person's other apps: the task that is latest, then what is due or begins today and the cases that wait
+// for them, by their time, and then what else is late.
 func (a *api) waits() {
 	a.WaitsFor(func(ctx context.Context, v *base.Viewer, lang string) ([]app.Due, error) {
 		zone, err := a.e.ZoneOf(ctx, v.ID)
@@ -56,13 +57,15 @@ func (a *api) waits() {
 			} else if err != nil {
 				return nil, err
 			}
-			for _, row := range page.Records {
+			for i, row := range page.Records {
 				at := base.Str(row[of.at])
 				line, err := of.line(at)
 				if err != nil {
 					return nil, err
 				}
-				if at == "" {
+				if of.object == "task" && at < today && i > 0 {
+					at = "9998"
+				} else if at == "" {
 					at = "9999"
 				}
 				all = append(all, timed{app.Due{Object: of.object, ID: base.Num(row["id"]), Line: line, Tool: of.tool}, at})

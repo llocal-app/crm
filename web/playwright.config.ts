@@ -5,7 +5,7 @@ import { defineConfig } from '@playwright/test';
 // tests use a CRM that is already running (or several, with commas: each a worker's own, the specs
 // shared out among them, as scripts/gate.sh runs them); without it they seed a fresh folder and run one
 // under llocal-dev (Go and Node 24 on the PATH), which also builds it. CRM_EMPTY is a CRM with
-// nothing in it and one person. With SHOTS set to a folder, each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046. A test is
+// nothing in it and one person, and CRM_LINKED one linked to two apps that linked.spec.ts stands in for. With SHOTS set to a folder, each state is photographed into it (shots.sh). CRM_PORT moves the CRM it runs off 8046. A test is
 // a computer's unless its tag says otherwise: @both widths, or @phone's alone.
 const data = `${process.env['TMPDIR'] ?? '/tmp'}/crm-e2e-${process.pid}`;
 const port = process.env['CRM_PORT'] ?? '8046';

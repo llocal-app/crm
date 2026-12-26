@@ -169,7 +169,7 @@ func (a *App) day(v *engine.Viewer, r *http.Request) (any, error) {
 	return out, nil
 }
 
-// bells are those whose notices changed, until llocal has it for their other apps: beside the write, which waits for nobody,
+// bells are those whose notices changed, until the host has it for their other apps: beside the write, which waits for nobody,
 // and what comes meanwhile is told together.
 type bells struct {
 	mu      sync.Mutex

@@ -41,6 +41,8 @@ test('one bell counts what is new in every linked app', { tag: '@both' }, async 
   const words = { count: 4, notices: [{ id: 1, address: '/c/3', title: 'Hannah mentioned you in #payroll', line: 'Between us', at: ago(1), read: false }] };
   loft.tools = { talk: () => [], bell: () => words, mark_read: () => ({}) };
 
+  // What the sample's own clocks still had to say is said first.
+  while ((await (await page.request.post('/api/work', { data: {} })).json()).more);
   await page.goto('/');
   const own = (await (await page.request.get('/api/notifications/count')).json()).unread as number;
   await expect.poll(() => count(page)).toBe(own + 2);
@@ -104,7 +106,7 @@ test('a record shows what is said about it to whoever hears it', { tag: '@both' 
   await as(context, 'Maya');
   const first = async (object: string) => (await (await page.request.get(`/api/records/${object}?scope=all&fields=name&limit=1`)).json()).records[0];
   const account = await first('account'), deal = await first('opportunity'), at = `/o/account/${account.id}`;
-  const said = { address: '/c/3', title: '#spring-menu', kind: 'channel', people: ['maya', 'tom', 'luis', 'sam', 'ana', 'nobody'].map(n => `u_dev_${n}@alderwoodkitchen.example`), count: 12, at: ago(12), line: 'Tom: They want it before the holidays' };
+  const said = { address: '/c/3', title: '#spring-menu', kind: 'channel', people: ['maya', 'tom', 'luis', 'sam', 'ana', 'nobody'].map(n => `u_dev_${n}@alderwoodkitchen.example`), count: 12, at: ago(12), line: 'Tom: They want it before the holidays, and the two ovens with it if they can be had by then' };
   const thread = { address: '/c/9?thread=5', title: '#kitchen', kind: 'thread', people: [], count: 3, at: ago(300), line: 'Who can measure on Friday?' };
   loft.tools = {
     // The channel is private: Maya and Tom are in it. Priya has a message to herself of it, and Luis may not open the loft.
@@ -124,6 +126,7 @@ test('a record shows what is said about it to whoever hears it', { tag: '@both' 
   await expect(talk(page).getByRole('img', { name: /^Maya Okafor, Tom Lindqvist, Luis Ortega, Sam Idowu/ })).toBeVisible();
   await expect(talk(page)).toContainText('Tom: They want it before the holidays');
   await expect(talk(page)).not.toContainText('Who can measure');
+  expect(await talk(page).evaluate(el => el.scrollWidth - el.clientWidth), 'long words stay in their card').toBe(0);
   await shot(page, 'talk-channel');
   await talk(page).getByRole('button', { name: '1 thread' }).click();
   await expect(talk(page).getByRole('link', { name: /#kitchen.*Who can measure on Friday/ })).toHaveAttribute('href', loft.address + '/c/9?thread=5');

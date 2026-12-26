@@ -26,6 +26,7 @@ func TestWhatOtherAppsAreToldOfAPersonsDay(t *testing.T) {
 	}
 	make("task", map[string]any{"subject": "Call Dana", "due_date": "2026-12-03"})
 	make("task", map[string]any{"subject": "Send the quote", "due_date": "2026-12-08"})
+	make("task", map[string]any{"subject": "Late as well", "due_date": "2026-12-04"})
 	make("task", map[string]any{"subject": "Next week’s", "due_date": "2026-12-15"})
 	done := make("task", map[string]any{"subject": "Done with", "due_date": "2026-12-08"})
 	c.ask(ana, "POST", fmt.Sprintf("/api/tasks/%d/complete", done), nil)
@@ -52,7 +53,7 @@ func TestWhatOtherAppsAreToldOfAPersonsDay(t *testing.T) {
 			t.Errorf("%s is at %s", one.Title, one.Address)
 		}
 	}
-	const want = "Call Dana: Late since Dec 3 (Complete)\nSend the quote: Due today (Complete)\nLook at the plans: Starts at 3:00 PM\n#1 Wrong tax rate: Waits for your answer\n"
+	const want = "Call Dana: Late since Dec 3 (Complete)\nSend the quote: Due today (Complete)\nLook at the plans: Starts at 3:00 PM\nLate as well: Late since Dec 4 (Complete)\n#1 Wrong tax rate: Waits for your answer\n"
 	if got != want {
 		t.Errorf("Ana's day:\n%swant:\n%s", got, want)
 	}

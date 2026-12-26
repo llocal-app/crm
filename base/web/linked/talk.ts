@@ -123,6 +123,8 @@ export class RecordTalk {
       // One that is asleep keeps what it last said here, or the way in alone.
       this.all.set(said.filter(a => a.answer || this.linked.talkers().includes(a.slug))
         .map(a => ({ ...a, said: a.answer?.filter(x => x.kind !== 'direct') ?? this.all().find(w => w.address === a.address)?.said ?? [] })));
-    } catch {}
+    } catch {
+      // It was asked in passing: the page is whole without it.
+    }
   }
 }

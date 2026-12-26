@@ -28,7 +28,7 @@
 .rth .sheet a:hover{background:var(--wash)}
 .rth .sheet b{min-inline-size:0;overflow:hidden;font-weight:var(--weight-medium);text-overflow:ellipsis;white-space:nowrap}
 .rth .sheet .meta{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ltk{display:grid;gap:var(--space-2);padding:var(--space-3) var(--pad,16px)}
+.ltk{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);padding:var(--space-3) var(--pad,16px)}
 .ltk>.btn{justify-self:start}
 .ltk-h{display:flex;align-items:center;gap:10px;min-inline-size:0}
 .ltk-h a{flex:1;min-inline-size:0;overflow:hidden;color:var(--ink);font-weight:var(--weight-strong);text-overflow:ellipsis;white-space:nowrap}
@@ -41,10 +41,10 @@
 .ltk-w textarea{flex:1;align-self:center;min-inline-size:0;min-block-size:24px;max-block-size:160px;margin-block:4px;padding:0;border:0;outline:0;background:none;resize:none;field-sizing:content}
 .ltk-e{display:flex;align-items:center;gap:6px;margin:0;color:var(--bad);font-size:var(--m)}
 .ltk-m{margin-inline-start:-12px}
-.ltk ul{display:grid;margin:-8px 0 0;padding:0;list-style:none}
+.ltk ul{margin:-8px 0 0;padding:0;list-style:none}
 .ltk-none{background:none;box-shadow:none}
 .ltk-none .ltk{padding:0}
-.ltk li a{display:grid;gap:2px;padding-block:8px;color:var(--ink-soft)}
+.ltk li a{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding-block:8px;color:var(--ink-soft)}
 .ltk li a>*{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ltk li b{color:var(--ink);font-weight:var(--weight-medium)}
 @media (hover:hover){.ltk :is(.ltk-h a,li b):hover{color:var(--accent-ink)}}

@@ -247,6 +247,21 @@ func TestAnAppThatShowsARecordHearsOfIt(t *testing.T) {
 		t.Errorf("and a while on %d more, %d calls in all", strings.Count(said, "/o/boat/"), len(calls))
 	}
 
+	// Whoever asks after a record there does so by the address it was first given, and nobody asks after one they may not see.
+	const old = "https://harbor.example/tern-of-old"
+	a.ok(func() error {
+		_, err := a.db.Exec(`UPDATE card_watch SET address = ? WHERE record_id = ?`, old, tern)
+		return err
+	}())
+	for id, want := range map[int64]string{tern: old, gull: a.Address(fmt.Sprint("/o/boat/", gull))} {
+		if known, err := a.KnownAs(ctx, a.ada, "boat", id); known != want {
+			t.Errorf("a boat is known as %s, want %s: %v", known, want, err)
+		}
+	}
+	if known, err := a.KnownAs(ctx, a.cal, "boat", gull); !TurnedDown(err) {
+		t.Errorf("Cal learns that a boat not theirs is known as %q", known)
+	}
+
 	watch(a.cal, "yard", at, false)
 	change(a.ada, tern, map[string]any{"price": 7})
 	if got := heard(); got != "" {
