@@ -7,6 +7,9 @@ import { Api, Notice, linkedApps, refusal } from '../api';
 import { again } from '../again';
 import { Approvals } from '../record/approvals';
 import { called, daysTo, first, flowNamed, when } from '../format';
+import type { Notice as There } from '../linked/api';
+import { Bells, Theirs } from '../linked/bells';
+import { Logo } from '../linked/logo';
 import { Sight } from '../linked/sight';
 import { Args, Part, parts, slot, t, told } from '../i18n';
 import { app } from '../manifest';
@@ -26,11 +29,13 @@ const news = {
   held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at), work: (at: Args) => parts('news.work', '“{flow}” keeps failing', at),
 };
 const facts = (n: Notice) => app.objects[n.object ?? ''];
+/** A line of the bell: one of this app's, with those like it, or one of a linked app's. */
+type Row = Notice & { also: Notice[] } | { id: string; created_at: string; read_at: string | null; of: Theirs; told: There };
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };
 
 @Component({
   selector: 'app-bell',
-  imports: [State, Approvals, Count, Face, Glyph, Late, NgComponentOutlet, Pop, RouterLink, SameBell, SameUndo, Sight, Tile],
+  imports: [State, Approvals, Count, Face, Glyph, Late, Logo, NgComponentOutlet, Pop, RouterLink, SameBell, SameUndo, Sight, Tile],
   styleUrl: './bell.css',
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -60,12 +65,24 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
           <app-state m="failed" tone="bad" [line]="said()" [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="fetch()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></app-state>
         }
         @case ('ready') {
-          @if (!notices().length) {
-            @if (!asking().length) {<app-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
+          @for (a of part() ? [] : theirs.talks(); track a.address) {
+            <a class="bp-n bp-talks" [href]="a.address" [attr.aria-label]="t('bell.talks', '{name}, {n} unread', { name: a.name, n: a.count })"><app-logo [of]="a" /><b class="bp-t">{{ a.name }}</b><app-count [n]="a.count > 99 ? '99+' : a.count" tone="new" /></a>
+          }
+          @if (!rows().length) {
+            @if (!asking().length && !theirs.talks().length) {<app-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
           } @else {
             <ul class="bp-list" role="list">
-              @for (n of grouped(); track n.id) {
+              @for (n of rows(); track n.id) {
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
+                @if ('told' in n) {
+                <li>
+                  <a class="bp-n" [class.unread]="!n.read_at" [href]="n.told.address" (click)="theirs.read(n.of, n.told)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: n.of.name + ': ' + n.told.title + ' ' + n.told.line, when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
+                    <app-logo [of]="n.of" />
+                    <span class="bp-t">{{ n.told.title }}@if (n.told.line) {<span class="bp-b">{{ n.told.line }}</span>}</span>
+                    <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>
+                  </a>
+                </li>
+                } @else {
                 <li>
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
                     @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="glyph(n)" [s]="16" /></span>}
@@ -83,6 +100,7 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                   }
                   @if (n.merge_id) {<app-same-undo [merge]="n.merge_id" (undone)="fetch()" />}
                 </li>
+                }
               }
             </ul>
             @if (more()) {<button type="button" class="bp-more" (click)="fetch(true)">{{ t('bell.more', 'More') }}</button>}
@@ -104,7 +122,8 @@ export class Bell {
   protected readonly t = t;
   protected readonly facts = app.objects;
   protected readonly called = called;
-  protected readonly unread = this.api.unread;
+  protected readonly theirs = inject(Bells);
+  protected readonly unread = computed(() => this.api.unread() + this.theirs.count());
   protected readonly load = signal<Load>({ state: 'idle' });
   protected readonly open$ = signal(false);
   private readonly panel = viewChild.required<Pop>('panel');
@@ -142,6 +161,12 @@ export class Bell {
     }
     return out.sort((a, b) => +this.urgent(b) - +this.urgent(a));
   });
+  /** The linked apps' among this one's, by when they came; those from before the oldest here wait until more is asked for. */
+  protected readonly rows = computed<Row[]>(() => {
+    const own = this.grouped(), since = this.more() ? own.at(-1)!.created_at : '';
+    const there = this.part() ? [] : this.theirs.told().flatMap(of => of.notices.filter(n => n.at >= since && !(this.only() && n.read)).map(told => ({ id: `${of.slug} ${told.id}`, created_at: told.at, read_at: told.read ? told.at : null, of, told })));
+    return there.length ? [...own, ...there].sort((a, b) => +this.urgent(b) - +this.urgent(a) || b.created_at.localeCompare(a.created_at)) : own;
+  });
   protected readonly more = computed(() => this.load().state === 'ready' && (this.load() as { more: boolean }).more);
   protected readonly said = computed(() => (this.load().state === 'failed' ? (this.load() as { said: string }).said : ''));
 
@@ -172,7 +197,10 @@ export class Bell {
   protected toggle(at: HTMLElement) {
     this.panel().toggle(at);
     this.open$.set(this.panel().open());
-    if (this.open$()) this.fetch();
+    if (this.open$()) {
+      this.fetch();
+      this.theirs.look();
+    }
   }
   protected shut() { this.open$.set(false); }
 
@@ -180,12 +208,12 @@ export class Bell {
   protected named(n: Notice) { return n.subject || called(n.name ?? ''); }
   protected late(n: Notice) { return !!partOf('notice', n.kind)?.late?.(n); }
   protected readonly older = computed(() => {
-    const all = this.grouped();
+    const all = this.rows();
     let at = all.length;
     while (at > 0 && all[at - 1].read_at && daysTo(all[at - 1].created_at) < 0) at--;
     return at > 0 && at < all.length ? all[at].id : undefined;
   });
-  private urgent(n: Notice) { return !n.read_at && this.late(n); }
+  private urgent(n: Row) { return !n.read_at && 'kind' in n && this.late(n); }
   protected line(n: Notice & { also?: Notice[] }): Part[] {
     const kind = partOf('notice', n.kind), hook = this.hook(n), actor = slot('actor');
     if (n.flow) return news[n.flow.did]({ flow: n.flow.name, n: n.flow.step ?? 0 });
@@ -226,7 +254,7 @@ export class Bell {
     if (ids.length) {
       this.load.update(l => (l.state === 'ready' ? { ...l, notices: l.notices.map(x => (ids.includes(x.id) ? { ...x, read_at: new Date().toISOString() } : x)) } : l));
       if (this.part()) this.others.update(n => Math.max(0, n - ids.length));
-      else this.api.tookUnread(this.api.askUnread(), Math.max(0, this.unread() - ids.length));
+      else this.api.tookUnread(this.api.askUnread(), Math.max(0, this.api.unread() - ids.length));
       for (const id of ids) this.had(id).catch(() => this.api.countUnread());
     }
     this.panel().close(false);
@@ -241,7 +269,8 @@ export class Bell {
   }
 
   protected async readAll() {
-    const was = this.load(), unread = this.unread();
+    const was = this.load(), unread = this.api.unread();
+    for (const a of this.theirs.told()) if (a.count) this.theirs.read(a);
     const now = new Date().toISOString();
     this.load.update(l => (l.state === 'ready' ? { ...l, notices: l.notices.map(x => ({ ...x, read_at: x.read_at ?? now })) } : l));
     this.api.tookUnread(this.api.askUnread(), 0);

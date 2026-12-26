@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/llocal-app/crm/base/i18n"
 )
@@ -17,6 +18,7 @@ type Letter struct {
 	Audience string
 	// About is the record it tells of, which whoever here it goes to must still see as it leaves, and Flow the flow kept to a place that wrote it.
 	About, Flow int64
+	Wait        time.Duration
 }
 
 func (e *Engine) ByMail(kinds ...string) { e.notices.mailed = append(e.notices.mailed, kinds...) }
@@ -30,7 +32,8 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT email FROM _user WHERE id = ? AND gone_at IS NULL`, user).Scan(&email); err != nil {
 		return Ignore(err, sql.ErrNoRows)
 	}
-	if choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user); err != nil || !w.e.byMail(choices, kind) || !EmailForm.MatchString(email) {
+	choices, err := w.e.NoticeChoices(w.Ctx, w.Tx, user)
+	if err != nil || !w.e.byMail(choices, kind) || !EmailForm.MatchString(email) {
 		return err
 	}
 	if record != nil {
@@ -38,10 +41,13 @@ func (w *Work) MailNotice(id, user int64, kind string, record any) error {
 			return err
 		}
 	}
-	if w.e.notices.gathering != nil {
-		return w.gather(id, user, email, kind, record)
+	wait, err := w.waits(user, kind, choices[kind])
+	if err != nil {
+		return err
+	} else if w.e.notices.gathering != nil {
+		return w.gather(id, user, email, kind, record, wait)
 	}
-	l := &Letter{Notice: id, From: user, To: email, Words: w.e.NoticeWords(kind).String()}
+	l := &Letter{Notice: id, From: user, To: email, Words: w.e.NoticeWords(kind).String(), Wait: wait}
 	if word := w.e.notices.wording[kind]; word != nil {
 		if err := word(w, l); err != nil {
 			return err

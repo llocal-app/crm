@@ -4,12 +4,13 @@ import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
 import { Toasts } from '../../ui';
 import { again } from '../again';
-import { Api, Need, Rec, Stage, refusal } from '../api';
+import { Api, Need, Rec, Stage, linkedApps, refusal } from '../api';
 import { lostValue, valueDashes } from '../marks/path';
 import { Dialog, RecordForm } from '../form/form';
 import { InputOf } from '../form/input';
 import { age, brief, called, dayTime, daysTo, lower, pct, since, span, timeOf, today, until, when } from '../format';
 import { t } from '../i18n';
+import { RecordTalk } from '../linked/talk';
 import { summary } from '../list/table';
 import { ValueOf } from '../list/value';
 import { app } from '../manifest';
@@ -37,7 +38,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
   selector: 'app-record',
   styleUrl: './record.css',
   encapsulation: ViewEncapsulation.None,
-  imports: [About, Age, Agent, Approvals, Closing, Composer, Dialog, Face, Glyph, Hidden, Info, InputOf, Late, Likely, Needs, NgComponentOutlet, NgTemplateOutlet, Pop, Priority, RecordForm, RouterLink, RunFlow, SameLine, SameMerge, StageMark, State, Status, Tile, TimelineOf, ValueOf],
+  imports: [About, Age, Agent, Approvals, Closing, Composer, Dialog, Face, Glyph, Hidden, Info, InputOf, Late, Likely, Needs, NgComponentOutlet, NgTemplateOutlet, Pop, Priority, RecordForm, RecordTalk, RouterLink, RunFlow, SameLine, SameMerge, StageMark, State, Status, Tile, TimelineOf, ValueOf],
   template: `
     @if (o(); as o) {
       <a class="back" [routerLink]="['/o', o.name]"><app-i m="back" [s]="14" [b]="true" />{{ o.plural_label }}</a>
@@ -230,6 +231,7 @@ type Move = Omit<Act, 'key' | 'filled'> & { quiet?: boolean };
             @if (mayChange() && !phone() && kind().talk.oldest()) {<app-composer [kind]="kind()" />}
           </div>
           <aside class="rc-side" #side>
+            @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" [object]="o.name" [id]="r['id']" />}}
             @if (kind().above; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind(), at: 'hide-phone' }" />}
             @if (kind().side; as part) {<ng-container *ngComponentOutlet="part; inputs: { kind: kind() }" />}
             <app-about [kind]="kind()" [head]="inHead()" [asked]="pathAsks()" [tick]="tick()" (saved)="rec.set($event)" (asking)="asking.set($event)" />
@@ -293,6 +295,7 @@ export class RecordPage implements RecordView {
   readonly id = input.required<string>();
   protected readonly api = inject(Api);
   protected readonly valueDashes = valueDashes;
+  protected readonly linkedApps = linkedApps;
   private readonly records = inject(RecordApi);
   private readonly shell = inject(Shell);
   private readonly router = inject(Router);

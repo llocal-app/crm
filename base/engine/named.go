@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"regexp"
@@ -42,14 +43,16 @@ func (e *Engine) Keyed(k Keys) { e.keys = k }
 
 func (e *Engine) KeyPattern() string { return e.keys.Pattern }
 
-// Names says what each of "person-12", "team-3", "record-17" and a record's key is called now. What isn't the viewer's to see has no name.
+// Names says what each of "person-12", "team-3", "record-17", "llocal-" and somebody's llocal id, and a record's key is called now. What isn't the viewer's to see has no name.
 func (e *Engine) Names(ctx context.Context, v *Viewer, of []string) (map[string]Known, error) {
 	out := map[string]Known{}
-	var keys []string
+	var keys, who []string
 	ids := map[string][]int64{}
 	for _, what := range of[:min(len(of), 100)] {
 		kind, number, _ := strings.Cut(what, "-")
-		if id, err := strconv.ParseInt(number, 10, 64); err == nil && (kind == "person" || kind == "team" || kind == "record") {
+		if kind == "llocal" {
+			who = append(who, number)
+		} else if id, err := strconv.ParseInt(number, 10, 64); err == nil && (kind == "person" || kind == "team" || kind == "record") {
 			ids[kind] = append(ids[kind], id)
 		} else {
 			keys = append(keys, what)
@@ -71,6 +74,18 @@ func (e *Engine) Names(ctx context.Context, v *Viewer, of []string) (map[string]
 		}); err != nil {
 			return nil, err
 		}
+	}
+	some, _ := json.Marshal(who)
+	if err := Each(ctx, e.db, `SELECT id, llocal_id, name FROM _user WHERE llocal_id IN (SELECT value FROM json_each(?))`, []any{string(some)}, func(rows *sql.Rows) error {
+		var id int64
+		var at, name string
+		err := rows.Scan(&id, &at, &name)
+		if finds(id) {
+			out["llocal-"+at] = Known{Name: name}
+		}
+		return err
+	}); err != nil {
+		return nil, err
 	}
 	known, err := e.recordsTo(ctx, v, ids["record"])
 	for id, k := range known {

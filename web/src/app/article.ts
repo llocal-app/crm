@@ -1,7 +1,8 @@
 import { Component, ViewEncapsulation, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Router, RouterLink } from '@angular/router';
-import { Api, Rec, refusal } from './base/api';
+import { Api, Rec, linkedApps, refusal } from './base/api';
+import { RecordTalk } from './base/linked/talk';
 import { Doc, blank, plain } from './base/editor/doc';
 import { Editor } from './base/editor/editor';
 import { Read } from './base/editor/read';
@@ -45,7 +46,7 @@ export function diff(a: string, b: string): Part[] {
   selector: 'app-article',
   styleUrls: ['./knowledge.css', './crm/knowledge.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [Count, Dialog, Editor, Glyph, Pop, Read, RouterLink, Share, Status],
+  imports: [Count, Dialog, Editor, Glyph, Pop, Read, RecordTalk, RouterLink, Share, Status],
   template: `
     <div class="ar-bar">
       <a class="back" [routerLink]="['/o', 'article']"><app-i m="back" [s]="14" [b]="true" />Knowledge</a>
@@ -144,6 +145,7 @@ export function diff(a: string, b: string): Part[] {
               <div class="hc-none"><app-i m="history" [s]="24" />No version yet. Publish makes the first.</div>
             }
           </section>
+          @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" object="article" [id]="r['id']" />}}
         </aside>
       </div>
       <app-dialog [open]="deleting()" (closed)="deleting.set(false)">
@@ -169,6 +171,7 @@ export class ArticlePage {
   private readonly toasts = inject(Toasts);
   private readonly tabTitle = inject(Title);
   protected readonly when = when;
+  protected readonly linkedApps = linkedApps;
   protected readonly quote = quote;
 
   protected readonly rec = signal<Rec | undefined>(undefined);

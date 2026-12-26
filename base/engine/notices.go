@@ -18,6 +18,7 @@ type notices struct {
 	apart   []string
 	says    []func(ctx context.Context, v *Viewer, notices []Notice) error
 	listed  []string
+	tells   map[string]func(Notice, Reader) Telling
 
 	gathering *Gathering
 }

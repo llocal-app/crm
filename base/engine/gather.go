@@ -24,14 +24,17 @@ type Gathering struct {
 
 func (e *Engine) Gathers(g Gathering) { e.notices.gathering = &g }
 
-func (w *Work) gather(id, user int64, email, kind string, record any) error {
+func (w *Work) gather(id, user int64, email, kind string, record any, wait time.Duration) error {
 	if box, host, err := w.e.goesBy(w.Ctx, w.Tx, "notice", user); err != nil || box == 0 && !host {
 		return err
 	}
-	g, at := w.e.notices.gathering, w.e.Now()
-	if !slices.Contains(g.AtOnce, kind) {
-		at = at.Add(g.Wait)
-	} else {
+	g := w.e.notices.gathering
+	once := slices.Contains(g.AtOnce, kind)
+	if !once {
+		wait = max(wait, g.Wait)
+	}
+	at := w.e.Now().Add(wait)
+	if once {
 		w.soon = true
 		if err := w.Exec(`UPDATE job SET run_at = min(run_at, ?) WHERE kind = 'send_mail'`, at.Add(aMoment).UTC().Format(Stamp)); err != nil {
 			return err
@@ -57,7 +60,7 @@ func (e *Engine) written(ctx context.Context, o *Outgoing, answers bool) (bool, 
 	if err != nil {
 		return false, err
 	}
-	query, args := e.BellSQL(v, e.BellLines(e.Catalog(), v), fmt.Sprintf(`(SELECT * FROM notification WHERE user_id = %d AND mailed_at IS NULL AND id >= %d AND (id = %[2]d OR record_id = (SELECT record_id FROM notification WHERE id = %[2]d)))`, o.reader.Int64, o.notice.Int64), " ORDER BY n.id")
+	query, args := e.BellSQL(v, e.BellLines(e.Catalog(), v), fmt.Sprintf(`(SELECT * FROM notification WHERE user_id = %d AND mailed_at IS NULL AND carried_at IS NULL AND id >= %d AND (id = %[2]d OR record_id = (SELECT record_id FROM notification WHERE id = %[2]d)))`, o.reader.Int64, o.notice.Int64), " ORDER BY n.id")
 	notices, err := e.noticesOf(ctx, v, query, args)
 	if err != nil {
 		return false, err

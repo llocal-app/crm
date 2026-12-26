@@ -124,6 +124,30 @@ func (a *App) cardRoutes(on shared) {
 		says, err := a.E.ActThere(r.Context(), v, in.Address, in.Act, in.Given)
 		return map[string]string{"says": says}, err
 	}))
+	on.Get("/api/linked/{object}/{id}/address", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		address, err := a.E.KnownAs(r.Context(), v, r.PathValue("object"), ID(r))
+		return map[string]string{"address": address}, err
+	}))
+	on.Post("/api/linked/say", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			Address string `json:"address"`
+			Body    string `json:"body"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.SayThere(r.Context(), v, in.Address, in.Body)
+	}))
+	on.Post("/api/linked/read", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		var in struct {
+			App string `json:"app"`
+			ID  any    `json:"id"`
+		}
+		if err := Sent(r, &in); err != nil {
+			return nil, err
+		}
+		return nil, a.E.NoticeReadThere(r.Context(), v, in.App, in.ID)
+	}))
 	on.Tool("GET /api/cards", kit.Tool{Name: "cards", Title: "What links to pages show",
 		Description: "For addresses of pages here, or the keys of records that have one, what a link to each shows the person, in the same order: its kind, key, title, status with its tone (todo, progress, done, out or dropped), whose it is, " +
 			"a few facts, and acts, the tools they may use on it now. null where there is no such page, or it isn't theirs to see.",

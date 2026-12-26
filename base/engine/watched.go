@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -55,6 +56,23 @@ func (e *Engine) Watch(ctx context.Context, v *Viewer, app, address string, on b
 	return is, e.Write(ctx, v, func(w *Work) error {
 		return w.Tx.QueryRowContext(w.Ctx, `INSERT INTO card_watch (app, record_id, address) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET address = address RETURNING address`, app, at.id, cards[at.id].Address).Scan(&is.Address)
 	})
+}
+
+// KnownAs is the address the linked apps know a record by: the one it was first given where one of them shows it, which stays when
+// its key changes, or else its own.
+func (e *Engine) KnownAs(ctx context.Context, v *Viewer, object string, id int64) (address string, err error) {
+	cards, err := e.recordCards(ctx, v, object, []int64{id}, e.Catalog().Company.Language)
+	if err != nil {
+		return "", err
+	} else if cards[id] == nil {
+		return "", noCard()
+	}
+	err = e.db.QueryRowContext(ctx, `SELECT address FROM card_watch WHERE record_id = ? ORDER BY app LIMIT 1`, id).Scan(&address)
+	return cmp.Or(address, cards[id].Address), Ignore(err, sql.ErrNoRows)
+}
+
+func noCard() error {
+	return Refusing(http.StatusNotFound, i18n.T("cards.none", "There's no such page, or it isn't yours to see."))
 }
 
 // watchers are told that something was done to records they show.
@@ -182,7 +200,7 @@ func (e *Engine) PeopleOn(ctx context.Context, v *Viewer, address string, asked 
 	if err != nil {
 		return nil, err
 	}
-	none := Refusing(http.StatusNotFound, i18n.T("cards.none", "There's no such page, or it isn't yours to see."))
+	none := noCard()
 	if at.object == "" || at.thing != "" {
 		return nil, none
 	}

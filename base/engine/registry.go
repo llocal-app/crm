@@ -97,7 +97,7 @@ func (e *Engine) Unsaid(object, field string, means func(Value) string) {
 func newRegistry() registry {
 	return registry{
 		hooks: map[string]*hooks{}, jobs: map[string]func(context.Context, *Job) error{}, falls: map[string]string{}, jobWords: maps.Clone(jobWords),
-		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, own: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
+		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, own: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}, tells: map[string]func(Notice, Reader) Telling{}},
 		flowRegistry: newFlowRegistry(), words: importWords(),
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},
 		signals:     map[string]bool{"notification": true, "draft": true, "connection": false, "same": false, "bond": false, "emoji": false},
