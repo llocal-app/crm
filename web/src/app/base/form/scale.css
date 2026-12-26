@@ -4,7 +4,7 @@
 .app-rating.may>span{gap:0;margin-inline-start:-6px}
 .app-rating label{display:grid;place-items:center;width:24px;height:28px;cursor:pointer}
 .app-rating label i{width:12px;height:12px;transition:scale .12s}
-.app-rating label:has(:focus-visible){border-radius:6px;outline:2px solid var(--accent-fill);outline-offset:-2px}
+.app-rating label:has(:focus-visible){border-radius:6px;outline:2px solid var(--accent-mark);outline-offset:-2px}
 .app-slider{display:inline-flex;align-items:center;gap:10px;vertical-align:middle}
 .app-slider>i{width:64px;height:5px;border-radius:3px;background:linear-gradient(to right,var(--ink-soft) var(--at),var(--rule-strong) var(--at))}
 .app-slider input{width:120px;margin:0;accent-color:var(--ink-soft);cursor:pointer}

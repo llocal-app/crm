@@ -7,16 +7,16 @@
 .ql .pth{height:auto;min-height:50px}
 .ql .ps b{font-weight:inherit;display:flex;align-items:center;gap:4px}
 .ql .ps small{font-size:var(--m)}
-.ql .ps.good{background:var(--good-wash,#e6f4ec);box-shadow:inset 0 0 0 1.5px var(--good);color:var(--good)}
+.ql .ps.good{background:var(--good-wash);box-shadow:inset 0 0 0 1.5px var(--good);color:var(--good)}
 .ql .ps.good small{color:var(--good)}
 .ql .ps.bad{background:var(--wash);box-shadow:inset 0 0 0 1.5px var(--ink-soft);color:var(--ink)}
 /* Expired is amber everywhere: on the path, in the head, and on the customer's page. */
-.ql .ps.ran{background:var(--warn-wash,#fbf0d9);box-shadow:inset 0 0 0 1.5px var(--warn,#8a5300);color:var(--warn,#8a5300)}
-.ql .ps.ran small{color:var(--warn,#8a5300)}
-.fx.ql-ran{color:var(--warn,#8a5300);font-weight:var(--weight-strong)}
+.ql .ps.ran{background:var(--warn-wash);box-shadow:inset 0 0 0 1.5px var(--warn);color:var(--warn)}
+.ql .ps.ran small{color:var(--warn)}
+.fx.ql-ran{color:var(--warn);font-weight:var(--weight-strong)}
 .ql-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:var(--radius-m,12px);background:var(--wash);color:var(--ink-soft)}
-.ql-note.good{background:var(--good-wash,#e6f4ec);color:var(--good)}
-.ql-note.warn{background:var(--warn-wash,#fbf0d9);color:var(--warn,#8a5300)}
+.ql-note.good{background:var(--good-wash);color:var(--good)}
+.ql-note.warn{background:var(--warn-wash);color:var(--warn)}
 .ql-note b{color:var(--ink);font-weight:var(--weight-strong)}
 .ql-note .grow{flex:1}
 .ql-facts{display:flex;gap:6px 14px;flex-wrap:wrap;color:var(--ink-mute);font-size:var(--m)}

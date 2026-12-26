@@ -12,7 +12,7 @@ a.sm-n{justify-self:start;border-radius:10px}
 .sm-bar i.rules{background:var(--good)}
 .sm-bar i.people{background:var(--good-wash);box-shadow:inset 0 0 0 1.5px var(--good)}
 .sm-bar i.waits{background:var(--warn)}
-.sm-bar i.apart{background:var(--chart-mute,#a9aeb9)}
+.sm-bar i.apart{background:var(--chart-mute)}
 .sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
 .sr-g{margin-bottom:var(--space-6)}
 .sr-g>h2{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-bottom:var(--space-3);font-size:var(--b);font-weight:var(--weight-heavy)}
@@ -39,7 +39,7 @@ a.sm-n{justify-self:start;border-radius:10px}
 .sr-bone>div:first-child{border-top:0}
 .sr-bone .skel.sq{width:32px;height:32px;border-radius:10px}
 .sr-f{display:grid;gap:var(--space-5);margin-bottom:var(--space-6);padding:var(--space-5) var(--pad)}
-li.sr-open .sr-f{margin:0;border-radius:0;box-shadow:inset 3px 0 0 var(--accent-fill)}
+li.sr-open .sr-f{margin:0;border-radius:0;box-shadow:inset 3px 0 0 var(--accent-mark)}
 .sr-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 6px;color:var(--ink-soft);line-height:1.4}
 .sr-part{display:contents}
 .sr-f select.chip,.sr-f .chip{height:32px;font-size:var(--b)}
@@ -61,7 +61,7 @@ li.sr-open .sr-f{margin:0;border-radius:0;box-shadow:inset 3px 0 0 var(--accent-
 .sr-pic.merge i{background:var(--good-wash);box-shadow:inset 0 0 0 1.5px var(--good)}
 .sr-pic.merge i:first-child{left:16px;top:8px}
 .sr-pic.merge i:last-child{right:16px;top:14px}
-.sr-pic.ask::after{content:"?";position:absolute;left:50%;top:6px;translate:-50% 0;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);color:#fff;font-size:11px;font-weight:800}
+.sr-pic.ask::after{content:"?";position:absolute;left:50%;top:6px;translate:-50% 0;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--warn);color:var(--surface);font-size:11px;font-weight:800}
 .sr-pic.warn i:last-child{box-shadow:inset 0 0 0 1.5px var(--ink-mute),0 4px 0 -1px var(--warn)}
 .sr-pic.block i:last-child{box-shadow:none;border:1.5px dashed var(--ink-mute);box-sizing:border-box}
 .sr-pic.block::after{content:"";position:absolute;right:2px;top:17px;width:32px;height:2px;border-radius:1px;background:var(--ink);rotate:-30deg}

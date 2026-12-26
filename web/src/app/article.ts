@@ -115,7 +115,7 @@ export function diff(a: string, b: string): Part[] {
                 <app-i m="internal" [s]="14" /><span>Internal: colleagues find it from a reply, never the help center</span>
               }
             </div>
-            <div class="hc-page">
+            <div class="hc-page" data-look="light">
               <span class="hc-brand"><i aria-hidden="true">{{ initial() }}</i>{{ api.cat()?.company?.name }}</span>
               <span class="hc-crumbs"><span>Help</span>@if (category()) {<span aria-hidden="true">›</span><span>{{ category() }}</span>}</span>
               @if (title().trim() || words()) {

@@ -103,6 +103,11 @@ A healthy deal has no colour anywhere. A screen in good order shows no red; Home
 the task that is overdue. A picklist value's own swatch is the person's choice and uses three
 muted colours outside the contract.
 
+**Light and dark** say the same. A person has the pages as their device says, or as they choose under their own
+face: Light, Dark or Device. Dark is a look of its own, not light turned over: a card is lighter than the ground, what floats has a light edge,
+and a blue bar or dot is a lighter blue than a button, which keeps its white words. What was made elsewhere keeps its colours: a photo, a letter, a
+form or an article as strangers will see it. Paper is always light. `base/AGENTS.md` has how a colour is written.
+
 ## 4. The dictionary
 
 Every glyph and mark is an entry in the dictionary in the code, `base/web/marks/marks.ts` (what
@@ -221,7 +226,7 @@ own name ("Polski"), and a choice changes the page where it stands, all at once.
   saved replies are made where they are used, in a case's reply dock, and kept on a page of their
   own, Saved replies, which the dock's menu and search ("macros") lead to. Where removed things wait
   is called the Recycle Bin everywhere, never Removed. The person's own menu (their face) holds My mailbox, the
-  languages when there is more than one, and Sign out.
+  theme, the languages when there is more than one, and Sign out.
 - **Which app.** A person opens in the app their role works in (Service for support, Sales for
   the rest), or their own `home_app` once they set it; after that in the one they last used.
 - **A phone.** One row: the app switch, search, New, the bell, you. Four tabs and More at the
@@ -1160,7 +1165,7 @@ stands bare: money says itself, a count says of what (`425 leads`, `3 late`, `24
   sized by its corner the same two ways. Done is the filled button; Cancel leaves
   it as it was. A ready-made dashboard is an Admin's to arrange.
 - **It keeps itself fresh**: a change made anywhere asks its tiles again, a few seconds later. **Full screen** is for a
-  wall: dark, the shell gone, the arrow keys going from one dashboard to the next, or each shown in turn.
+  wall: dark in either look, the shell gone, the arrow keys going from one dashboard to the next, or each shown in turn.
 
 States: **loading** keeps every title and draws the shape of what is coming (stub bars, a
 faint line, a grey block where the number will be), never real text under a block; **a tile

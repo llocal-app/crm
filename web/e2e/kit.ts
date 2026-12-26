@@ -12,7 +12,7 @@ export const unique = (word: string) => (process.env['SHOTS'] ? word : `${word}$
 /** What a name with a machine's suffix, a test's own address or a test's marker word looks like: never in a photograph. */
 export const machine = /[a-z][dp]\d{3,6}\b|_[a-z]?\d{4,}__c|localhost|127\.0\.0\.1|\b(?:Note|Key|Spam|Lost|Evil|Test)mark\b/;
 
-/** With SHOTS set, the state on screen as `<name>.<width>.png`: a computer's whole page, a phone's screen. Still leaves the pointer where it is. */
+/** With SHOTS set, the state on screen as `<name>.<width>.png`, and as `.dark.png` beside it: a computer's whole page, a phone's screen. Still leaves the pointer where it is. */
 export async function shot(page: Page, name: string, whole = !phone(), still = false) {
   const dir = process.env['SHOTS'];
   if (!dir) return;
@@ -21,7 +21,13 @@ export async function shot(page: Page, name: string, whole = !phone(), still = f
   if (debris) throw new Error(`${name} would show a machine's name: ${debris[0]}`);
   if (!still) await page.mouse.move(0, 0);
   // A page scrolled down is photographed as it is seen: whole, the bar that stays at the top would be drawn across its middle.
-  await page.screenshot({ path: `${dir}/${name}.${test.info().project.name}.png`, fullPage: whole && !(await page.evaluate(() => scrollY)), animations: 'disabled', caret: 'hide' });
+  const fullPage = whole && !(await page.evaluate(() => scrollY)), looks = await page.evaluate(() => (document.documentElement.dataset['look'] ? ['light', 'dark'] as const : ['light'] as const));
+  for (const look of looks) {
+    await page.emulateMedia({ colorScheme: look });
+    if (looks.length > 1) await expect(page.locator('html')).toHaveAttribute('data-look', look);
+    await page.screenshot({ path: `${dir}/${name}.${test.info().project.name}${look === 'dark' ? '.dark' : ''}.png`, fullPage, animations: 'disabled', caret: 'hide' });
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 }
 
 /**

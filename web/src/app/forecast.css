@@ -25,11 +25,11 @@
 .fc-hero{display:grid;gap:var(--space-5);padding:var(--space-5) var(--space-6) var(--space-6);margin-bottom:var(--space-5)}
 .fc-bar{position:relative;display:block;height:36px}
 .fc-trk{display:flex;height:100%;border-radius:12px;background:var(--wash-strong);overflow:hidden}
-.fc-trk.bone{background:#e6e9ef}
+.fc-trk.bone{background:var(--bone)}
 .fc-trk>i{flex:none;height:100%;transition:width var(--slow) var(--ease-out)}
 .fc-trk>i.w{background:var(--good)}
-.fc-trk>i.c{background:var(--accent-fill)}
-.fc-trk>i.b{background:color-mix(in oklch,var(--accent-fill) 36%,var(--surface))}
+.fc-trk>i.c{background:var(--accent-mark)}
+.fc-trk>i.b{background:color-mix(in oklab,var(--accent-mark) 36%,var(--surface))}
 .fc-bar .q{position:absolute;top:-6px;bottom:-6px;width:0;border-left:2.5px dashed var(--ink);translate:-1px 0;transition:left var(--slow) var(--ease-out)}
 .fc-bar.hide{display:none}
 .fc-bar.sm{height:12px}
@@ -43,7 +43,7 @@
 .fc-figs .won b{font-size:var(--d);letter-spacing:-.022em;line-height:1.1}
 .fc-figs .skel.tall{height:22px}
 .fc-key{display:inline-block;width:11px;height:11px;border-radius:3px}
-.fc-key.w{background:var(--good)}.fc-key.c{background:var(--accent-fill)}.fc-key.b{background:color-mix(in oklch,var(--accent-fill) 36%,var(--surface))}
+.fc-key.w{background:var(--good)}.fc-key.c{background:var(--accent-mark)}.fc-key.b{background:color-mix(in oklab,var(--accent-mark) 36%,var(--surface))}
 .fc-key.q{width:14px;height:0;border-radius:0;border-top:2.5px dashed var(--ink)}
 .fc-gap .delta{font-size:18px}
 .fc-ed{display:inline-flex;align-items:center;gap:4px}
@@ -66,8 +66,8 @@
 @media (min-width:960px){
   .fc-deal{grid-template-columns:minmax(0,1fr) minmax(120px,32%) 150px 80px 110px 124px}
   .fc-deal .am{display:block;block-size:12px}
-  .fc-deal .am i{display:block;block-size:100%;inline-size:max(4px,calc(var(--w) * .9%));border-radius:4px;background:var(--accent-fill);transition:inline-size var(--slow) var(--ease-out)}
-  .fc-deal .am i.best_case{background:color-mix(in oklch,var(--accent-fill) 36%,var(--surface))}
+  .fc-deal .am i{display:block;block-size:100%;inline-size:max(4px,calc(var(--w) * .9%));border-radius:4px;background:var(--accent-mark);transition:inline-size var(--slow) var(--ease-out)}
+  .fc-deal .am i.best_case{background:color-mix(in oklab,var(--accent-mark) 36%,var(--surface))}
 }
 .fc-deal .nm{display:grid;min-width:0}
 .fc-deal .nm .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

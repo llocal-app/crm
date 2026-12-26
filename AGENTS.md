@@ -137,7 +137,8 @@ goes through `base/web/format.ts`; a layout reads the same from either side.
 Salesforce's names and where things are; the kit's look; few words. One colour, one filled
 button a view, four states for everything that loads (loading, failed, empty, the records),
 and every screen right at 390 and 1280 pixels wide. Icons, shape and colour carry meaning;
-what needs explaining sits behind a tooltip or an (i).
+what needs explaining sits behind a tooltip or an (i). Light and dark: a screen writes a colour by its name, never
+by hand (`base/AGENTS.md`, "Light and dark").
 
 ## Never
 

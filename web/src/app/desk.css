@@ -9,7 +9,7 @@
 .pr.low{color:var(--ink-mute)}
 .rated{display:inline-flex;align-items:center;gap:6px;font-weight:var(--weight-strong);white-space:nowrap}
 .rated .i{color:var(--ink-soft)}
-input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(#fff,#fff) center / 9px 2px no-repeat}
+input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--accent-fill) linear-gradient(var(--on-accent),var(--on-accent)) center / 9px 2px no-repeat}
 .grow{flex:1 1 auto}
 .sheet{background:var(--surface);border-radius:var(--radius-l);box-shadow:var(--shadow-1);overflow:hidden}
 
@@ -31,18 +31,18 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .c-check{width:38px;padding-right:0}
 .dt .name{color:var(--ink);font-weight:var(--weight-strong)}
 .dt tr.sel td{background:var(--accent-wash)}
-.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.dt tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent-mark)}
 .dt tfoot td{height:40px;border-top:1px solid var(--rule);border-bottom:0;color:var(--ink-soft);font-weight:var(--weight-strong)}
 .dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
 .dt .stage,.dt .age,.dt .sla{vertical-align:middle}
 
 /* Many rows chosen: one dark bar. */
-.bulk{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 10px;border-radius:var(--radius-l);background:#1b1e24;color:#f3f4f6;box-shadow:var(--shadow-pop);white-space:nowrap}
-.bulk .n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:9px;background:#fff;color:#1b1e24;font-weight:var(--weight-heavy)}
-.bulk .sum{padding:0 12px 0 10px;color:#c9cdd6}
-.bulk button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:11px;color:#f3f4f6;font-weight:var(--weight-strong)}
-.bulk button.x{width:40px;padding:0;justify-content:center;color:#aeb3bd}
-.bulk .sep{width:1px;height:24px;margin:0 4px;background:rgb(255 255 255 / .14)}
+.bulk{position:fixed;z-index:40;left:50%;bottom:24px;translate:-50% 0;display:flex;align-items:center;gap:2px;height:52px;padding:0 6px 0 10px;border-radius:var(--radius-l);background:var(--float);color:var(--on-float);box-shadow:var(--shadow-pop);white-space:nowrap}
+.bulk .n{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border-radius:9px;background:var(--on-accent);color:var(--float);font-weight:var(--weight-heavy)}
+.bulk .sum{padding:0 12px 0 10px;color:var(--on-float-soft)}
+.bulk button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:11px;color:var(--on-float);font-weight:var(--weight-strong)}
+.bulk button.x{width:40px;padding:0;justify-content:center;color:var(--on-float-mute)}
+.bulk .sep{width:1px;height:24px;margin:0 4px;background:var(--float-rule)}
 @media (max-width:639.98px){
   .bulk{left:var(--space-3);right:var(--space-3);bottom:calc(var(--dock) + var(--space-3));translate:none;padding:0 2px 0 10px}
   .bulk .sum{padding-right:4px;margin-right:auto}
@@ -68,7 +68,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt .pen{visibility:hidden;left:auto;right:4px}
 .dt td:hover>.pen,.dt td:focus>.pen{visibility:visible}
 .dt td.r>.pen{right:auto;left:4px}
-.dt tbody tr:hover td{background:color-mix(in oklch,var(--ink) 2.5%,var(--surface))}
+.dt tbody tr:hover td{background:color-mix(in oklab,var(--ink) 2.5%,var(--surface))}
 .dt tbody tr.sel:hover td{background:var(--accent-wash)}
 /* With rows ticked, the bar takes the page's foot: toasts rise above it, and the list ends clear of it. */
 .shell:has(.bulk) .toasts{bottom:96px}

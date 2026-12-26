@@ -43,7 +43,7 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
   styleUrl: './table.css',
   encapsulation: ViewEncapsulation.None,
   styles: `
-.dt .amb{display:inline-block;block-size:10px;margin-inline-end:10px;border-radius:3px;vertical-align:-1px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.dt .amb{display:inline-block;block-size:10px;margin-inline-end:10px;border-radius:3px;vertical-align:-1px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .dt .amb.stale{background:var(--chart-warn)}
 .wt{display:inline-flex;align-items:center;gap:4px;margin-inline-start:10px;color:var(--accent-ink);font-size:var(--m);font-weight:var(--weight-medium);white-space:nowrap}
 .plist .wt{margin:0}
@@ -59,8 +59,8 @@ const right = (kind: string) => kind === 'currency' || kind === 'number' || kind
 :where(.sheet.wide .dt) :where(th,td):where(:first-child,.c-check+*){background:var(--surface)}
 .sheet.wide{scroll-snap-type:x mandatory;scroll-padding-inline-start:var(--stuck,0px)}
 .sheet.wide>.dt :is(th,td):last-child{padding-inline-end:calc(var(--pad) + var(--end,0px))}
-.sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset -1px 0 0 var(--rule-strong),10px 0 10px -8px color-mix(in oklch,var(--ink) 30%,transparent)}
-[dir=rtl] .sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset 1px 0 0 var(--rule-strong),-10px 0 10px -8px color-mix(in oklch,var(--ink) 30%,transparent)}
+.sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset -1px 0 0 var(--rule-strong),10px 0 10px -8px color-mix(in oklab,var(--ink) 30%,transparent)}
+[dir=rtl] .sheet.along .dt :is(th,td):is(.c-check+*,:first-child:not(.c-check)){box-shadow:inset 1px 0 0 var(--rule-strong),-10px 0 10px -8px color-mix(in oklab,var(--ink) 30%,transparent)}
 .sheet.wide .dt thead th:not(:first-child,.c-check+*){scroll-snap-align:start}
 .sheet.wide .dt th.c-add{position:sticky;inset-inline-end:0;z-index:1;background:var(--surface);box-shadow:inset 1px 0 0 var(--rule)}
 .sheet.wide.rest:not(:has(.arr)){-webkit-mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000);mask:linear-gradient(90deg,#000 calc(100% - 48px),#0000)}

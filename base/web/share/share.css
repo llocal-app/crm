@@ -20,6 +20,6 @@ app-shares{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .shd app-face+app-face{margin-inline-start:-6px;box-shadow:0 0 0 2px var(--surface)}
 .sh-btn .shd{color:var(--ink-soft)}
 .star{color:var(--ink-mute)}
-.star.on{color:var(--star,#e0a100)}
+.star.on{color:var(--star)}
 @media (pointer:coarse){.sh-one{height:40px}.sh-pen,.sh-x{width:36px;height:36px}}
 @media (max-width:639.98px){.sh-add{width:100%}}

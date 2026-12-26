@@ -1,13 +1,13 @@
 import type { Key } from '../reports/api';
 
 const tones: Record<string, string> = {
-  won: 'var(--chart-good)', solved: 'var(--chart-good)', lost: 'var(--chart-mute)', closed: '#cdd1d9', pending: 'var(--chart-warn)',
-  on_hold: 'var(--chart-mute)', new: 'var(--accent-fill)', open: 'var(--chart-new)', good: 'var(--chart-good)', bad: 'var(--chart-mute)', late: 'var(--chart-warn)',
-  todo: '#c9cdd6', going: 'var(--accent-fill)', done: 'var(--chart-good)', plan: 'color-mix(in oklch,var(--accent-fill) 34%,var(--surface))',
+  won: 'var(--chart-good)', solved: 'var(--chart-good)', lost: 'var(--chart-mute)', closed: 'var(--chart-rest)', pending: 'var(--chart-warn)',
+  on_hold: 'var(--chart-mute)', new: 'var(--accent-mark)', open: 'var(--chart-new)', good: 'var(--chart-good)', bad: 'var(--chart-mute)', late: 'var(--chart-warn)',
+  todo: 'var(--chart-rest)', going: 'var(--accent-mark)', done: 'var(--chart-good)', plan: 'color-mix(in oklab,var(--accent-mark) 34%,var(--surface))',
 };
-export const blue = 'var(--accent-fill)', mute = 'var(--chart-mute)';
+export const blue = 'var(--accent-mark)', mute = 'var(--chart-mute)';
 const toneOf = (k: Key, statuses: boolean) => (k.tone === 'open' && !statuses ? '' : (k.tone ?? ''));
-const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-fill) calc(var(--ramp, .67) - ${((Math.min(0.4, 0.17 * (n - 1)) * i) / (n - 1)).toFixed(3)}) c h)`);
+const ramp = (n: number, i: number) => (n < 2 ? blue : `oklch(from var(--accent-mark) calc(var(--ramp) - ${((Math.min(0.4, 0.17 * (n - 1)) * i) / (n - 1)).toFixed(3)}) c h)`);
 export const toned = (tone: string | undefined, or: string) => tones[tone ?? ''] ?? or;
 
 export function paint(keys: Key[], series: boolean, tone: string): string[] {

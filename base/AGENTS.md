@@ -589,6 +589,25 @@ is `.scrolls`. On a phone its head has a button that calls `inject(Places).back(
 on the ground as it does under tabs. A list's head is `.rail-head`, a line `.rail-way`. `web/example` in the CRM is one whole, over
 `cmd/harbor`, and `web/e2e/rail.spec.ts` its journey.
 
+**Light and dark.** Every colour is a name with two values: the kit's in `styles/tokens.css`, whose second values are in `look/kit.css`, and
+the foundation's own in `look/colours.css`. A screen writes a name, never a colour; an app's own names go in one sheet of its own, both values
+side by side, called `colours.css`. `copies.Colours` finds a colour written by hand, and `look/contrast.mjs` holds each word to 4.5 and each
+mark to 3 on what it stands on, in both looks and under any accent. The rules that keep both readable:
+
+- on `--accent-fill`, words and marks are `--on-accent`; on `--ink` or a status (`--good`, `--warn`, `--bad`) they are `--surface`, and on
+  `--chart-warn` `--on-bright`. What is drawn in the accent and has no words on it, a bar or a dot, is `--accent-mark`;
+- a colour mixed with a surface, the ground or the ink is mixed `in oklab`: in oklch a grey turns the hue;
+- a shadow is `rgb(var(--shade) / .1)`; what stands up from a wash, the chosen one of a few, is `--raised`; what floats over the page in
+  either look, a toast or the bar for the rows picked, is `--float`; what lies on the page and is dark in either, an agent's tile or a chart's
+  tip, is `--night`; what shows as its reader outside will see it is `--paper`, or `data-look="light"` on the whole of it;
+- a picture somebody gave keeps its colours, and one that may be drawn on nothing, a logo, stands on `--plate`;
+- a colour by its hue is `oklch(var(--hue-wash) var(--h))`, and `--hue-ink` on it.
+
+An app asks for dark with two lines of its `index.html`: a script that sets `data-look` on the page before its first paint, and a `theme-color`
+whose own `data-look="dark"` is what has the build put the dark values into the styles that paint is made with. An app without them stays
+light. `inject(Look)` (`look/look.ts`) has the person's `choice`, kept for them as the setting `look`, and `choices` (`look/choices.ts`) are
+the three to offer, as each person's menu does.
+
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.
 

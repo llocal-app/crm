@@ -75,7 +75,7 @@ export class SalesTiles {
 .st-h b,.st-h .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .st-b{position:relative;height:8px;border-radius:4px;background:var(--wash-strong)}
 .st-b i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--accent-line)}
-.st-b i:first-child{z-index:1;background:var(--accent-fill)}
+.st-b i:first-child{z-index:1;background:var(--accent-mark)}
 `,
   encapsulation: ViewEncapsulation.None,
   imports: [Add, Glyph, LinkMark, RouterLink],

@@ -1,5 +1,5 @@
 .logo{display:grid;place-items:center;flex:none;inline-size:20px;block-size:20px;border-radius:6px;overflow:hidden;background:var(--wash-strong);color:var(--ink-soft);font-size:11px;font-weight:var(--weight-heavy);text-transform:uppercase}
-.logo img{inline-size:100%;block-size:100%}
+.logo img{inline-size:100%;block-size:100%;background:var(--plate)}
 .bnd{display:grid;container-type:inline-size}
 .bnd-r{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;min-block-size:48px;padding:8px var(--pad,16px);border-block-end:1px solid var(--rule)}
 .bnd-r:last-child{border-block-end:0}
@@ -78,7 +78,7 @@
 .lcd.small .lcd-t{order:0;flex:0 1 auto;padding:0;white-space:nowrap}
 .lcd.small .st{block-size:20px}
 .lcd.small .btn{min-block-size:24px;padding:0 4px}
-@media (hover:hover){.lcd:has(.lcd-t:hover){background:color-mix(in oklch,var(--ink) 2%,var(--surface))}}
+@media (hover:hover){.lcd:has(.lcd-t:hover){background:color-mix(in oklab,var(--ink) 2%,var(--surface))}}
 @media (pointer:coarse){.lcd.small{min-block-size:var(--tap)}}
 @container (max-width:24rem){
   .lcd-k{flex:1}

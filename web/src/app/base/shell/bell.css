@@ -16,7 +16,7 @@ app-bell{display:contents}
 .bp-n{display:grid;grid-template-columns:26px minmax(0,1fr) auto;align-items:start;gap:12px;width:100%;min-height:52px;padding:10px 12px;border-radius:12px;text-align:left;cursor:pointer;color:var(--ink-soft);transition:background var(--fast) var(--ease)}
 .bp-n.bone{cursor:default}
 .bp-n{position:relative}
-.bp-n.unread::before{content:'';position:absolute;left:3px;top:21px;width:6px;height:6px;border-radius:50%;background:var(--accent-fill)}
+.bp-n.unread::before{content:'';position:absolute;left:3px;top:21px;width:6px;height:6px;border-radius:50%;background:var(--accent-mark)}
 .bp-n.unread{background:var(--accent-wash);color:var(--ink)}
 .bp-n.unread .bp-r span{font-weight:var(--weight-strong)}
 @media (hover:hover){.bp-n:not(.bone):hover{background:var(--wash)}.bp-n.unread:hover{background:color-mix(in oklch,var(--accent-wash) 70%,var(--accent-tint))}}

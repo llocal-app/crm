@@ -115,6 +115,16 @@ func (a *App) mySettings() []Setting {
 			}
 			return *mark, nil
 		}},
+		{Name: "look", Keep: func(raw json.RawMessage) (any, *i18n.Msg) {
+			look, ok := Read[*string](raw)
+			if ok && look == nil {
+				return nil, nil
+			}
+			if !ok || *look != "light" && *look != "dark" {
+				return bad(i18n.T("me.look", "The theme is light or dark, or null for as your device says."))
+			}
+			return *look, nil
+		}},
 		{Name: "emoji", Start: func(*engine.Viewer) any { return "{}" }, Show: func(kept any) any { return json.RawMessage(kept.(string)) }, Keep: keepEmoji},
 	}, a.settings...)
 }
@@ -168,7 +178,7 @@ func (a *App) myRoutes(on shared) {
 	on.Tool("PATCH /api/me/settings", kit.Tool{Name: "change_my_settings", Title: "Change your own settings",
 		Description: "Changes the person's own settings given, and nobody else's. Ask the person first.",
 		Input: Args("is_away? boolean", "time_zone? string: like America/Denver; null for the company's", "signature? string",
-			`notify? object: for each kind of notice, bell, mail, both or off, like {"mention": "both"}`, "home_app? string: {homes}", "csv_separator? string: , or ; between the cells of the CSV files they take out; null for their language's own")})
+			`notify? object: for each kind of notice, bell, mail, both or off, like {"mention": "both"}`, "home_app? string: {homes}", "csv_separator? string: , or ; between the cells of the CSV files they take out; null for their language's own", "look? string: light or dark; null for as their device says")})
 }
 
 func (a *App) changeMine(v *engine.Viewer, r *http.Request) (any, error) {

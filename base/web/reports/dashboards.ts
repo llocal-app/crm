@@ -28,7 +28,7 @@ const spans = [0, 2, 3, 4, 6], step = 120, each = 5 * 60_000, showing = 30_000;
   imports: [Asks, Dialog, Face, Gallery, Glyph, Info, Pop, ReportRows, RouterLink, ShareButton, Star, TileBody],
   styleUrls: ['./reports.css', './dashboards.css', '../gadgets/gadgets.css'],
   encapsulation: ViewEncapsulation.None,
-  host: { '[class.db-wall]': 'wall()', '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'moving.set(undefined); sizing = undefined', '(document:keydown)': 'key($event)', '(document:fullscreenchange)': 'left()' },
+  host: { '[class.db-wall]': 'wall()', '[attr.data-look]': "wall() ? 'dark' : null", '(document:pointermove)': 'dragged($event)', '(document:pointerup)': 'moving.set(undefined); sizing = undefined', '(document:keydown)': 'key($event)', '(document:fullscreenchange)': 'left()' },
   template: `
     <header class="db-head">
       @if (editing()) {

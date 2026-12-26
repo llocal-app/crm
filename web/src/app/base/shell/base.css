@@ -1,3 +1,5 @@
+@import "../look/kit.css";
+@import "../look/colours.css";
 :root{--d:clamp(22px,1rem + 1vw,28px);--b:14px;--m:12px;--gutter:clamp(16px,2.5vw,32px);--page-width:1344px;--text-sm:var(--m);--text-base:var(--b);--text-md:var(--b);--text-lg:var(--b);--text-xl:var(--b)}
 @media (pointer:coarse){:root{--text-md:16px}}
 @font-face{font-family:Flags;src:url("../emoji/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E007F}
@@ -43,7 +45,7 @@ input[type="checkbox"]:checked{background-size:16px}
 .top-l{display:flex;flex:1 1 0;min-width:max-content}
 .appsw{display:inline-flex;align-items:center;gap:10px;height:40px;padding:0 8px 0 0;border-radius:12px;font-weight:var(--weight-heavy);font-size:var(--b)}
 .appsw>.i{color:var(--ink-mute)}
-.mark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:#fff;box-shadow:inset 0 1px 0 rgb(255 255 255 / .18),0 1px 2px rgb(21 23 28 / .12)}
+.mark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:9px;background:var(--accent-fill);color:var(--on-accent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--on-accent) 18%,transparent),0 1px 2px rgb(var(--shade) / .12)}
 .mark .i{width:17px;height:17px}
 .gsearch{display:flex;align-items:center;gap:10px;flex:0 1 480px;height:38px;padding:0 8px 0 14px;border-radius:var(--radius-full);background:var(--surface);box-shadow:var(--shadow-1);color:var(--ink-mute)}
 .gsearch input{flex:1;min-width:0;height:100%;padding:0;border:0;outline:0;background:none;color:var(--ink)}
@@ -115,11 +117,10 @@ input[type="checkbox"]:checked{background-size:16px}
 }
 .was{color:var(--ink-mute);text-decoration:line-through;text-decoration-color:var(--rule-strong)}
 
-.skel{display:block;border-radius:6px;background:linear-gradient(90deg,#e6e9ef 30%,#f1f3f7 50%,#e6e9ef 70%) 0 0 / 300% 100%}
+.skel{display:block;border-radius:6px;background:linear-gradient(90deg,var(--bone) 30%,var(--bone-lit) 50%,var(--bone) 70%) 0 0 / 300% 100%}
 
 .chart{width:100%;height:auto}
 .chart text{font:500 var(--m) var(--font);fill:var(--ink-mute);font-variant-numeric:tabular-nums}
-:root{--chart-new:oklch(0.82 0.07 262);--chart-warn:oklch(0.8 0.13 80);--chart-good:oklch(0.66 0.12 155);--chart-mute:#a9aeb9}
 
 @media (pointer:coarse){
   .chip,.chip>button,.seg>*,.addone,.back{position:relative}

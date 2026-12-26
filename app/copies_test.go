@@ -15,3 +15,13 @@ func TestTheCopiesAreCopies(t *testing.T) {
 		t.Error(d)
 	}
 }
+
+func TestNoColourIsWrittenByHand(t *testing.T) {
+	found, err := copies.Colours(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, one := range found {
+		t.Error(one)
+	}
+}

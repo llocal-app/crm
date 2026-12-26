@@ -1,0 +1,29 @@
+:root {
+  --hue-edge: 0.66 0.12;
+  --hue-past: 0.8 0.05;
+  --hue-tint: 0.9 0.07;
+
+  --draw-edge: #cfd4dd;
+  --draw-old: #f7f8fa;
+  --draw-gone: #c3c8d2;
+  --draw-tile: #e1e5eb;
+  --draw-line: #d9dde4;
+  --draw-from: #9aa1b0;
+  --draw-through: #7f8798;
+}
+
+@media screen {
+  [data-look="dark"] {
+    --hue-edge: 0.7 0.12;
+    --hue-past: 0.5 0.06;
+    --hue-tint: 0.5 0.08;
+
+    --draw-edge: #474d5a;
+    --draw-old: #191c22;
+    --draw-gone: #565d6b;
+    --draw-tile: #3d434f;
+    --draw-line: #454b58;
+    --draw-from: #5c6371;
+    --draw-through: #747c8b;
+  }
+}

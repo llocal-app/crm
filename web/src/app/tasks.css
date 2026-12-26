@@ -4,7 +4,7 @@
 .share{display:inline-block;flex:none;width:56px;height:5px;border-radius:3px;background:var(--rule-strong);overflow:hidden;vertical-align:middle}
 .share>i{display:block;width:calc(var(--p) * 1%);height:100%;border-radius:3px;background:var(--ink-soft)}
 .share.wide{width:100%}
-.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:#fff;vertical-align:middle}
+.tk{position:relative;display:inline-grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--edge);color:var(--surface);vertical-align:middle}
 .tk.done{background:var(--good);box-shadow:none}
 .tk.done .i{animation:draw var(--slow) var(--ease-out)}
 .tk::after{content:"";position:absolute;inset:-12px}
@@ -55,7 +55,7 @@ app-tasks{display:block}
 .tk-a .rchip .tile{flex:none}
 /* What the deal is worth: the block every list draws an amount with, as long as it is against the largest here. */
 .tk-amt{display:inline-flex;align-items:center;gap:8px;flex:none;margin-inline-start:auto;color:var(--ink-soft);font-size:var(--m);font-variant-numeric:tabular-nums;white-space:nowrap}
-.tk-amt i{display:block;block-size:8px;border-radius:3px;background:color-mix(in oklch,var(--accent-fill) 48%,var(--surface))}
+.tk-amt i{display:block;block-size:8px;border-radius:3px;background:color-mix(in oklab,var(--accent-mark) 48%,var(--surface))}
 .tk-w .who{display:inline-flex;align-items:center;gap:8px;min-width:0;color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tk-row.isdone :is(.tk-a,.tk-w){opacity:.6}
 .tk-list>li:first-child{border-top:0}
