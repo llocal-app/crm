@@ -5,15 +5,15 @@ go 1.25.0
 toolchain go1.27.5
 
 require (
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/llocal-app/crm/base v0.0.0
-	llocal.app/kit v0.6.1
+	llocal.app/kit v0.6.3-0.20261226201800-e563088458e5
 	modernc.org/libc v1.62.1
 	modernc.org/sqlite v1.37.0
 )
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
-	github.com/go-chi/chi/v5 v5.5.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v0.1.9 // indirect

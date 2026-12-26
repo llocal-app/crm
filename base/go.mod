@@ -5,7 +5,7 @@ go 1.25.0
 require (
 	github.com/go-chi/chi/v5 v5.5.0
 	golang.org/x/text v0.38.0
-	llocal.app/kit v0.6.1
+	llocal.app/kit v0.6.3-0.20261226201800-e563088458e5
 	modernc.org/libc v1.62.1
 	modernc.org/sqlite v1.37.0
 )
