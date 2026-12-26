@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
-import { expect, Locator, Page, test } from '@playwright/test';
+import { devices, expect, Locator, Page, test } from '@playwright/test';
 import { frozen, phone, shot } from './kit';
 
 // The box where a message is written a line at a time, on a page of its own (e2e/box, `ng build box`).
 frozen();
+test.use({ userAgent: async ({}, use, info) => use(info.project.name === 'p390' ? devices['Pixel 7'].userAgent : undefined) });
 
 const kinds: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const words = (page: Page) => page.getByRole('textbox', { name: /^Message #/ });
@@ -18,7 +19,7 @@ async function open(page: Page, { query = '', parts = Promise.resolve() } = {}) 
   });
   await page.goto(`/box/${query}`);
 }
-const stands = (page: Page) => expect(page.locator('.ln.early')).toHaveCount(0);
+const stands = (page: Page) => expect(page.locator('.ln:not(.early)')).toBeVisible();
 
 /** A document in a line: <p>a<br>b</p>. */
 const drawn = (page: Page) => page.evaluate(() => {
@@ -62,6 +63,7 @@ const typed: [what: string, keys: string, doc: string][] = [
   ['out of a list by an empty one', '- one{Shift+Enter}{Shift+Enter}after', '<ul><li><p>one</p></li></ul><p>after</p>'],
   ['out of a list by Backspace', '- one{Shift+Enter}{Backspace}after', '<ul><li><p>one</p></li></ul><p>after</p>'],
   ['a list in a list', '- one{Shift+Enter}{Tab}two{Shift+Enter}{Shift+Tab}three', '<ul><li><p>one</p><ul><li><p>two</p></li></ul></li><li><p>three</p></li></ul>'],
+  ['nothing empty is left at its end', '- one{Shift+Enter}', '<ul><li><p>one</p></li></ul>'],
   ['numbers', '1. one{Shift+Enter}two', '<ol><li><p>one</p></li><li><p>two</p></li></ol>'],
   ['a year is no list', '2026. That was it', '<p>2026. That was it</p>'],
   ['a quote', '> one{Shift+Enter}two', '<q><p>one<br>two</p></q>'],
@@ -107,7 +109,7 @@ const pasted: [what: string, clip: Clip, doc: string, before?: string][] = [
   ['Markdown', { text: '## Plan\n\nThe **hood**:\n- one\n- two\n\n```\nmake\n```' }, '<h2>Plan</h2><p>The <b>hood</b>:</p><ul><li><p>one</p></li><li><p>two</p></li></ul><pre>make</pre>'],
   ['Markdown as it stands, with Shift', { text: 'The **hood**\n- one', shift: true }, '<p>The **hood**<br>- one</p>'],
   ['a message of another chat', { text: 'x', html: '<span>Done </span><img data-stringify-type="emoji" data-stringify-emoji=":tada:" alt=":tada:" src="https://e.example/t.png"><b data-stringify-type="bold">all</b><ul data-indent="0"><li>one</li></ul><ul data-indent="1"><li>two</li></ul><ul data-indent="0"><li>three</li></ul>' },
-    '<p>Done 🎉<b>all</b></p><ul><li><p>one</p><ul><li><p>two</p></li></ul></li></ul><ul><li><p>three</p></li></ul>'],
+    '<p>Done 🎉<b>all</b></p><ul><li><p>one</p><ul><li><p>two</p></li></ul></li><li><p>three</p></li></ul>'],
   ['into code, as it is', { text: '**a**\n  b', html: '<b>a</b>' }, '<pre>x **a**\n  b</pre>', '```x '],
 ];
 
@@ -132,7 +134,7 @@ test('each key and each paste leaves the document it should', async ({ page }) =
   await open(page);
   await stands(page);
   await words(page).press('Shift');
-  await expect(page.getByRole('button', { name: 'Add' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Attach' })).toBeVisible();
   const wrong: string[] = [];
   const is = async (what: string, doc: string) => {
     const before = await count(page);
@@ -187,6 +189,11 @@ test('a message begun before the box has come, left, gone on with elsewhere, and
   await expect.poll(() => page.request.get('/api/drafts').then(r => r.json()).then(all => all.length)).toBe(1);
   expect(puts).toEqual(['PUT']);
   await page.getByRole('button', { name: '#sales' }).click();
+  await expect(words(page)).toHaveText('');
+  await page.keyboard.type('x');
+  await page.keyboard.press('Backspace');
+  await page.getByRole('button', { name: '#suppliers' }).click();
+  await words(page).press(mod + '+z');
   await expect(words(page)).toHaveText('');
   await page.getByRole('button', { name: '#general' }).click();
   await expect(words(page)).toHaveText('Half a thought');

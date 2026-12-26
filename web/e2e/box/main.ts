@@ -4,7 +4,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { Api } from '../../src/app/base/api';
 import type { Person } from '../../src/app/base/editor/editor';
-import { Found, Line, Picker, Sent } from '../../src/app/base/editor/line';
+import { Found, Later, Line, Picker, Sent } from '../../src/app/base/editor/line';
 import { Read } from '../../src/app/base/editor/read';
 import { Manifest, defineApp } from '../../src/app/base/manifest';
 import { RecordApi } from '../../src/app/base/record/api';
@@ -23,7 +23,7 @@ const channels = ['general', 'sales', 'menu-ideas', 'suppliers'], asked = new UR
     <nav>@for (c of channels; track c) {<button type="button" class="btn quiet sm" [class.on]="c === place()" (click)="place.set(c)">#{{ c }}</button>}</nav>
     <ol>@for (m of said(); track $index) {<li><app-read [doc]="m.doc" />@for (f of m.files; track f) {<img [src]="f.seen" [alt]="f.name" width="120" />}</li>}</ol>
     @if (api.me()) {
-      <app-line #line [placeholder]="'Message #' + place()" [draft]="'channel:' + place()" [pickers]="pickers" [put]="put()" [enter]="enter" [first]="true" (send)="sent($event)" (typing)="typing.set(typing() + 1)" (keydown.arrowup)="line.bare() ? again(line) : undefined" />
+      <app-line #line [placeholder]="'Message #' + place()" [draft]="'channel:' + place()" [pickers]="pickers" [put]="put()" [later]="later" [enter]="enter" [first]="true" (send)="sent($event)" (typing)="typing.set(typing() + 1)" (keydown.arrowup)="line.bare() ? again(line) : undefined" />
     }
     <ui-toasts />
   `,
@@ -37,6 +37,7 @@ class Root {
   protected readonly said = signal<Sent[]>([]);
   protected readonly typing = signal(0);
   private readonly around = signal<ReturnType<RecordApi['around']> | undefined>(undefined);
+  protected readonly later: Later[] = [{ key: 'tomorrow', label: 'Tomorrow at 9:00', glyph: 'wait', run: sent => this.sent(sent) }];
   private people: Person[] = [];
   protected readonly put = computed(() => this.around()?.put);
   protected readonly pickers: Picker[] = [

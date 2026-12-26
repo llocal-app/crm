@@ -32,13 +32,11 @@ const nextLine: Command = (state, dispatch, view) => splitBlock(state, dispatch 
   dispatch(tr.ensureMarks(on.filter(m => !m.type.spec.code)).scrollIntoView());
 }), view);
 
-/** Another line: the next one of a list, a quote or code, and out of it where its last ones are empty. */
 export const breaks = chainCommands(leavesCode, codeLine, inItem(type => splitListItem(type, type === nodes['taskItem'] ? { done: false } : undefined)), inItem(liftListItem), leavesQuote, nextLine);
 
 const unquoted: Command = (state, dispatch) => atStart(state) && inQuote(state) && state.selection.$from.parent.type === nodes['paragraph'] && lift(state, dispatch);
 const back = chainCommands(unquoted, backwards);
 
-/** Lines chosen are one block of code, and code is lines again. */
 export const asCode = (leaf: (n: Node) => string): Command => (state, dispatch) => {
   const { $from, $to } = state.selection, range = $from.blockRange($to);
   if (!range) return false;
@@ -74,11 +72,11 @@ export const lineKeys = (first: Record<string, Command>, does: Doing) => {
     keymap({
       'Enter': (state, dispatch, view) => (does.sends() && !inCode(state) ? run(does.send) : breaks)(state, dispatch, view),
       'Mod-Enter': run(does.send), 'Shift-Enter': breaks, 'Alt-Enter': breaks, 'Mod-Shift-Enter': code,
-      'Mod-z': chainCommands(undoInputRule, undo), 'Shift-Mod-z': redo, 'Mod-y': redo,
-      'Mod-b': toggleMark(marks['strong']), 'Mod-i': toggleMark(marks['em']), 'Mod-u': toggleMark(marks['underline']), 'Mod-Shift-x': toggleMark(marks['strike']), 'Mod-Shift-c': toggleMark(marks['code']),
+      'mod-z': chainCommands(undoInputRule, undo), 'shift-mod-z': redo, 'mod-y': redo,
+      'mod-b': toggleMark(marks['strong']), 'mod-i': toggleMark(marks['em']), 'mod-u': toggleMark(marks['underline']), 'mod-shift-x': toggleMark(marks['strike']), 'mod-shift-c': toggleMark(marks['code']),
       // With Ctrl and Alt held Windows gives the letter as the shift leaves it.
-      'Mod-Alt-Shift-c': code, 'Mod-Alt-Shift-C': code, 'Mod-Shift-u': run(does.link), 'Mod-Shift-f': run(does.read),
-      'Mod-Shift-7': asList(nodes['orderedList']), 'Mod-Shift-8': asList(nodes['bulletList']), 'Mod-Shift-9': within(nodes['blockquote']),
+      'mod-alt-shift-c': code, 'mod-alt-shift-C': code, 'mod-shift-u': run(does.link), 'mod-shift-f': run(does.read),
+      'mod-shift-7': asList(nodes['orderedList']), 'mod-shift-8': asList(nodes['bulletList']), 'mod-shift-9': within(nodes['blockquote']),
       'Backspace': back, 'ArrowDown': beyond((_, view) => view.endOfTextblock('down')), 'ArrowRight': chainCommands(offCode, beyond(({ selection: { $from } }) => $from.parentOffset === $from.parent.content.size)),
       'Tab': chainCommands(goToNextCell(1), inItem(sinkListItem), indent), 'Shift-Tab': chainCommands(goToNextCell(-1), inItem(liftListItem)),
     }),
@@ -104,7 +102,7 @@ const rules = [
 rules.forEach(rule => (rule.inCodeMark = false));
 export const lineRules = inputRules({ rules });
 
-/** The state words typed one after another would have left, for those typed before there was a box to hear them. */
+// Words typed before there was a box to hear them are read a sign at a time, as it would have read them.
 export function typedInto(state: EditorState, text: string): EditorState {
   const view = { state, composing: false, dispatch(tr: Transaction) { this.state = this.state.apply(tr); } }, heard = lineRules.props.handleTextInput!;
   if (text.length > 4000) return state.apply(state.tr.replaceSelection(inLines(text)));

@@ -7,7 +7,6 @@ import type { Doc } from './doc';
 import type { Put } from './paste';
 import { fileAt } from './read';
 
-/** A file beside what is being written: `seen` is a picture of it at once, and `got` what it became here once it has come. */
 export interface Held { name: string; seen?: string; put: Promise<Put>; got: Signal<Put | undefined> }
 export interface Kept { doc: Doc; files: Held[] }
 interface Said { doc: Doc; files: Put[] }
@@ -19,16 +18,16 @@ const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? fileAt(put
 const kept = ({ doc, files }: Said): Kept => ({ doc, files: files.map(held) });
 const without = <T>(all: Map<string, T>, place: string) => new Map([...all].filter(([at]) => at !== place));
 
-/** What is written and not sent, by its place: in the page at each letter, and on the server once the hand rests, so it goes on at another device. */
 @Service()
 export class Drafts {
   private readonly http = inject(HttpClient);
   private readonly api = inject(Api);
   private readonly there = signal(new Map<string, Kept>());
-  /** What the server hasn't been told of yet; undefined is one that is over. */
+  // What the server hasn't been told of yet; undefined is one that is over.
   private readonly here = signal(new Map<string, Kept | undefined>());
   private readonly waits = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly going = new Set<string>();
+  private readonly found = new Map<string, number>();
   private told = 0;
   private readonly me = computed(() => this.api.me()?.id);
   private readonly mine = computed(() => `${app.id}.draft.${this.me()}.`);
@@ -43,32 +42,36 @@ export class Drafts {
   of(place: string): Kept | undefined { return this.here().has(place) ? this.here().get(place) : this.there().get(place); }
 
   keep(place: string, one: Kept | undefined) {
+    this.found.delete(place);
     if (!one && !this.there().has(place) && !this.going.has(place)) return this.forget(place);
     this.here.update(all => new Map(all).set(place, one));
-    localStorage.setItem(this.mine() + place, JSON.stringify(one ? said(one) : null));
+    localStorage.setItem(this.mine() + place, JSON.stringify({ ...(one && said(one)), at: Date.now() }));
     this.later(place, one ? pause : 0);
   }
 
   private begin() {
-    const mine = this.mine();
-    for (const at of Object.keys(localStorage)) {
-      if (!at.startsWith(mine)) continue;
-      const place = at.slice(mine.length), was = JSON.parse(localStorage.getItem(at)!) as Said | null;
-      this.here.update(all => new Map(all).set(place, was ? kept(was) : undefined));
+    const mine = this.mine(), here = new Map<string, Kept | undefined>();
+    for (const at of Object.keys(localStorage).filter(at => at.startsWith(mine))) {
+      const place = at.slice(mine.length), was = JSON.parse(localStorage.getItem(at)!) as { at: number } & Partial<Said>;
+      here.set(place, was.doc ? kept(was as Said) : undefined);
+      this.found.set(place, was.at);
     }
+    this.here.set(here);
     this.again();
   }
 
   private again() {
-    this.ask().catch(() => {}); // With no line it is asked once there is one again.
-    for (const place of this.here().keys()) if (!this.waits.has(place)) this.tell(place);
+    this.ask().then(() => { for (const place of this.here().keys()) if (!this.waits.has(place)) this.tell(place); }, () => {}); // With no line it is asked once there is one again.
   }
 
-  private async ask() {
-    const at = this.told, all = await firstValueFrom(this.http.get<(Said & { place: string })[]>('/api/drafts'));
-    if (at !== this.told || this.going.size) return void this.ask();
+  private async ask(): Promise<void> {
+    const at = this.told, all = await firstValueFrom(this.http.get<(Said & { place: string; changed_at: string })[]>('/api/drafts'));
+    if (at !== this.told || this.going.size) return this.ask();
     const was = this.there();
     this.there.set(new Map(all.map(one => { const now = kept(one), old = was.get(one.place); return [one.place, old && same(old, now) ? old : now]; })));
+    // What this browser never told, and another has since written over, is the older of the two.
+    for (const one of all) if (Date.parse(one.changed_at) > this.found.get(one.place)!) this.forget(one.place);
+    this.found.clear();
   }
 
   private later(place: string, after = pause) {

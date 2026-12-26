@@ -58,7 +58,15 @@ const bare = /(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)])/g;
 const named = /(^|[^\w:]):([a-z0-9_+-]+):/g;
 export const addressed = (typed: string) => (typed.startsWith('www.') ? `https://${typed}` : typed);
 
-/** What is sent: what the last space would have made of the words before it, and no empty lines round them. */
+const hollow = (n: Node): boolean => !n.isLeaf && n.type !== nodes['table'] && n.children.every(c => (c.isText ? !c.text!.trim() : c.type === nodes['hardBreak'] || (!c.isInline && hollow(c))));
+function shorn(n: Node): Node {
+  const all = [...n.children];
+  while (all.length > 1 && hollow(all.at(-1)!)) all.pop();
+  const last = all.at(-1);
+  return n.copy(Fragment.from(last && ['blockquote', 'bulletList', 'orderedList', 'taskList', 'listItem', 'taskItem'].includes(last.type.name) ? [...all.slice(0, -1), shorn(last)] : all));
+}
+
+// Nobody types a space before Enter, so what a space would have made of the last words is made here.
 export function finished(doc: Node): Node {
   const tr = new Transform(doc);
   doc.descendants((n, pos, on) => {
@@ -69,8 +77,7 @@ export function finished(doc: Node): Node {
       for (const { what, from, to } of all(pattern).reverse()) if (face(what)) tr.replaceWith(from, to, schema.text(face(what)!, n.marks));
     }
   });
-  const blocks = [...tr.doc.children], empty = (n: Node) => n.type === line && !n.textContent.trim() && !n.children.some(c => c.type !== nodes['hardBreak'] && !c.isText);
-  while (blocks.length > 1 && empty(blocks[0])) blocks.shift();
-  while (blocks.length > 1 && empty(blocks.at(-1)!)) blocks.pop();
+  const blocks = [...shorn(tr.doc).children];
+  while (blocks.length > 1 && hollow(blocks[0])) blocks.shift();
   return doc.copy(together(Fragment.from(blocks)));
 }

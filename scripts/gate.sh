@@ -47,6 +47,7 @@ go_tests() {
 web_build() {
   [ -d web/node_modules ] || run "npm ci" npm --prefix web ci
   run "web build" npm --prefix web run build
+  run "box build" npm --prefix web run build -- box
 }
 
 demo() {
