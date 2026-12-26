@@ -8,10 +8,10 @@ CREATE TABLE push_device (
   user_id     INTEGER NOT NULL REFERENCES _user(id),
   session     TEXT NOT NULL,                              -- the sign-in it came by, and goes with
   address     TEXT NOT NULL UNIQUE,                       -- where its browser's maker takes what is for it
-  key         BLOB NOT NULL,                              -- what is encrypted for it alone
-  secret      BLOB NOT NULL,
-  browser     TEXT NOT NULL,
-  system      TEXT NOT NULL,
+  public_key  BLOB NOT NULL,                              -- what is encrypted for it alone
+  auth        BLOB NOT NULL,
+  browser     TEXT NOT NULL,                              -- by the names people know them: Chrome
+  system_name TEXT NOT NULL,                              -- Windows
   is_app      INTEGER NOT NULL CHECK (is_app IN (0, 1)),  -- installed there, not a page in a tab
   state       TEXT NOT NULL DEFAULT 'on' CHECK (state IN ('on', 'lost', 'removed')),  -- lost: its maker knows it no more, until it is saved again. removed: by the person, until it hears of it
   seen_at     TEXT NOT NULL CHECK (seen_at IS strftime('%Y-%m-%dT%H:%M:%SZ', seen_at))

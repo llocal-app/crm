@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api, refusal } from '../api';
 import { moment } from '../format';
 import { t } from '../i18n';
-import { Glyph } from '../marks/marks-shell';
+import { Glyph } from '../marks/marks';
 import { Device, Installed } from './installed';
 import { InstallSteps } from './steps';
 
@@ -24,7 +24,7 @@ import { InstallSteps } from './steps';
         } @else if (here.way() === 'press') {
           <p><span>{{ t('install.why', 'A window of its own, and word of what waits for you while it is closed.') }}</span><button type="button" class="btn sm" (click)="here.install()">{{ t('install.act', 'Install') }}</button></p>
         } @else if (here.way() === 'steps') {
-          <app-install-steps />
+          <p>{{ t('install.why', 'A window of its own, and word of what waits for you while it is closed.') }}</p><app-install-steps />
         } @else if (here.way() === 'menu') {
           <p>{{ t('install.menu', 'To install it, choose Add to Dock in Safari’s File menu.') }}</p>
         }
@@ -36,7 +36,7 @@ import { InstallSteps } from './steps';
           @case ('first') {<p>{{ t('push.first', 'Notifications come once it is on your Home Screen.') }}</p>}
           @case ('blocked') {<p><app-i m="blocks" [s]="18" />{{ t('push.blocked', 'Your browser blocks its notifications. Allow them for this site in the browser’s settings.') }}</p>}
           @default {
-            <label><span>{{ t('push.here', 'Tell me here, with {app} closed') }}</span><input type="checkbox" class="ins-sw" role="switch" [checked]="here.rings() === 'on'" (change)="does(here.rings() === 'on' ? here.turnOff() : here.turnOn())" /></label>
+            <label><span>{{ t('push.here', 'Notify me here, with {app} closed') }}</span><input type="checkbox" class="ins-sw" role="switch" [checked]="here.rings() === 'on'" (change)="does(here.rings() === 'on' ? here.turnOff() : here.turnOn())" /></label>
           }
         }
         @if (here.device()) {
@@ -47,14 +47,14 @@ import { InstallSteps } from './steps';
       </section>
       @if (devices().length) {
         <section class="card">
-          <h2>{{ t('push.devices', 'Where you are told') }}</h2>
+          <h2>{{ t('push.devices', 'Devices that notify you') }}</h2>
           <ul>
             @for (d of devices(); track d.id) {
-              <li><app-i [m]="d.system === 'iPhone' || d.system === 'Android' ? 'call' : 'web'" [s]="18" /><div><b>{{ name(d) }}</b><span class="meta">{{ d.id === here.device() ? t('push.this', 'This device') : d.is_lost ? t('push.lost', 'Open {app} there once, to be told again') : t('push.seen', 'Last opened {when}', { when: moment(d.seen_at) }) }}</span></div>
+              <li><app-i [m]="d.system === 'iPhone' || d.system === 'Android' ? 'call' : 'web'" [s]="18" /><div><b>{{ name(d) }}</b><span class="meta">{{ d.id === here.device() ? t('push.this', 'This device') : d.is_lost ? t('push.lost', 'Open {app} there once to turn it on again') : t('push.seen', 'Last opened {when}', { when: moment(d.seen_at) }) }}</span></div>
                 <button type="button" class="tool" [attr.aria-label]="t('push.remove', 'Remove {device}', { device: name(d) })" (click)="remove(d)"><app-i m="close" /></button></li>
             }
           </ul>
-          <label><span>{{ t('push.words', 'Show what was written') }}</span><input type="checkbox" class="ins-sw" role="switch" [checked]="words()" (change)="show(!words())" /></label>
+          <label><span>{{ t('push.words', 'Show the words in notifications') }}</span><input type="checkbox" class="ins-sw" role="switch" [checked]="words()" (change)="show(!words())" /></label>
         </section>
       }
     }

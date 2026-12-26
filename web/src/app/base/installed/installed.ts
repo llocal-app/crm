@@ -83,9 +83,9 @@ export class Installed {
     if (!sw) return;
     const was = await caches.match('/whose', { cacheName: 'kept' });
     if (was && (await was.text()) !== (await this.me())) this.keeps.set(!(await caches.delete('kept')));
+    if (!this.device()) await (await this.subscribed())?.unsubscribe();
     await this.works();
     if (this.device()) await this.save();
-    else await (await this.subscribed())?.unsubscribe();
     if (this.isApp && !(await caches.has('kept'))) await this.keep(true);
     else if (this.keeps() && !(await caches.match('/api/catalog', { cacheName: 'kept' }))) this.readAll();
   }

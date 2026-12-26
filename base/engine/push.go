@@ -194,6 +194,7 @@ type outgoingPush struct {
 	tries          int
 	came           string // what the maker made of it: told, lost, refused or later
 	after          time.Duration
+	why            string // for the log
 }
 
 func (e *Engine) sendPushes(ctx context.Context) error {
@@ -216,11 +217,11 @@ func (e *Engine) sendPushes(ctx context.Context) error {
 			return err
 		}
 		began, line, hands := time.Now(), make(chan *outgoingPush), sync.WaitGroup{}
-		signed := signs(key, e.URL, e.Now().Add(newsFor/2))
+		together := &round{key: key, contact: e.URL, until: e.Now().Add(newsFor / 2), signed: map[string]string{}, out: map[string]bool{}}
 		for range min(pushesAtOnce, len(all)) {
 			hands.Go(func() {
 				for one := range line {
-					e.sendPush(ctx, one, signed)
+					e.sendPush(ctx, one, together)
 				}
 			})
 		}
@@ -229,6 +230,15 @@ func (e *Engine) sendPushes(ctx context.Context) error {
 		}
 		close(line)
 		hands.Wait()
+		failed := map[string]int{}
+		for _, one := range all {
+			if one.why != "" {
+				failed[one.why]++
+			}
+		}
+		for why, n := range failed {
+			log.Printf("%d pushes: %s", n, why)
+		}
 		if err := e.pushesWent(context.WithoutCancel(ctx), all); err != nil {
 			return err
 		}
@@ -237,26 +247,40 @@ func (e *Engine) sendPushes(ctx context.Context) error {
 	return nil
 }
 
-// signs gives each maker one signature for all that goes to it now.
-func signs(key push.Key, contact string, until time.Time) func(address string) (string, error) {
-	var mu sync.Mutex
-	made := map[string]string{}
-	return func(address string) (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		at, err := url.Parse(address)
-		if err != nil {
-			return "", err
-		}
-		if made[at.Host] == "" {
-			made[at.Host], err = key.Authorization(address, contact, until)
-		}
-		return made[at.Host], err
+// round is what leaves together: each maker is given one signature for all of it, and one that can't be reached is left until the next.
+type round struct {
+	key     push.Key
+	contact string
+	until   time.Time
+	mu      sync.Mutex
+	signed  map[string]string
+	out     map[string]bool
+}
+
+func (r *round) sign(address, host string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var err error
+	if r.signed[host] == "" {
+		r.signed[host], err = r.key.Authorization(address, r.contact, r.until)
 	}
+	return r.signed[host], err
+}
+
+func (r *round) isOut(host string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.out[host]
+}
+
+func (r *round) goesOut(host string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.out[host] = true
 }
 
 func (e *Engine) pushesDue(ctx context.Context) (all []*outgoingPush, err error) {
-	return all, Each(ctx, e.db, `SELECT p.device_id, p.turn, p.topic, d.address, d.key, d.secret, p.say, p.made_at, p.tries FROM push p JOIN push_device d ON d.id = p.device_id WHERE p.due_at <= ? ORDER BY p.due_at LIMIT ?`,
+	return all, Each(ctx, e.db, `SELECT p.device_id, p.turn, p.topic, d.address, d.public_key, d.auth, p.say, p.made_at, p.tries FROM push p JOIN push_device d ON d.id = p.device_id WHERE p.due_at <= ? ORDER BY p.due_at LIMIT ?`,
 		[]any{e.Stamp(), pushesASecond}, func(rows *sql.Rows) error {
 			o := &outgoingPush{}
 			err := rows.Scan(&o.device, &o.turn, &o.topic, &o.address, &o.key, &o.secret, &o.say, &o.made, &o.tries)
@@ -265,32 +289,22 @@ func (e *Engine) pushesDue(ctx context.Context) (all []*outgoingPush, err error)
 		})
 }
 
-func (e *Engine) sendPush(ctx context.Context, o *outgoingPush, signed func(string) (string, error)) {
+func (e *Engine) sendPush(ctx context.Context, o *outgoingPush, r *round) {
 	made, _ := time.Parse(Stamp, o.made)
 	left := newsFor - e.Now().Sub(made)
 	if o.came = "refused"; left <= 0 {
 		return
 	}
-	body, err := push.Encrypt([]byte(o.say), o.key, o.secret)
+	req, err := o.request(ctx, left, r)
 	if err != nil {
-		log.Printf("a push of %q can't be encrypted: %v", o.topic, err)
+		o.why = err.Error()
 		return
-	}
-	authorization, err := signed(o.address)
-	if err != nil {
-		log.Printf("a push can't be signed: %v", err)
-		return
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.address, bytes.NewReader(body))
-	if err != nil {
-		return
-	}
-	topic := sha256.Sum256([]byte(o.topic))
-	for name, value := range map[string]string{"Authorization": authorization, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": fmt.Sprint(int(left.Seconds())),
-		"Urgency": "high", "Topic": base64.RawURLEncoding.EncodeToString(topic[:24])} {
-		req.Header.Set(name, value)
 	}
 	later := 30 * time.Second << (2 * min(o.tries, 4))
+	if r.isOut(req.URL.Host) {
+		o.came, o.after = "later", later
+		return
+	}
 	resp, err := e.pushing.client.Do(req)
 	if err != nil {
 		// Its error names the address, which is nobody's to read.
@@ -298,8 +312,8 @@ func (e *Engine) sendPush(ctx context.Context, o *outgoingPush, signed func(stri
 		if errors.As(err, &why) {
 			err = why.Err
 		}
-		log.Printf("a push to %s: %v", req.URL.Host, err)
-		o.came, o.after = "later", later
+		r.goesOut(req.URL.Host)
+		o.came, o.after, o.why = "later", later, req.URL.Host+": "+err.Error()
 		return
 	}
 	said, _ := io.ReadAll(io.LimitReader(resp.Body, 300))
@@ -307,13 +321,35 @@ func (e *Engine) sendPush(ctx context.Context, o *outgoingPush, signed func(stri
 	switch {
 	case resp.StatusCode/100 == 2:
 		o.came = "told"
+		return
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		o.came = "lost"
+		return
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		o.came, o.after = "later", max(later, min(retryAfter(resp.Header.Get("Retry-After"), e.Now()), 2*time.Hour))
-	default:
-		log.Printf("a push to %s was refused: %d %s", req.URL.Host, resp.StatusCode, bytes.TrimSpace(said))
 	}
+	o.why = fmt.Sprintf("%s answered %d %s", req.URL.Host, resp.StatusCode, bytes.TrimSpace(said))
+}
+
+func (o *outgoingPush) request(ctx context.Context, left time.Duration, r *round) (*http.Request, error) {
+	body, err := push.Encrypt([]byte(o.say), o.key, o.secret)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.address, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	authorization, err := r.sign(o.address, req.URL.Host)
+	if err != nil {
+		return nil, err
+	}
+	topic := sha256.Sum256([]byte(o.topic))
+	for name, value := range map[string]string{"Authorization": authorization, "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", "TTL": fmt.Sprint(int(left.Seconds())),
+		"Urgency": "high", "Topic": base64.RawURLEncoding.EncodeToString(topic[:24])} {
+		req.Header.Set(name, value)
+	}
+	return req, nil
 }
 
 // pushesWent writes down what came of each, unless a later one of its topic has taken its place meanwhile.

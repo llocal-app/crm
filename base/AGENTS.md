@@ -14,6 +14,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
 - `sql/`: the tables every app shares, and a file for each change since.
 - `app/`: the server over it: the routes under `/api/`, the tools for people's AI agents, live changes,
   Setup, reports, moves, "Search or go to". `app.Run(app.Spec{…})` is a whole app.
+- `push/`: what a browser's maker takes for somebody whose page is closed, as RFC 8291 and RFC 8292 have it.
 - `formula/`: the formula language, as `formula/FORMULAS.md` specifies it.
 - `values/`: a value in a text, `{{Name.toUpperCase()}}`; `days/`: working days, weeks, and the times a cron line names.
 - `bundle/`: a bundle, a CSV file or a workbook, read as hostile into one shape. A reader of another
@@ -154,6 +155,31 @@ Being there is the open stream: a page says once what it has open (`records.here
 and it is so until it leaves or its stream ends. Work that falls due is asked for by one open page at a time,
 when `e.Due` said it would: `app.Start` gives `Due` the hub, and a host that can wake an app at a time takes its place there, with
 `Tick` for what it wakes. `go test ./app -run '^$' -bench 200` times what is said to 200 pages.
+
+## Installed, and heard with it closed
+
+An app people keep open or at hand says so once, and nothing of this is there until it does:
+
+```go
+app.Run(app.Spec{…, Installs: &app.Installs{Keeps: []string{"/api/records/boat/"}}})   // the last answers at these starts stay on a device
+e.Push(ctx, person, push.Notice{Topic: "radio:1", Title: "Ada", Body: "Fog until noon", Page: "/radio/1"})   // on each device of theirs
+e.TakeBack(ctx, person, "radio:1")   // it was read
+e.Badge = func(ctx context.Context, person int64) (int64, error) { … }   // the number on the icon, where it isn't the bell's
+```
+```ts
+here = inject(Installed); here.badge(() => waits()); here.read('radio:1');   // on this device; `<app-installed />` is its part of My settings
+here.put('/api/radio?since=0', lines());                                      // what an address would answer now, said as the page is hidden
+unsent = inject(Unsent); unsent.send('/api/radio/1', { body });               // at once, or once there is a connection: `all()` waits, or has a `why`
+```
+
+- A later push of a `Topic` takes the place of the one before, on the way and there. `Push` and `TakeBack` come after a write, never within one. `Ask`, an address under
+  `/api/` that answers `{title, body}`, has the browser ask for the words as the person, where the app may not say them. Whoever wants no words shown has none sent.
+- `send` names each thing written `client`: its route answers one it has had already as it did the first time.
+- Its icons are beside its page, drawn from its mark: `node base/cmd/icons/make.mjs <sheet of glyphs> <glyph> <colour> <folder>`. Its `llocal.json` says
+  `clear_on_sign_out`, and it needs `<NAME>_SEAL_KEY`.
+- It is offered at the address the app keeps, once to somebody who has used it for a while. A device goes with its sign-in. What is kept is kept only where
+  the app is installed or somebody asked, and goes as the page opens with nobody, or somebody else, signed in. `app/worker.js` does it; `engine/push.go` sends.
+- The makers' servers are stood in for by `<NAME>_HOSTS`: `web/e2e/installed.spec.ts` in the CRM reads what was sent as a browser does.
 
 ## Whose records
 

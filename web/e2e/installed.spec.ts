@@ -92,6 +92,8 @@ test('told with the app closed, installed, with no connection and back, and noth
   await offered(page);
   await page.goto(`${by.url}/radio/${channel}`);
   await expect(page.locator('link[rel=manifest]')).toBeAttached();
+  const cdp = await context.newCDPSession(page), { url, errors } = await cdp.send('Page.getAppManifest'), { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+  expect([url, errors, installabilityErrors.map(e => e.errorId).filter(id => id !== 'in-incognito')]).toEqual([`${by.url}/app.webmanifest`, [], []]);
   await asks(page);
   await offer.getByRole('button', { name: 'Not now' }).click();
   await expect(offer).toHaveCount(0);
@@ -103,7 +105,7 @@ test('told with the app closed, installed, with no connection and back, and noth
   await page.unroute('**/api/catalog');
 
   // Told here, by a test that arrives.
-  await page.getByRole('switch', { name: 'Tell me here, with Harbor closed' }).check();
+  await page.getByRole('switch', { name: 'Notify me here, with Harbor closed' }).check();
   const devices = page.getByRole('listitem').filter({ hasText: 'This device' });
   await expect(devices).toContainText('Chrome on');
   await page.getByRole('button', { name: 'Send a test' }).click();

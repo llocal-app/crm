@@ -70,8 +70,8 @@ func (e *Engine) SaveDevice(ctx context.Context, v *Viewer, s Subscribed) (Saved
 		if _, err := tx.ExecContext(ctx, `DELETE FROM push_device WHERE address = ? AND id <> ?`, s.Address, out.ID); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO push_device (id, user_id, session, address, key, secret, browser, system, is_app, seen_at) VALUES (nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET session = excluded.session, address = excluded.address, key = excluded.key, secret = excluded.secret, browser = excluded.browser, system = excluded.system, is_app = excluded.is_app,
+		if err := tx.QueryRowContext(ctx, `INSERT INTO push_device (id, user_id, session, address, public_key, auth, browser, system_name, is_app, seen_at) VALUES (nullif(?, 0), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET session = excluded.session, address = excluded.address, public_key = excluded.public_key, auth = excluded.auth, browser = excluded.browser, system_name = excluded.system_name, is_app = excluded.is_app,
 			state = 'on', seen_at = excluded.seen_at RETURNING id`, out.ID, v.ID, s.Session, s.Address, s.Key, s.Secret, s.Browser, s.System, s.IsApp, e.Stamp()).Scan(&out.ID); err != nil {
 			return err
 		}
@@ -89,7 +89,7 @@ func (e *Engine) SaveDevice(ctx context.Context, v *Viewer, s Subscribed) (Saved
 
 func (e *Engine) Devices(ctx context.Context, v *Viewer) ([]Device, error) {
 	out := []Device{}
-	return out, Each(ctx, e.db, `SELECT id, browser, system, is_app, state = 'lost', seen_at FROM push_device WHERE user_id = ? AND state <> 'removed' ORDER BY seen_at DESC, id DESC`, []any{v.Self()}, func(rows *sql.Rows) error {
+	return out, Each(ctx, e.db, `SELECT id, browser, system_name, is_app, state = 'lost', seen_at FROM push_device WHERE user_id = ? AND state <> 'removed' ORDER BY seen_at DESC, id DESC`, []any{v.Self()}, func(rows *sql.Rows) error {
 		var d Device
 		err := rows.Scan(&d.ID, &d.Browser, &d.System, &d.IsApp, &d.IsLost, &d.SeenAt)
 		out = append(out, d)

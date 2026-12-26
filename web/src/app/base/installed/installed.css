@@ -1,4 +1,4 @@
-.ins{position:fixed;inset-inline-end:16px;bottom:calc(var(--dock,0px) + 16px + env(safe-area-inset-bottom));z-index:35;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:min(360px,calc(100vw - 32px));padding:16px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-pop)}
+.ins{position:fixed;inset-inline-end:16px;top:calc(64px + env(safe-area-inset-top));z-index:35;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px;width:min(360px,calc(100vw - 32px));padding:16px;border-radius:var(--radius-l);background:var(--surface);box-shadow:var(--shadow-pop)}
 .ins>div{display:grid;gap:2px;text-wrap:pretty}
 .ins>.mark{width:40px;height:40px;border-radius:12px}.ins>.mark .i{width:24px;height:24px}
 .ins>.tool{align-self:start;margin:-8px -8px 0 0}
@@ -8,12 +8,12 @@
 .ins-steps svg{flex:none;width:36px;height:36px;padding:7px;border-radius:10px;background:var(--accent-wash);fill:none;stroke:var(--accent-ink);stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .ins-mine{display:grid;gap:16px}
 .ins-mine .card{display:grid;gap:4px;padding:var(--pad)}
-.ins-mine label,.ins-mine .card>p,.ins-mine li{display:flex;align-items:center;gap:12px;min-height:var(--tap)}
+.ins-mine label,.ins-mine .card>p,.ins-mine .card>ul li{display:flex;align-items:center;gap:12px;min-height:var(--tap)}
 .ins-mine label>span,.ins-mine .card>p>span,.ins-mine li>div{flex:1;min-width:0}
 .ins-mine li>div{display:grid}
 .ins-mine [role=status]{display:inline-flex;align-items:center;gap:6px;color:var(--ink-mute)}
-.ins-sw{appearance:none;flex:none;width:36px;height:20px;margin:0;padding:2px;border:0;border-radius:10px;background:var(--rule-strong);cursor:pointer}
-.ins-sw::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:var(--on-accent);box-shadow:var(--shadow-1);transition:margin var(--fast) var(--ease)}
-.ins-sw:checked{background:var(--accent-fill)}.ins-sw:checked::before{margin-inline-start:16px}
+input[type=checkbox].ins-sw{appearance:none;flex:none;width:36px;height:20px;margin:0;padding:2px;border:0;border-radius:10px;background:var(--rule-strong);box-shadow:none;cursor:pointer}
+.ins-sw::before{content:"";position:static;display:block;width:16px;height:16px;border-radius:50%;background:var(--on-accent);box-shadow:var(--shadow-1);transition:margin var(--fast) var(--ease)}
+input[type=checkbox].ins-sw:checked{background:var(--accent-fill)}.ins-sw:checked::before{margin-inline-start:16px}
 .ins-sw:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .ins-sw:disabled{opacity:.45;cursor:default}

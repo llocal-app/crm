@@ -769,7 +769,7 @@ CREATE TABLE user_setting (
   home_app           TEXT NOT NULL DEFAULT '',        -- sales, service; '': not chosen
   home_dashboard_id  INTEGER REFERENCES dashboard(id) ON DELETE SET NULL,   -- the dashboard on Home; NULL: the app's ready-made one
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1)), emoji TEXT NOT NULL DEFAULT '{}') STRICT;
+, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1)), emoji TEXT NOT NULL DEFAULT '{}', push_words INTEGER NOT NULL DEFAULT 1 CHECK (push_words IN (0, 1)), install_offered TEXT NOT NULL DEFAULT '') STRICT;
 ```
 
 The columns after `updated_at` came later, each by `ALTER TABLE`, so their line starts with a comma.
@@ -781,6 +781,52 @@ showed (NULL: every team), set from the switcher at the queue's head (`067_routi
 language's decimal mark is a comma, else a comma; `100_separator.sql`). `enter_sends` is whether Enter
 sends what is written a line at a time, or starts another line (`103_drafts.sql`). `emoji` is JSON: the
 person's skin tone and how much they use each emoji, which the page tells as it is left (`104_emoji.sql`).
+`push_words` is whether what was written shows in the notifications on the person's devices, and
+`install_offered` where installing the app was offered to them, once each: phone, computer (`108_device.sql`).
+
+### push_device, push and push_key
+
+For an app that is installed and tells people with its pages closed; the CRM doesn't yet, and holds none.
+`push_device` is a browser somebody asked to be told on, by the address its maker gave it: it goes with the
+sign-in it came by, and with its person. `push` is what is told there, one row a topic, which waits while
+`due_at` is set and can be taken back while `told_at` is: its words are gone once they are told, the row a
+week later. `push_key` signs. None of the three is in an export.
+
+```sql
+CREATE TABLE push_key (
+  id          INTEGER PRIMARY KEY CHECK (id = 1),
+  secret      BLOB NOT NULL                               -- sealed: what the app signs with
+) STRICT;
+CREATE TABLE push_device (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,          -- never another's: its browser keeps it
+  user_id     INTEGER NOT NULL REFERENCES _user(id),
+  session     TEXT NOT NULL,                              -- the sign-in it came by, and goes with
+  address     TEXT NOT NULL UNIQUE,                       -- where its browser's maker takes what is for it
+  public_key  BLOB NOT NULL,                              -- what is encrypted for it alone
+  auth        BLOB NOT NULL,
+  browser     TEXT NOT NULL,                              -- by the names people know them: Chrome
+  system_name TEXT NOT NULL,                              -- Windows
+  is_app      INTEGER NOT NULL CHECK (is_app IN (0, 1)),  -- installed there, not a page in a tab
+  state       TEXT NOT NULL DEFAULT 'on' CHECK (state IN ('on', 'lost', 'removed')),  -- lost: its maker knows it no more, until it is saved again. removed: by the person, until it hears of it
+  seen_at     TEXT NOT NULL CHECK (seen_at IS strftime('%Y-%m-%dT%H:%M:%SZ', seen_at))
+) STRICT;
+CREATE INDEX push_device_user ON push_device (user_id);
+CREATE TABLE push (
+  device_id   INTEGER NOT NULL REFERENCES push_device(id) ON DELETE CASCADE,
+  topic       TEXT NOT NULL,
+  turn        INTEGER NOT NULL,                           -- any number: which of the topic's this is
+  say         TEXT NOT NULL,                              -- JSON, blank once it is told
+  tries       INTEGER NOT NULL DEFAULT 0,
+  made_at     TEXT NOT NULL CHECK (made_at IS strftime('%Y-%m-%dT%H:%M:%SZ', made_at)),
+  due_at      TEXT CHECK (due_at IS strftime('%Y-%m-%dT%H:%M:%SZ', due_at)),   -- NULL: nothing waits
+  told_at     TEXT CHECK (told_at IS strftime('%Y-%m-%dT%H:%M:%SZ', told_at)), -- NULL: nothing of the topic is there
+  PRIMARY KEY (device_id, topic)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX push_due ON push (due_at) WHERE due_at IS NOT NULL;
+CREATE TRIGGER push_device_left AFTER UPDATE OF gone_at ON _user WHEN NEW.gone_at IS NOT NULL BEGIN
+  DELETE FROM push_device WHERE user_id = NEW.id;
+END;
+```
 
 ### draft
 
