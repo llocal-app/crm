@@ -37,7 +37,7 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; time_shown?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number; emoji_open: boolean };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> } };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; look: 'light' | 'dark' | null; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> } };
   alone: boolean;
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';

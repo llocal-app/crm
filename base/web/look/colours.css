@@ -1,0 +1,55 @@
+:root {
+  --accent-mark: var(--accent-fill);
+  --on-bright: #15171c;
+
+  --chart-new: oklch(0.82 0.07 262);
+  --chart-warn: oklch(0.8 0.13 80);
+  --chart-good: oklch(0.66 0.12 155);
+  --chart-mute: #a9aeb9;
+  --chart-rest: #c9cdd6;
+  --ramp: 0.67;
+
+  --hue-wash: 0.95 0.04;
+  --hue-ink: 0.46 0.11;
+  --hue-mark: 0.74 0.09;
+
+  --star: #e0a100;
+  --violet: #5e4db2;
+  --violet-wash: #efeafc;
+  --variant-1: #4f9db3;
+  --variant-2: #b98f5a;
+  --variant-3: #8f84b8;
+  --on-float-warn: #f2b84b;
+
+  --paper: #fff;
+  --on-paper: #1d1d1f;
+  --on-paper-mute: #6b7280;
+  --paper-edge: #c9ccd1;
+}
+
+@media screen {
+  /*! beasties:include */
+  [data-look="dark"] {
+    --accent-mark: color-mix(in oklch, var(--accent) 75%, #fff);
+
+    --chart-new: oklch(0.47 0.1 262);
+    --chart-warn: oklch(0.78 0.12 80);
+    --chart-good: oklch(0.7 0.12 155);
+    --chart-mute: #717a89;
+    --chart-rest: #4e5563;
+    --ramp: 0.82;
+
+    --hue-wash: 0.33 0.05;
+    --hue-ink: 0.83 0.09;
+    --hue-mark: 0.66 0.1;
+
+    --star: #f0b93a;
+    --violet: #bcaef5;
+    --violet-wash: #302b4b;
+  }
+
+  @supports (color: oklch(from red l c h)) {
+    /*! beasties:include */
+    [data-look="dark"] { --accent-mark: oklch(from var(--accent) clamp(0.66, l, 0.74) min(c, 0.16) h); }
+  }
+}

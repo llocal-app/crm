@@ -1,0 +1,73 @@
+:root {
+  --shade: 21 23 28;
+  --raised: #fff;
+  --bone: #e6e9ef;
+  --bone-lit: #f1f3f7;
+  --float: #1b1e24;
+  --on-float: #f3f4f6;
+  --on-float-soft: #c9cdd6;
+  --on-float-mute: #aeb3bd;
+  --float-rule: rgb(255 255 255 / 0.14);
+}
+
+@media screen {
+  /*! beasties:include */
+  [data-look="dark"] {
+    color-scheme: dark;
+
+    --ground: color-mix(in oklch, var(--accent-fill) 5%, #111318);
+    --surface: color-mix(in oklch, var(--accent-fill) 4%, #1f2229);
+    --raised: #3b404b;
+    --ink: #eceef2;
+    --ink-soft: #bfc4ce;
+    --ink-mute: #a4abb8;
+    --placeholder: #989fac;
+    --rule: rgb(255 255 255 / 0.08);
+    --rule-strong: rgb(255 255 255 / 0.15);
+    --edge: #7a818e;
+    --wash: rgb(255 255 255 / 0.045);
+    --wash-strong: rgb(255 255 255 / 0.09);
+    --scrim: rgb(4 6 10 / 0.6);
+    --shade: 0 0 0;
+    --bone: #2e323c;
+    --bone-lit: #383d48;
+    --float: #3b404b;
+
+    --accent-fill: color-mix(in oklch, var(--accent) 88%, #000);
+    --accent-fill-hover: var(--accent);
+    --accent-ink: color-mix(in oklch, var(--accent) 45%, #fff);
+    --accent-wash: color-mix(in oklch, var(--accent-fill) 15%, var(--surface));
+    --accent-tint: color-mix(in oklch, var(--accent-fill) 30%, var(--surface));
+    --accent-line: color-mix(in oklch, var(--accent-fill) 65%, var(--surface));
+
+    --good: #56c08a;
+    --good-wash: #1c3329;
+    --warn: #e3ab4f;
+    --warn-wash: #382c17;
+    --bad: #ff8f97;
+    --bad-wash: #42222a;
+    --bad-fill-hover: #ffa8ae;
+    --neutral-wash: #343944;
+    --info: #9dbafc;
+    --info-wash: #22304f;
+
+    --shadow-1: 0 0 0 1px rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-2: 0 0 0 1px rgb(255 255 255 / 0.1), 0 8px 24px -8px rgb(0 0 0 / 0.6);
+    --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.12), 0 4px 12px rgb(0 0 0 / 0.35), 0 24px 48px -12px rgb(0 0 0 / 0.7);
+  }
+
+  @supports (color: oklch(from red l c h)) {
+    /*! beasties:include */
+    [data-look="dark"] {
+      --accent-fill: oklch(from var(--accent) clamp(0.47, l, 0.51) c h);
+      --accent-fill-hover: oklch(from var(--accent) calc(clamp(0.47, l, 0.51) + 0.04) c h);
+      --accent-ink: oklch(from var(--accent) max(l, 0.78) min(c, 0.11) h);
+    }
+  }
+
+  [data-look="dark"] :is(select, input[type="date"], input[type="time"]) { background-blend-mode: screen; }
+  [data-look="dark"] .btn.danger:not(.quiet) { color: var(--surface); }
+  [data-look="dark"] .segmented label:has(input:checked) { background: var(--raised); }
+  [data-look="dark"] .skeleton { background-image: linear-gradient(90deg, var(--bone) 30%, var(--bone-lit) 50%, var(--bone) 70%); }
+  [data-look="dark"] .toast { background: var(--float); }
+}

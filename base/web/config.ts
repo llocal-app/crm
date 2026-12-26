@@ -1,8 +1,9 @@
 import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { ApplicationConfig, Injectable, effect, inject, provideBrowserGlobalErrorListeners, untracked } from '@angular/core';
+import { ApplicationConfig, Injectable, effect, inject, provideBrowserGlobalErrorListeners, provideEnvironmentInitializer, untracked } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ActivatedRouteSnapshot, RouterStateSnapshot, Routes, TitleStrategy, provideRouter, withComponentInputBinding } from '@angular/router';
 import { lang } from './i18n';
+import { Look } from './look/look';
 import { Manifest, Said, app, defineApp } from './manifest';
 import { shared } from './routes';
 
@@ -42,6 +43,7 @@ export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
       provideRouter([...own, ...shared], withComponentInputBinding()),
       { provide: TitleStrategy, useClass: ScreenTitle },
       provideHttpClient(withInterceptors([inPlace])),
+      provideEnvironmentInitializer(() => { inject(Look); }),
     ],
   };
 }

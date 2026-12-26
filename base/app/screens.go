@@ -69,7 +69,7 @@ func (a *App) catalog(v *engine.Viewer, r *http.Request) (any, error) {
 		return nil, err
 	}
 	me := map[string]any{"id": v.ID, "name": v.Name, "roles": v.Roles, "teams": v.Teams, "is_admin": v.Admin, "language": lang, "language_chosen": chosen}
-	for _, name := range append(names(a.settings), "home_app", "emoji") {
+	for _, name := range append(names(a.settings), "home_app", "emoji", "look") {
 		me[name] = mine[name]
 	}
 	if me["csv_separator"], err = a.separator(v, r); err != nil {

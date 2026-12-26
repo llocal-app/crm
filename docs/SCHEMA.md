@@ -769,7 +769,7 @@ CREATE TABLE user_setting (
   home_app           TEXT NOT NULL DEFAULT '',        -- sales, service; '': not chosen
   home_dashboard_id  INTEGER REFERENCES dashboard(id) ON DELETE SET NULL,   -- the dashboard on Home; NULL: the app's ready-made one
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1)), emoji TEXT NOT NULL DEFAULT '{}') STRICT;
+, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1)), emoji TEXT NOT NULL DEFAULT '{}', look TEXT CHECK (look IN ('light', 'dark'))) STRICT;
 ```
 
 The columns after `updated_at` came later, each by `ALTER TABLE`, so their line starts with a comma.
@@ -780,7 +780,8 @@ showed (NULL: every team), set from the switcher at the queue's head (`067_routi
 `csv_separator` is what splits the CSV files the person takes out (NULL: a semicolon where their
 language's decimal mark is a comma, else a comma; `100_separator.sql`). `enter_sends` is whether Enter
 sends what is written a line at a time, or starts another line (`103_drafts.sql`). `emoji` is JSON: the
-person's skin tone and how much they use each emoji, which the page tells as it is left (`104_emoji.sql`).
+person's skin tone and how much they use each emoji, which the page tells as it is left (`104_emoji.sql`). `look` is
+whether the pages are light or dark (NULL: as the person's device says; `108_look.sql`).
 
 ### draft
 

@@ -548,6 +548,21 @@ is `.scrolls`. On a phone its head has a button that calls `inject(Places).back(
 on the ground as it does under tabs. A list's head is `.rail-head`, a line `.rail-way`. `web/example` in the CRM is one whole, over
 `cmd/harbor`, and `web/e2e/rail.spec.ts` its journey.
 
+**Light and dark.** Every colour is a name with two values: the kit's in `styles/tokens.css`, whose second values are in `look/kit.css`, and
+the foundation's own in `look/colours.css`. A screen writes a name, never a colour; an app's own names go in one sheet of its own, both values
+side by side. The rules that keep both looks readable:
+
+- on `--accent-fill`, words and marks are `--on-accent`; on `--ink` or a status (`--good`, `--warn`, `--bad`) they are `--surface`, and on
+  `--chart-warn` or `--chart-good` `--on-bright`. What is drawn in the accent and has no words on it, a bar or a dot, is `--accent-mark`;
+- a shadow is `rgb(var(--shade) / .1)`; what stands up from a wash, the chosen one of a few, is `--raised`; what floats over the page in
+  either look, a toast or the bar for the rows picked, is `--float`; what shows as its reader outside will see it is `--paper`;
+- a colour by its hue is `oklch(var(--hue-wash) var(--h))`, and `--hue-ink` on it.
+
+An app asks for dark in its `index.html`, whose script sets `data-look` before the first paint, and keeps the comments that carry the dark
+values into the first paint's styles: `"optimization": { "styles": { "removeSpecialComments": false } }` in `angular.json`. An app without it
+stays light. `inject(Look)` (`look/look.ts`) has the person's `choice`, kept for them as the setting `look`, and what it comes to, `now()`;
+`choices` (`look/choices.ts`) are the three to offer, as each person's menu does.
+
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.
 
