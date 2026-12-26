@@ -7,10 +7,8 @@ import { t } from '../i18n';
 import { Glyph, Hidden, Status } from '../marks/marks';
 import { Toasts } from '../../ui/toasts';
 import { steady } from '../steady';
-import { Bound, LinkedApi, There } from './api';
+import { Bound, LinkedApi, There, tones } from './api';
 import { Logo } from './logo';
-
-const tones: Record<string, string> = { progress: 'new', done: 'solved', out: 'solved', dropped: 'closed' };
 
 @Component({
   selector: 'app-bound',

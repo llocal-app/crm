@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Service, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import type { Sibling } from '../api';
+import type { Act } from './cards';
 
 /** A record of a linked app's, as that app tells of it to whoever looks: its words are text and nothing else. */
 export interface There {
@@ -13,6 +14,8 @@ export interface Bound {
   app: Sibling; kind: string; records: There[]; is_hidden?: boolean; lost?: string[]; is_silent?: boolean; may_bind?: boolean;
   named?: Record<number, There>; notes?: Record<number, There>; sent?: number[];
 }
+/** The look of a status by what it amounts to in its own app. */
+export const tones: Record<string, string> = { progress: 'new', done: 'solved', out: 'solved', dropped: 'closed' };
 export interface Place extends Sibling { icon: string; here?: boolean }
 export interface Found extends Place { asleep?: boolean; failed?: boolean; results: { title: string; address: string; kind: string; line: string }[] }
 export interface Tool { name: string; title: string; about?: string; args?: { name: string; type: string; about?: string; is_needed?: boolean }[] }
@@ -45,5 +48,6 @@ export class LinkedApi {
   part(object: string, id: number, app: string, kind: string, there = 0) { return firstValueFrom(this.http.post(`/api/linked/${object}/${id}/part`, { app, kind, there })); }
   findThere(app: string, kind: string, q: string) { return firstValueFrom(this.http.get<There[]>('/api/linked/find', { params: { app, kind, q } })); }
   tools(app: string, tool = '') { return firstValueFrom(this.http.get<Tool[]>('/api/linked/tools', { params: { app, tool } })); }
+  act(address: string, act: Act, given: Record<string, unknown>) { return firstValueFrom(this.http.post<{ says: string }>('/api/linked/act', { address, act, given })); }
   sight() { return firstValueFrom(this.http.post<{ changed: boolean }>('/api/linked/sight', {})); }
 }
