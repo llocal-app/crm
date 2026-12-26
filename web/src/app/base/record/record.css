@@ -294,7 +294,7 @@ button.hd-own .i{color:var(--ink-mute)}
 
 .rc{grid-template-columns:minmax(0,1fr) 392px}
 .about{display:contents}
-@media (min-width:640px){.rc-side{position:sticky;top:min(113px,calc(100dvh - var(--tall,0px) - var(--space-4)))}}
+@media (min-width:640px){.rc-side{position:sticky;top:min(var(--over) + 16px,calc(100dvh - var(--tall,0px) - var(--space-4)))}}
 
 .cmp{transition:box-shadow var(--fast) var(--ease)}
 .cmp:focus-within{box-shadow:var(--shadow-1),inset 0 0 0 1.5px var(--accent-ink)}

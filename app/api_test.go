@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -93,6 +94,21 @@ func (c *crm) sign(r *http.Request, who signed) {
 		r.Header.Set(identity.Header, identity.Sign("k", c.key, identity.Claims{Subject: who.ID, Audience: "crm.example.llocal.app",
 			Expires: time.Now().Add(time.Minute).Unix(), Name: who.Name, Email: who.Email, Groups: who.Groups, Owner: who.Owner, Agent: who.Agent, Roles: who.Roles}))
 	}
+}
+
+// opens has a person's page open its stream, until the test ends or what it gives back is called.
+func (c *crm) opens(who signed, page string) (shut func()) {
+	at := httptest.NewServer(c)
+	r, _ := http.NewRequest("GET", at.URL+"/api/events?page="+page, nil)
+	r.Header.Set("Accept", "text/event-stream")
+	c.sign(r, who)
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	shut = sync.OnceFunc(func() { resp.Body.Close(); at.Close() })
+	c.t.Cleanup(shut)
+	return shut
 }
 
 // get asks and reads the JSON that answers.

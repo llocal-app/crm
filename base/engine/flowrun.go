@@ -928,7 +928,7 @@ func (w *Work) Tell(user int64, kind string, record any, body, once string) erro
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		w.Events = append(w.Events, Event{"notification", user})
+		w.Events = append(w.Events, Event{Object: "notification", ID: user})
 	}
 	return nil
 }

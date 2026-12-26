@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -29,6 +30,7 @@ type Engine struct {
 	Access    Access
 	ToAll     func(v *Viewer, kind string) bool
 	Changed   func(...Event)
+	Due       func(at time.Time) // hears when the work that falls due next does, for whoever has Work called then
 	Now       func() time.Time
 	Sleep     func(time.Duration)
 	People    func(ctx context.Context, id int64) (*Viewer, error)
@@ -50,6 +52,7 @@ type Engine struct {
 	flows     atomic.Pointer[flowSet]
 	hurries   bool
 	hurried   atomic.Int32
+	looks     atomic.Bool
 	runner    sync.Mutex
 	hands     hands
 	file      string
@@ -121,9 +124,13 @@ type Access interface {
 	Place(v *Viewer, record int64) bool
 }
 
+// Event tells open pages that something changed, which each then asks for. With Say it tells them what, and none asks.
 type Event struct {
 	Object string
 	ID     int64
+	Say    json.RawMessage
+	To     func(person int64) bool // who hears it, from memory; without it the database is asked of each
+	At     int64                   // the app's own count of what it said: what is numbered is told again to a page that was cut off
 }
 
 type Error struct {
@@ -210,7 +217,7 @@ func WrongAs(field string, err error) FieldError {
 const Stamp = "2006-01-02T15:04:05Z"
 
 func Open(ctx context.Context, db *sql.DB, app string, now func() time.Time, parts ...func(*Engine)) (*Engine, error) {
-	e := &Engine{App: app, LinkRoles: func(string) []string { return nil }, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Now: now, Sleep: time.Sleep, hands: hands{at: map[*inHand]bool{}, unsaid: map[int64]int{}}, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
+	e := &Engine{App: app, LinkRoles: func(string) []string { return nil }, Title: strings.ToUpper(app[:1]) + app[1:], db: db, Access: Rules{}, Changed: func(...Event) {}, Due: func(time.Time) {}, Now: now, Sleep: time.Sleep, hands: hands{at: map[*inHand]bool{}, unsaid: map[int64]int{}}, Outside: PublicAddress, DNS: net.DefaultResolver, registry: newRegistry(),
 		ToAll: func(v *Viewer, kind string) bool { return kind != "view" || v.Admin }}
 	e.jobs = map[string]func(context.Context, *Job) error{
 		"index": e.makeIndex, "drop_field": e.dropField, "drop_object": e.dropObject, "purge_bin": e.purgeBin, "reindex": e.reindex, hiding: e.reindex, "hand_on": e.handOn, "even_rank": e.evenRank,

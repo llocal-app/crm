@@ -164,7 +164,7 @@ func (e *Engine) tell(ctx context.Context, app string, n News) error {
 		return &Error{Status: AnsweredNo}
 	}
 	return e.Write(ctx, nil, func(w *Work) error {
-		w.Events = append(w.Events, Event{n.Kind, of}, Event{Object: "bond"})
+		w.Events = append(w.Events, Event{Object: n.Kind, ID: of}, Event{Object: "bond"})
 		return w.Exec(`UPDATE bond SET gone_at = ? WHERE record_id = ? AND app = ? AND kind = ? AND ref = ? AND gone_at IS NULL`, w.Now, of, app, n.Object, n.ID)
 	})
 }
@@ -193,7 +193,7 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (h
 		}
 		ended, whose := n.Did == newsGone || n.Did == newsParted, strings.Trim(Clip(n.By)+" · "+w.V.Name, " ·")
 		if n.Did == newsGone && n.Words == "" && e.Exists(w.Ctx, w.Tx, `SELECT 1 FROM external_ref x JOIN import_run r ON r.id = x.import_run_id WHERE x.record_id = ? AND r.kind = 'sample'`, n.ID) == nil {
-			w.Events = append(w.Events, Event{b.Object, n.ID}, Event{Object: "bond"})
+			w.Events = append(w.Events, Event{Object: b.Object, ID: n.ID}, Event{Object: "bond"})
 			return w.takenOut(b, n.ID, n.From, id)
 		}
 		if h.Now = h.Was; ended {
@@ -221,9 +221,9 @@ func (e *Engine) HearBond(ctx context.Context, v *Viewer, app string, n News) (h
 			}
 		}
 		if gone || ended || n.Did == newsBecame {
-			w.Events = append(w.Events, Event{b.Object, n.ID}, Event{Object: "bond"})
+			w.Events = append(w.Events, Event{Object: b.Object, ID: n.ID}, Event{Object: "bond"})
 		} else {
-			w.Events = append(w.Events, Event{fmt.Sprintf("bond %d %s", id, b.Object), n.ID})
+			w.Events = append(w.Events, Event{Object: fmt.Sprintf("bond %d %s", id, b.Object), ID: n.ID})
 		}
 		return w.heard(b, h)
 	})

@@ -7,6 +7,19 @@ export type Said = () => string;
 
 export interface Page { label: Said; link: string[]; glyph?: Meaning; query?: Params; covers?: string[]; when?: (api: Api) => boolean }
 
+/** A place of the bar at the far left. */
+export interface RailPlace extends Page {
+  glyph: Meaning;
+  /** What waits for the person there; true where there is only something new. It may inject, and reads signals. */
+  count?: () => number | boolean;
+  /** What stands in the second column there; on a phone it is the screen at the place's own address. */
+  list?: () => Promise<Type<unknown>>;
+  /** Its list has lines of more than one row. */
+  wide?: boolean;
+}
+/** Something New makes there. `run` may inject. */
+export interface RailMake { label: Said; glyph: Meaning; run: () => void; when?: (api: Api) => boolean }
+
 export interface Facts {
   glyph?: Meaning;
   hue?: number;
@@ -37,6 +50,16 @@ export interface Manifest {
   apps: Record<string, { label: Said; dock: string[]; leads?: string; tabs?: (api: Api) => Page[] }>;
   makes?: { object: string; label: Said; run: () => void };
   beside?: () => Promise<Type<unknown>>;
+  /** What stands in the frame of an app that starts with Rail (`shell/rail.ts`) in place of App: the first three places are a phone's dock. */
+  rail?: {
+    places: RailPlace[];
+    /** What may stand beside a page, by the name an address says it with: ?thread=17 has the one called thread, whose input `of` is 17. */
+    panes?: Record<string, () => Promise<Type<unknown>>>;
+    makes?: RailMake[];
+    /** The person's picture at the bar's foot, and what it opens, where the app has its own. */
+    face?: Type<unknown>;
+    mine?: () => Promise<Type<unknown>>;
+  };
   results?: (q: string) => { link: string[]; query: Params };
   objects: Record<string, Facts>;
   tones?: Record<string, string>;
@@ -47,6 +70,8 @@ export interface Manifest {
   apart?: Said;
   /** Where someone chooses what they are told of. */
   hears?: { link: string[]; query?: Params };
+  /** Its pages go on listening while they are hidden. */
+  awake?: boolean;
   setup: (string | [string, Said, Meaning?])[];
   setupRoutes: () => Promise<Routes>;
   parts: Record<string, () => Promise<unknown>>;

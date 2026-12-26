@@ -46,6 +46,10 @@ func (e *Engine) Handle(kind string, run func(context.Context, *Job) error) { e.
 // Standing is work that comes round by itself: where it fails it is put off, longer each time, and never given up.
 func (e *Engine) Standing(kinds ...string) { e.standing = append(e.standing, kinds...) }
 
+// Falls says in SQL when work that comes round to look next has something to find, NULL being nothing yet: it is asked for
+// then, and not each time it could look. The tick still has it look.
+func (e *Engine) Falls(kind, when string) { e.falls[kind] = when }
+
 func (e *Engine) Repeat(kind string, run func(context.Context, *Job) error, first func() time.Time) {
 	e.jobs[kind] = run
 	e.Standing(kind)
@@ -62,6 +66,7 @@ func (e *Engine) In(d time.Duration) func() time.Time {
 }
 
 func (e *Engine) Queue(ctx context.Context, q Queryer, kind, about string, at time.Time) error {
+	defer e.lookNext()
 	_, err := q.ExecContext(ctx, `INSERT INTO job (kind, about, run_at) VALUES (?, ?, ?) ON CONFLICT (kind, about)
 		DO UPDATE SET progress = '{}', lease_ends_at = NULL, tries = 0, run_at = CASE WHEN failed_at IS NOT NULL THEN excluded.run_at ELSE run_at END, failed_at = NULL`,
 		kind, about, at.UTC().Format(Stamp))
@@ -80,6 +85,7 @@ func (e *Engine) Quiet(c *Catalog, after time.Time) time.Time {
 // Work does one slice of what is due, and says whether there may be more. That there is none it says only once the runner
 // that goes with each write has done too.
 func (e *Engine) Work(ctx context.Context) (bool, error) {
+	defer e.lookNext()
 	if more, err := e.work(ctx, 0); more || err != nil || e.hurried.Load() == 0 {
 		return more, err
 	}
@@ -341,8 +347,50 @@ const hurryFor = 2 * time.Second
 // aMoment is how long what is told at once is gathered, before it leaves as one letter.
 const aMoment = time.Second
 
-// AtOnce has what a write leaves due done right after it. What takes longer, or is due later, is the tick's.
-func (e *Engine) AtOnce() { e.hurries = true }
+// AtOnce has what a write leaves due done right after it. What takes longer, or is due later, is the tick's, or that of
+// whoever hears of it by Due.
+func (e *Engine) AtOnce() {
+	e.hurries = true
+	e.lookNext()
+}
+
+// lookNext tells when work falls due next, once a second at most however much is written.
+func (e *Engine) lookNext() {
+	if !e.hurries || !e.looks.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		e.Sleep(aMoment)
+		e.looks.Store(false)
+		at, err := e.NextDue(context.Background())
+		if err != nil {
+			if !e.hands.stopping.Load() {
+				log.Printf("looking when work falls due: %v", err)
+			}
+			return
+		}
+		e.Due(at)
+	}()
+}
+
+func (e *Engine) NextDueSQL() string {
+	when := "run_at"
+	for kind, falls := range e.falls {
+		when = fmt.Sprintf("iif(kind = '%s', (%s), %s)", kind, falls, when)
+	}
+	return `SELECT min(at) FROM (SELECT max(run_at, coalesce(lease_ends_at, ''), ` + when + `) AS at FROM job WHERE failed_at IS NULL ORDER BY run_at LIMIT 50)`
+}
+
+// NextDue is when the work that falls due next does. What another is at has until its lease ends.
+func (e *Engine) NextDue(ctx context.Context) (time.Time, error) {
+	var at sql.NullString
+	if err := e.db.QueryRowContext(ctx, e.NextDueSQL()).Scan(&at); err != nil {
+		return time.Time{}, err
+	} else if !at.Valid {
+		return e.Now().Add(24 * time.Hour), nil
+	}
+	return time.Parse(Stamp, at.String)
+}
 
 // hurry does what is due, one runner at a time: a write made meanwhile has it look again.
 func (e *Engine) hurry() {
@@ -367,6 +415,7 @@ func (e *Engine) hurry() {
 				}
 			}
 			if e.hurried.Add(-seen) == 0 {
+				e.lookNext()
 				return
 			}
 		}

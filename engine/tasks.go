@@ -56,6 +56,7 @@ func (e *Engine) activities() {
 	e.Handle("erase", e.erase)
 	e.JobWords(map[string]string{"due": "Telling people what is due", "erase": "Erasing a person"})
 	e.Repeat("due", e.due, e.In(5*time.Minute))
+	e.Falls("due", `SELECT min(reminder_at) FROM task WHERE completed_at IS NULL AND reminder_at > (SELECT strftime('%Y-%m-%dT%H:%M:%SZ', coalesce(progress ->> '$.at', 0), 'unixepoch') FROM job WHERE kind = 'due')`)
 }
 
 // about is the tasks or events of a record: those about it, with it, of its account, or

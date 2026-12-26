@@ -58,7 +58,7 @@ func (w *Work) ring(user int64, kind string, record, by any, once, body string, 
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		w.Events = append(w.Events, Event{"notification", user})
+		w.Events = append(w.Events, Event{Object: "notification", ID: user})
 		id, _ := res.LastInsertId()
 		for _, step := range w.e.notices.noticed {
 			if err := step(w, id, user, kind, record); err != nil {
@@ -328,7 +328,7 @@ func (e *Engine) Read(ctx context.Context, v *Viewer, id int64) error {
 				return CmpErr(err, Refusing(404, i18n.T("bell.not_there", "There's no such notification.")))
 			}
 		}
-		w.Events = append(w.Events, Event{"notification", v.ID})
+		w.Events = append(w.Events, Event{Object: "notification", ID: v.ID})
 		return nil
 	})
 }
@@ -373,7 +373,7 @@ func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, perso
 		if err := w.guarded(id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{object, id})
+		w.Events = append(w.Events, Event{Object: object, ID: id})
 		if !on {
 			return w.Exec(`DELETE FROM follower WHERE record_id = ? AND user_id = ?`, id, person)
 		}

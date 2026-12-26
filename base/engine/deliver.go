@@ -256,7 +256,7 @@ func (e *Engine) Deliveries(ctx context.Context, v *Viewer, hook, before int64, 
 		var kind int64
 		var name string
 		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, *d.Record).Scan(&kind, &name) == nil && c.ByID[kind] != nil {
-			if o := c.ByID[kind]; e.Sees(ctx, v, Event{o.Name, *d.Record}) {
+			if o := c.ByID[kind]; e.Sees(ctx, v, Event{Object: o.Name, ID: *d.Record}) {
 				d.Object, d.Name = o.Name, e.Called(v, o, name)
 			}
 		}

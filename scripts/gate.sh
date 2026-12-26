@@ -47,17 +47,21 @@ go_tests() {
 web_build() {
   [ -d web/node_modules ] || run "npm ci" npm --prefix web ci
   run "web build" npm --prefix web run build
+  run "example build" env -C web/example npx ng build
   run "box build" npm --prefix web run build -- box
 }
 
 demo() {
   mkdir "$work/app" && ln -s "$root"/* "$work/app" && rm -f "$work/app/llocal.json" "$work/app/server"
   sed 's/"build": .*/"build": "true",/' llocal.json >"$work/app/llocal.json"
+  mkdir "$work/harbor" && ln -s "$root/base/cmd/harbor/llocal.json" "$work/harbor" && ln -s "$root/web/example/dist" "$work/harbor/web"
+  run "example server build" go build -o "$work/harbor/server" github.com/llocal-app/crm/base/cmd/harbor
   run "server build" go build -o "$work/app/server" . && run "llocal-dev build" go build -o "$work/llocal-dev" llocal.app/kit/cmd/llocal-dev
   if [ -n "${CRM_DATA:-}" ]; then cp -r "$CRM_DATA" "$work/seed"; else CRM_SEED=$work/seed run "seed" go test -run TestSeed -count=1 ./app; fi
 }
 
-# Every worker has a CRM of its own, fresh from the demo company; one more is empty, with one person.
+# Every worker has a CRM of its own, fresh from the demo company; one more is empty, with one person. Beside them is the
+# foundation's example app.
 specs() {
   local urls= last=$((port + jobs)) p desk
   cd web
@@ -67,7 +71,8 @@ specs() {
     crm "$p" -people "$root/web/e2e/people.json"
     [ "$p" = $last ] || urls=$urls${urls:+,}http://127.0.0.1:$p
   done
-  export CRM_EMPTY=http://127.0.0.1:$port
+  export CRM_EMPTY=http://127.0.0.1:$port HARBOR_URL=http://127.0.0.1:$((last + 1))
+  serve harbor $((last + 1)) / -people "$root/base/cmd/harbor/people.json"
   CRM_URL=$urls run "specs d1280" npx playwright test --project=d1280 --pass-with-no-tests --output="$work/d1280" "$@" &
   desk=$!
   CRM_URL=http://127.0.0.1:$last run "specs p390" npx playwright test --project=p390 --pass-with-no-tests --output="$work/p390" "$@"
@@ -76,12 +81,13 @@ specs() {
   cd "$root"
 }
 
-crm() {
-  local p=$1
-  shift
-  (cd "$work/app" && exec "$work/llocal-dev" -addr "127.0.0.1:$p" -data "$work/data-$p" "$@") >"$work/crm-$p.log" 2>&1 &
-  echo $! >"$work/crm-$p.pid"
-  run "crm $p" curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$p/api/catalog"
+crm() { serve app "$1" /api/catalog "${@:2}"; }
+
+# serve FOLDER PORT PATH [llocal-dev's own]: the app in that folder, until PATH answers.
+serve() {
+  (cd "$work/$1" && exec "$work/llocal-dev" -addr "127.0.0.1:$2" -data "$work/data-$2" "${@:4}") >"$work/$1-$2.log" 2>&1 &
+  echo $! >"$work/$1-$2.pid"
+  run "$1 $2" curl -sf -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors "http://127.0.0.1:$2$3"
 }
 
 case $part in

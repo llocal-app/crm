@@ -800,9 +800,9 @@ CREATE TABLE draft (
 
 ### user_seen
 
-When each person first and last opened the CRM, for Setup's People page. The page's own
-request for due work (`POST /api/work`) writes it each minute the CRM is open; an agent's
-request does not, and nor does llocal's schedule.
+When each person first and last had the CRM open, for Setup's People page. It is written as the first
+of their pages opens its stream of live changes and as each one's ends; whoever has one open is here now. An agent's
+request writes nothing, and nor does llocal's schedule.
 
 ```sql
 CREATE TABLE user_seen (

@@ -15,7 +15,7 @@ import (
 // Words are kept in two layers: the foundation's in base/i18n and the CRM's over them in i18n.
 var layers = []words.Layer{
 	{Dir: "base", Not: []string{"i18n"}},
-	{Dir: ".", Not: []string{"base", "evals", "scripts", "web/dist", "web/e2e", "web/node_modules", "web/src/app/base", "web/src/app/ui"}},
+	{Dir: ".", Not: []string{"base", "evals", "scripts", "web/dist", "web/e2e", "web/example", "web/node_modules", "web/src/app/base", "web/src/app/ui"}},
 }
 
 func TestTheCatalog(t *testing.T) { words.Hold(t, nil, layers...) }

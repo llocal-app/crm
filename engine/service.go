@@ -68,6 +68,9 @@ func (e *Engine) services() {
 	e.Handle("route", e.routeJob)
 	e.Standing("fetch_mail", "route")
 	e.Repeat("sla", e.slaTick, e.In(time.Minute))
+	e.Falls("sla", `SELECT min(iif(t.warned_at IS NULL, strftime('%Y-%m-%dT%H:%M:%SZ', t.due_at, '-' || coalesce(p.warning_minutes, 30) || ' minutes'), t.due_at))
+		FROM sla_timer t CROSS JOIN record r ON r.id = t.case_id LEFT JOIN sla_policy p ON p.id = t.sla_policy_id
+		WHERE t.due_at IS NOT NULL AND t.met_at IS NULL AND t.breached_at IS NULL AND r.deleted_at IS NULL`)
 	e.Repeat("service_upkeep", e.upkeep, e.Tonight)
 	e.Unit("case.first_reply_minutes", "business_minutes")
 	e.Unit("case.solve_minutes", "business_minutes")

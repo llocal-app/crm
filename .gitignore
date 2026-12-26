@@ -2,6 +2,8 @@
 /web/node_modules
 /web/dist
 /web/.angular
+/web/example/dist
+/web/example/.angular
 /web/test-results
 .DS_Store
 *.log

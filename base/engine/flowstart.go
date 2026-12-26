@@ -273,7 +273,7 @@ func (w *Work) stopRun(run int64, step int, f *flow, record int64) error {
 			return err
 		}
 	}
-	w.Events = append(w.Events, Event{f.object.Name, record})
+	w.Events = append(w.Events, Event{Object: f.object.Name, ID: record})
 	return w.Exec(`UPDATE flow SET last_run_at = ? WHERE id = ?`, w.Now, f.id)
 }
 

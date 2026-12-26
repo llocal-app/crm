@@ -236,7 +236,7 @@ func (e *Engine) PeopleOn(ctx context.Context, v *Viewer, address string, asked 
 		if err != nil {
 			return nil, err
 		}
-		if e.Sees(ctx, them, Event{at.object, at.id}) {
+		if e.Sees(ctx, them, Event{Object: at.object, ID: at.id}) {
 			out.Reads = append(out.Reads, who)
 		}
 	}

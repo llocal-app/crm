@@ -257,7 +257,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				return err
 			}
 		}
-		w.Events = append(w.Events, Event{"activity", id})
+		w.Events = append(w.Events, Event{Object: "activity", ID: id})
 		return nil
 	})
 }

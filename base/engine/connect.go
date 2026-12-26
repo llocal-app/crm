@@ -378,7 +378,7 @@ func (e *Engine) join(ctx context.Context, v *Viewer, j joining) (int64, error) 
 		if err := w.Exec(`UPDATE notification SET read_at = ? WHERE user_id = ? AND kind = 'mailbox' AND body = ? AND read_at IS NULL`, w.Now, v.ID, j.account); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"notification", v.ID})
+		w.Events = append(w.Events, Event{Object: "notification", ID: v.ID})
 		b := &Box{ID: box, Connection: connection, Address: j.account, System: j.kind, Kind: j.mailbox, User: sql.NullInt64{Int64: v.ID, Valid: j.mailbox != "support"}, Team: j.team, Passed: passed, granted: j.granted}
 		if err := w.boxJoined(b); err != nil {
 			return err

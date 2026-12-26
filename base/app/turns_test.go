@@ -202,7 +202,7 @@ func TestTellingGoesOnAfterACrash(t *testing.T) {
 		h.publish(engine.Event{Object: "account", ID: 7})
 		told(h)
 	}
-	if len(hears) != 1 || <-hears != "account 7" {
+	if got := hears.heard(); len(got) != 1 || got[0] != "account 7" {
 		t.Error("the page hears nothing after it")
 	}
 }

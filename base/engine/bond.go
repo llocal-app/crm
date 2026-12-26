@@ -495,7 +495,7 @@ func (w *Work) bind(b *Bond, record, there int64, stand Stand, did string) error
 	if err := CmpErr(w.mark(b, record, there, did, w.Me(), w.Through()), w.boundBy(b, record, w.Me())); err != nil {
 		return err
 	}
-	w.Events = append(w.Events, Event{b.Object, record}, Event{Object: "bond"})
+	w.Events = append(w.Events, Event{Object: b.Object, ID: record}, Event{Object: "bond"})
 	return w.heard(b, Heard{Record: record, Did: "bound", Now: stand})
 }
 
@@ -532,7 +532,7 @@ func (w *Work) heard(b *Bond, h Heard) error {
 // That what a bond is to moved on is for those who read it there: its event is "bond 5 boat" and the boat's id.
 func (e *Engine) seesBond(ctx context.Context, v *Viewer, of string, record int64) bool {
 	bond, object, _ := strings.Cut(of, " ")
-	return v != nil && e.Exists(ctx, e.db, `SELECT 1 FROM bond_reader WHERE bond_id = CAST(? AS INTEGER) AND user_id = ?`, bond, v.ID) == nil && e.Sees(ctx, v, Event{object, record})
+	return v != nil && e.Exists(ctx, e.db, `SELECT 1 FROM bond_reader WHERE bond_id = CAST(? AS INTEGER) AND user_id = ?`, bond, v.ID) == nil && e.Sees(ctx, v, Event{Object: object, ID: record})
 }
 
 // Whoever can't read the other is told of no bond. With no record there, it clears away what is lost.
@@ -546,7 +546,7 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 	}
 	if there == 0 {
 		return e.Write(ctx, v, func(w *Work) error {
-			w.Events = append(w.Events, Event{object, record})
+			w.Events = append(w.Events, Event{Object: object, ID: record})
 			return w.Exec(`DELETE FROM bond WHERE record_id = ? AND app = ? AND kind = ? AND gone_at IS NOT NULL AND id IN (SELECT bond_id FROM bond_reader WHERE user_id = ?)`, record, app, kind, v.Self())
 		})
 	}
@@ -563,7 +563,7 @@ func (e *Engine) Part(ctx context.Context, v *Viewer, object string, record int6
 		} else if err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{object, record}, Event{Object: "bond"})
+		w.Events = append(w.Events, Event{Object: object, ID: record}, Event{Object: "bond"})
 		if !gone {
 			if err := CmpErr(w.tellLater([]any{newsParted, "", w.V.Name, nil}, `b.id = ?`, id), w.mark(b, record, there, newsParted, w.Me(), w.Through())); err != nil {
 				return err

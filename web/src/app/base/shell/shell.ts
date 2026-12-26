@@ -54,6 +54,8 @@ export class Shell {
     }), ...os.filter(o => !app.more.includes(o.name)).map(of)];
   });
 
+  readonly phones = computed(() => !!this.api.cat()?.objects.some(o => o.fields.some(f => f.type === 'phone')));
+
   open(name: string) {
     this.app.set(name);
     if (name !== 'setup') localStorage.setItem(`${app.id}.app`, name);

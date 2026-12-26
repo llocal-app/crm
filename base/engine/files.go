@@ -149,7 +149,7 @@ func (e *Engine) putOn(ctx context.Context, v *Viewer, object string, got *FileI
 			}
 		}
 		got.By, got.ByName = w.Me(), v.Name
-		w.Events = append(w.Events, Event{object, got.Record})
+		w.Events = append(w.Events, Event{Object: object, ID: got.Record})
 		if err := also(w); err != nil || draft {
 			return err
 		}
@@ -446,7 +446,7 @@ func (w *Work) RemoveFile(id int64) (sha string, err error) {
 	} else if err = CmpErr(err, w.guarded(f.Record)); err != nil {
 		return "", err
 	}
-	w.Events = append(w.Events, Event{object, f.Record})
+	w.Events = append(w.Events, Event{Object: object, ID: f.Record})
 	// One that never was on the record, or came with words kept to some, goes unsaid.
 	var unsaid bool
 	if err := w.Tx.QueryRowContext(w.Ctx, `DELETE FROM file WHERE id = ? RETURNING is_draft OR EXISTS (SELECT 1 FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = item_id AND (c.audience IS NOT NULL OR c.private_user_id IS NOT NULL))`, id).Scan(&unsaid); err != nil || unsaid {

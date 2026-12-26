@@ -58,7 +58,7 @@ func TestADraftIsItsWritersAlone(t *testing.T) {
 	same(bo, "")
 	same(cal, kept("channel:1", "To Bo"))
 	for i, whose := range []int64{2, 2, 3, 2} {
-		if told[i] != (engine.Event{Object: "draft", ID: whose}) || h.E.Sees(t.Context(), &engine.Viewer{ID: 1, Admin: true}, told[i]) || !h.E.Sees(t.Context(), &engine.Viewer{ID: whose}, told[i]) {
+		if told[i].Object != "draft" || told[i].ID != whose || told[i].Say != nil || h.E.Sees(t.Context(), &engine.Viewer{ID: 1, Admin: true}, told[i]) || !h.E.Sees(t.Context(), &engine.Viewer{ID: whose}, told[i]) {
 			t.Errorf("of change %d are told %v", i, told[i])
 		}
 	}

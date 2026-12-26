@@ -74,6 +74,7 @@ func (e *Engine) mail() {
 	e.Sending(e.astray)
 	e.Sending(e.disowned)
 	e.Repeat("send_mail", e.sendMail, e.In(time.Minute))
+	e.Falls("send_mail", `SELECT min(send_at) FROM outbox WHERE state = 'waiting'`)
 }
 
 // staleAfter is how long a letter nobody wrote by hand waits for a mailbox. Later it is no news.

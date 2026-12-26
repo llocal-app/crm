@@ -19,16 +19,14 @@ export class Here {
 
   constructor() {
     const api = inject(Api), records = inject(RecordApi);
-    const here = () => { if (!document.hidden) records.here(this.object(), this.id(), this.typing()).catch(() => undefined); };
     const look = () => records.present(this.object(), this.id()).then(all => this.others.set(all), () => undefined);
     effect(onCleanup => {
       const object = this.object(), id = this.id();
       look();
       onCleanup(() => { this.others.set([]); records.left(object, id).catch(() => undefined); });
     });
-    effect(here);
-    const beat = setInterval(here, 20_000), stop = api.onChange((what, id) => { if (what === '*' || (what === 'presence' && (!id || id === this.id()))) look(); });
-    inject(DestroyRef).onDestroy(() => { clearInterval(beat); stop(); });
+    effect(() => { if (api.opened()) records.here(this.object(), this.id(), this.typing()).catch(() => undefined); });
+    inject(DestroyRef).onDestroy(api.onChange((what, id) => { if (what === '*' || (what === 'presence' && (!id || id === this.id()))) look(); }));
   }
 
   protected said(p: Present) { return p.typing ? t('present.writing', '{name} is writing here', { name: p.name }) : t('present.here', '{name} has this open', { name: p.name }); }

@@ -864,17 +864,10 @@ export class CasePage {
       const r = this.rec();
       if (r) this.tabTitle.setTitle(`${r['subject'] ?? called(r['number'])} · ${app.name}`);
     });
-    // The agent is here, and says so again every 20 seconds; leaving a case says so too.
-    effect(onCleanup => {
-      const id = +this.id();
-      if (!this.rec() || !untracked(this.may)) return;
-      untracked(() => this.records.here('case', id, this.saidTyping).catch(() => undefined));
-      const beat = setInterval(() => !document.hidden && this.records.here('case', id, this.saidTyping).catch(() => undefined), 20_000);
-      onCleanup(() => {
-        clearInterval(beat);
-        this.records.left('case', id).catch(() => undefined);
-      });
-    });
+    // The agent is here as long as the page's stream is open; leaving a case says so.
+    const on = computed(() => (this.rec() && untracked(this.may) ? +this.id() : 0));
+    effect(onCleanup => { const id = on(); if (id) onCleanup(() => { this.records.left('case', id).catch(() => undefined); }); });
+    effect(() => { if (on() && this.api.opened()) untracked(() => this.records.here('case', on(), this.saidTyping).catch(() => undefined)); });
     const live = again(() => this.load());
     const stop = this.api.onChange((object, id) => {
       if (object === 'presence' && id === +this.id()) return void this.records.present('case', id).then(p => this.present.set(p), () => undefined);

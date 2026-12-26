@@ -29,11 +29,11 @@ type person struct {
 
 type harbor struct {
 	*App
-	t   *testing.T
+	t   testing.TB
 	key ed25519.PrivateKey
 }
 
-func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor {
+func newHarbor(t testing.TB, more func(*engine.Engine), part func(*App)) *harbor {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	os.MkdirAll("db/migrations", 0o755)
@@ -71,11 +71,15 @@ func newHarbor(t *testing.T, more func(*engine.Engine), part func(*App)) *harbor
 
 var ada, bo, cal, dee = person{"a", "Ada", true, "admin"}, person{"b", "Bo", false, "viewer"}, person{"c", "Cal", false, "viewer"}, person{"d", "Dee", false, "hand"}
 
+func (h *harbor) sign(r *http.Request, who person, agent string) {
+	r.Header.Set(identity.Header, identity.Sign("k", h.key, identity.Claims{Subject: who.id, Audience: "harbor.example.llocal.app", Agent: agent,
+		Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner, Roles: []string{who.role}}))
+}
+
 func (h *harbor) try(who person, agent, method, path string, header map[string]string, body any) (int, string) {
 	raw, _ := json.Marshal(body)
 	r := httptest.NewRequest(method, path, strings.NewReader(string(raw)))
-	r.Header.Set(identity.Header, identity.Sign("k", h.key, identity.Claims{Subject: who.id, Audience: "harbor.example.llocal.app", Agent: agent,
-		Expires: time.Now().Add(time.Minute).Unix(), Name: who.name, Email: who.id + "@harbor.example", Owner: who.owner, Roles: []string{who.role}}))
+	h.sign(r, who, agent)
 	for name, value := range header {
 		r.Header.Set(name, value)
 	}
