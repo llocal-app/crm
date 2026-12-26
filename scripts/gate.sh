@@ -60,10 +60,10 @@ demo() {
   if [ -n "${CRM_DATA:-}" ]; then cp -r "$CRM_DATA" "$work/seed"; else CRM_SEED=$work/seed run "seed" go test -run TestSeed -count=1 ./app; fi
 }
 
-# Every worker has a CRM of its own, fresh from the demo company; one more is empty, with one person. Beside them is the
-# foundation's example app.
+# Every worker has a CRM of its own, fresh from the demo company; one more is empty, with one person. Beside them are the
+# foundation's example app, and for each width a CRM linked to two apps that its spec stands in for, on the ports after it.
 specs() {
-  local urls= last=$((port + jobs)) p desk
+  local urls= last=$((port + jobs)) p desk linked=$((port + jobs + 2))
   cd web
   crm "$port" -email ada.pine@gmail.com -name 'Ada Pine'
   for p in $(seq $((port + 1)) $last); do
@@ -73,9 +73,13 @@ specs() {
   done
   export CRM_EMPTY=http://127.0.0.1:$port HARBOR_URL=http://127.0.0.1:$((last + 1))
   serve harbor $((last + 1)) / -people "$root/base/cmd/harbor/people.json"
-  CRM_URL=$urls run "specs d1280" npx playwright test --project=d1280 --pass-with-no-tests --output="$work/d1280" "$@" &
+  for p in $linked $((linked + 3)); do
+    cp -r "$work/seed" "$work/data-$p"
+    crm "$p" -people "$root/web/e2e/people.json" -slug crm -link "yard=127.0.0.1:$((p + 1))" -link "loft=127.0.0.1:$((p + 2))"
+  done
+  CRM_LINKED=http://127.0.0.1:$linked CRM_URL=$urls run "specs d1280" npx playwright test --project=d1280 --pass-with-no-tests --output="$work/d1280" "$@" &
   desk=$!
-  CRM_URL=http://127.0.0.1:$last run "specs p390" npx playwright test --project=p390 --pass-with-no-tests --output="$work/p390" "$@"
+  CRM_LINKED=http://127.0.0.1:$((linked + 3)) CRM_URL=http://127.0.0.1:$last run "specs p390" npx playwright test --project=p390 --pass-with-no-tests --output="$work/p390" "$@"
   wait $desk
   awk '/^  [0-9]+ /{p=0} p{print "passed only when run again:" $0} / flaky$/{p=1}' "$work"/specs*.log
   cd "$root"

@@ -49,6 +49,13 @@ func TestWhoComesInAtALinkedAppsDoor(t *testing.T) {
 		{"GET", "/api/cards/people?address=/o/boat/1", nil, "403 403 200 403"},
 		{"POST", "/api/cards/watch", map[string]any{"address": "/o/boat/1", "on": true}, "403 403 200 200"},
 		{"POST", "/api/cards/heard", map[string]any{"news": []any{}}, "403 403 403 404"},
+		{"GET", "/api/bell", nil, "200 200 200 403"},
+		{"GET", "/api/day", nil, "200 200 200 403"},
+		{"POST", "/api/bell/carried", map[string]any{"people": []string{"b"}, "on": true}, "403 403 403 404"},
+		{"GET", "/api/linked/boat/1/address", nil, "200 200 200 403"},
+		{"GET", "/api/linked/boat/9/address", nil, "404 404 404 403"},
+		{"POST", "/api/linked/say", map[string]any{"address": "https://yard.example/1", "body": "Hello"}, "404 404 404 403"},
+		{"POST", "/api/linked/read", map[string]any{"app": "yard", "id": 1}, "404 404 404 403"},
 		{"POST", "/api/linked/act", map[string]any{"address": "https://yard.example/1", "act": map[string]any{"tool": "add"}}, "404 404 404 403"},
 	} {
 		var got []string

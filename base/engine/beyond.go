@@ -163,6 +163,25 @@ func (e *Engine) ActThere(ctx context.Context, v *Viewer, address string, act Ca
 	return "", &Error{Status: http.StatusConflict, Text: strings.Join(needs, " ")}
 }
 
+// SayThere writes in a conversation a linked app keeps, as v.
+func (e *Engine) SayThere(ctx context.Context, v *Viewer, address, words string) error {
+	to, err := e.siblingAt(address)
+	if err != nil {
+		return err
+	}
+	_, err = e.Siblings.AsThem(ctx, v, to.Slug, "post_message", map[string]any{"address": address, "body": words})
+	return err
+}
+
+// NoticeReadThere marks one of v's notices in a linked app read, by the id it was given with, or with 0 every one.
+func (e *Engine) NoticeReadThere(ctx context.Context, v *Viewer, app string, id any) error {
+	if err := e.LinkedTo(app); err != nil {
+		return err
+	}
+	_, err := e.Siblings.AsThem(ctx, v, app, "mark_read", map[string]any{"id": id})
+	return err
+}
+
 // WatchThere has a linked app tell this one when a record of its changes, or no more. It is told of under the address answered.
 func (e *Engine) WatchThere(ctx context.Context, v *Viewer, address string, on bool) (is Watched, err error) {
 	to, err := e.siblingAt(address)

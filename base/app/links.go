@@ -56,6 +56,7 @@ var seen = []Seen{
 	{Route: "/api/bound/{object}/{id}", Page: "/o/{object}/{id}"},
 	{Route: "/api/bound", Page: "/o/{in.object}/{in.id}"},
 	{Route: "/api/cards", Page: "/"},
+	{Route: "/api/bell", Page: "/"},
 	{Route: "/api/setup/fields/{object}", Page: "/setup/objects/{object}"},
 	{Method: "POST", Route: "/api/setup/fields", Page: "/setup/objects/{in.object}"},
 	{Route: "/api/setup/fields", Page: "/setup/objects"},

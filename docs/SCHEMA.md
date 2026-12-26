@@ -136,7 +136,10 @@ CREATE TABLE _user (
   name       TEXT NOT NULL DEFAULT '',      -- blanked when their account is deleted
   email      TEXT NOT NULL DEFAULT '',      -- a contact detail, never a key; blanked likewise
   is_owner   INTEGER NOT NULL DEFAULT 0 CHECK (is_owner IN (0, 1)),   -- an owner of the app: always an Admin here
-  gone_at    TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at))   -- set when the person may no longer open the app. The row stays
+  gone_at    TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),  -- set when the person may no longer open the app. The row stays
+  outside    INTEGER NOT NULL DEFAULT 0 CHECK (outside IN (0, 1)),   -- from outside the company
+  title      TEXT NOT NULL DEFAULT '',      -- what they do there, in their own words
+  photo      TEXT NOT NULL DEFAULT ''       -- which version of their photo llocal has, blank for none
 ) STRICT;
 
 CREATE TABLE _user_role (
@@ -149,7 +152,8 @@ CREATE TABLE _group (
   id         INTEGER PRIMARY KEY,
   llocal_id  TEXT NOT NULL UNIQUE,
   name       TEXT NOT NULL,
-  gone_at    TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at))   -- set when the group is removed. The row stays
+  gone_at    TEXT CHECK (gone_at IS strftime('%Y-%m-%dT%H:%M:%SZ', gone_at)),  -- set when the group is removed. The row stays
+  handle     TEXT NOT NULL DEFAULT ''       -- what it is mentioned by
 ) STRICT;
 
 CREATE TABLE _user_group (
@@ -2202,7 +2206,7 @@ CREATE TABLE notification (
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   read_at     TEXT CHECK (read_at IS strftime('%Y-%m-%dT%H:%M:%SZ', read_at)),
   mailed_at   TEXT CHECK (mailed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', mailed_at))   -- it also went by mail, for those who chose that: set when its outbox row is sent
-) STRICT;
+, carried_at TEXT CHECK (carried_at IS strftime('%Y-%m-%dT%H:%M:%SZ', carried_at))) STRICT;   -- a linked app that rings for them had it, so it goes by mail no more (`108_carried.sql`)
 CREATE INDEX notification_user ON notification (user_id, created_at, id);
 CREATE UNIQUE INDEX notification_once ON notification (user_id, once) WHERE once IS NOT NULL;
 CREATE INDEX notification_record ON notification (record_id) WHERE record_id IS NOT NULL;
@@ -3375,6 +3379,21 @@ END;
   doing it was. Each of its readers asks for the card again, and is answered as they may see it. Of a note kept to some it hears nothing.
 - `card_news` goes many at a time, as this app with nobody there. A call that is refused waits by itself (`wait_until`), and
   what isn't taken in 30 days is dropped. A record deleted outright takes its rows with it, and the app hears that it is `gone`.
+
+### notice_carrier
+
+```sql
+-- For whom a linked app rings: what is new here for them reaches them by it, and no letter of theirs leaves once it says it has it.
+CREATE TABLE notice_carrier (
+  user_id  INTEGER NOT NULL REFERENCES _user(id),
+  app      TEXT NOT NULL,
+  PRIMARY KEY (user_id, app)
+) STRICT, WITHOUT ROWID;
+```
+
+- That app says so itself, and says it again each time it was rung: that marks what they have not read as `notification.carried_at`. Until then a
+  letter of theirs waits two minutes in `outbox`, and leaves after them as if there were no such app.
+- A row for an app that is linked no more counts for nothing.
 
 ### chat_seen
 

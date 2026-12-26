@@ -15,6 +15,7 @@ import { Clock, Count, Face, FileMark, Glyph, HeldClock, Info, Late, Meaning, Me
 import { Lookup } from './base/form/input';
 import { LinkedApi, There } from './base/linked/api';
 import { BoundLines } from './base/linked/bound';
+import { RecordTalk } from './base/linked/talk';
 import { Escalate } from './crm/escalate';
 import { CasePick, Merge } from './crm/merge';
 import { Pop } from './base/marks/pop';
@@ -80,7 +81,7 @@ function fold(body: string): [string, string] {
   selector: 'app-case',
   styleUrls: ['./base/record/record.css', './crm/case.css'],
   encapsulation: ViewEncapsulation.None,
-  imports: [About, BoundLines, BytesPipe, CasePick, Clock, Count, Dialog, Escalate, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, Read, RecordForm, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
+  imports: [About, BoundLines, BytesPipe, CasePick, Clock, Count, Dialog, Escalate, Face, FileMark, Glyph, HeldClock, Info, Keys, Late, Lookup, Merge, Met, NgTemplateOutlet, Pop, Priority, Rated, Read, RecordForm, RecordTalk, ReplyDock, RouterLink, RunFlow, SkillMark, Split, Status, Tile, Was],
   host: { class: 'cs', '[class.side]': 'tab() === "customer"', '(document:keydown)': 'keyed($event)' },
   template: `
     <div class="cs-bar">
@@ -323,6 +324,7 @@ function fold(body: string): [string, string] {
               <app-bound #bound object="case" [id]="r['id']" />
             </section>
           }
+          @if (linkedApps().length) {@defer (on idle) {<app-talk class="card" object="case" [id]="r['id']" />}}
           @if (rest().length) {
             <section class="card" aria-label="Other cases">
               <div class="card-h"><h2>{{ t('case.other_cases', 'Other cases') }}</h2><app-count [n]="otherCount() - twins().length" /></div>
@@ -523,6 +525,7 @@ export class CasePage {
   protected readonly skillsSaid = computed(() => list((this.routed()?.skills ?? []).map(k => this.skillName(k.skill))) || t('case.skills_none', 'none'));
   protected readonly mb = viewChild<ElementRef<HTMLElement>>('mb');
   protected readonly t = t;
+  protected readonly linkedApps = linkedApps;
   protected readonly called = called;
   protected readonly quote = quote;
   protected readonly truthy = (v: unknown) => !!v;

@@ -22,6 +22,8 @@ app-bell{display:contents}
 @media (hover:hover){.bp-n:not(.bone):hover{background:var(--wash)}.bp-n.unread:hover{background:color-mix(in oklch,var(--accent-wash) 70%,var(--accent-tint))}}
 .bp-n:focus-visible{outline:0;box-shadow:inset 0 0 0 2px var(--accent-ink)}
 .bp-k{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--wash-strong);color:var(--ink-soft)}
+.bp-n>.logo{inline-size:26px;block-size:26px;border-radius:8px}
+.bp-talks{align-items:center;inline-size:auto;margin:6px 6px 0}
 .bp-t{display:block;min-width:0;line-height:1.4}
 .bp-t b{color:var(--ink);font-weight:var(--weight-strong)}
 .bp-t .skel{margin:5px 0}

@@ -48,6 +48,7 @@ type App struct {
 	stays    chan struct{} // closed once the request that keeps the database open is under way
 	turns    turns
 	refusals refusals
+	bells    bells
 	registry
 }
 
@@ -71,6 +72,7 @@ type registry struct {
 	machines  []string
 	across    map[string]kit.Tool
 	onCards   map[string]Offering
+	waitsFor  func(ctx context.Context, v *engine.Viewer, lang string) ([]Due, error)
 }
 
 func Run(s Spec) {
@@ -141,9 +143,16 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Live.rights = e.Rights
 	a.Live.visits = a.visited
 	e.Due = func(at time.Time) { a.Live.Due(at.Sub(e.Now())) }
-	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
+	e.People, e.Data, e.URL = a.person, k.Files, os.Getenv("LLOCAL_URL")
+	e.Changed = a.Live.publish
+	if os.Getenv("LLOCAL_LINK") != "" {
+		e.Changed = func(events ...engine.Event) {
+			a.Live.publish(events...)
+			a.bells.changed(a, events)
+		}
+	}
 	e.Title, e.Hosts = s.Title, s.hosts()
-	e.Siblings, e.LinkRoles = host{k}, func(string) []string { return rec.LinkRoles }
+	e.Siblings, e.LinkRoles = host{k}, rec.LinkedRoles.For
 	e.SetKey(key)
 	a.Use(policy(rec.Static))
 	a.refusals.by = map[string]refused{}
@@ -156,7 +165,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	settle(a.seen)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes, a.gadgetRoutes, a.sharingRoutes,
-		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.cardRoutes, a.foundRoutes} {
+		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.cardRoutes, a.bellRoutes, a.foundRoutes} {
 		routes(on)
 	}
 	if err := e.AskLinked(ctx); err != nil {

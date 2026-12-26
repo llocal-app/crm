@@ -290,6 +290,8 @@ export class Api {
         else this.heard.forEach(h => h(object, id ? Number(id) : undefined));
       });
       hears('said', e => { const { object, id, say } = JSON.parse(e.data); this.saying.forEach(h => h(object, id, say)); });
+      // The host says so where somebody has something new in another app of theirs, or nothing any more.
+      hears('rang', () => this.heard.forEach(h => h('rang')));
       hears('missed', all);
       hears('at', () => {});
       hears('due', e => { clearTimeout(due); due = setTimeout(work, Math.min(+e.data, 2 ** 31 - 1)); });

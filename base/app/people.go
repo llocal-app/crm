@@ -19,8 +19,8 @@ import (
 )
 
 // itsDoors are the roads of linked apps' own that one takes with nobody there: it tells of its records, links what a flow of its made,
-// asks what flows may do here, and hears no more of a record it showed.
-var itsDoors = []string{"POST /api/bound", "POST /api/bound/{object}/{id}", "GET /api/bound/tools", "POST /api/cards/heard", "POST /api/cards/watch"}
+// asks what flows may do here, hears no more of a record it showed, and says for whom it rings.
+var itsDoors = []string{"POST /api/bound", "POST /api/bound/{object}/{id}", "GET /api/bound/tools", "POST /api/cards/heard", "POST /api/cards/watch", "POST /api/bell/carried"}
 
 func (a *App) Viewer(r *http.Request) (*engine.Viewer, error) {
 	if v, ok := r.Context().Value(machineKey{}).(*engine.Viewer); ok {

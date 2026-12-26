@@ -42,6 +42,15 @@ func T(key, english string, pairs ...any) Msg {
 	return m
 }
 
+// Shown is a message a screen says, by its key: its English is written there.
+func Shown(key string, pairs ...any) Msg {
+	english, some := loaded["en"][key]
+	if !some {
+		panic("no screen says " + key)
+	}
+	return T(key, english, pairs...)
+}
+
 // String is the message in English: what logs and tests read.
 func (m Msg) String() string { return m.In("en") }
 
@@ -361,6 +370,14 @@ func Day(lang, date string) string {
 		return strconv.Itoa(day.Day()) + " " + strings.Fields("sty lut mar kwi maj cze lip sie wrz paź lis gru")[day.Month()-1]
 	}
 	return day.Format("Jan 2")
+}
+
+// Clock is a time of day as a sentence says it.
+func Clock(lang string, at time.Time) string {
+	if lang == "pl" {
+		return at.Format("15:04")
+	}
+	return at.Format("3:04 PM")
 }
 
 // Plural is the plural category CLDR gives a number in a language.

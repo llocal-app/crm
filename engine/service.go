@@ -46,6 +46,7 @@ func (e *Engine) services() {
 	e.Making("case", withTeam)
 	e.Before("case", e.caseSteps)
 	e.noticeMail()
+	e.noticesTold()
 	e.caseFlows()
 	e.mailFlows()
 	e.tellFlows()

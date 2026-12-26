@@ -15,7 +15,8 @@ interface Said { doc: Doc; files: Put[] }
 const pause = 3000;
 const said = ({ doc, files }: Kept) => ({ doc, files: files.flatMap(f => { const got = f.got(); return got ? [{ file: got.file, name: got.name, shown: got.shown }] : []; }) });
 const same = (a: Kept, b: Kept) => JSON.stringify(said(a)) === JSON.stringify(said(b));
-const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? smallAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put), part: signal(1), failed: signal(false) });
+/** One that is kept here already, as a box holds it. */
+export const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? smallAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put), part: signal(1), failed: signal(false) });
 const kept = ({ doc, files }: Said): Kept => ({ doc, files: files.map(held) });
 const without = <T>(all: Map<string, T>, place: string) => new Map([...all].filter(([at]) => at !== place));
 

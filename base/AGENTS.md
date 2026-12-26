@@ -285,6 +285,21 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   told: an address, one word, a line's id and whose doing, never what it says (`engine/watched.go`). `e.ShowsCards` says who may have an address on a page, and their
   pages ask for it anew. `e.CardsThere`, `e.PeopleThere` (who belongs to it, and who may read it) and `e.ActThere` ask as somebody present.
 - On a page `<app-card [address]="a" />` draws one, and with `[small]="true"` in a line of words. All on the screen are asked for in one call (`linked/cards.ts`).
+- **One bell** (`app/bell.go`, `linked/bells.ts`): the bell shows this app's notices at once and the linked apps' under their mark as each
+  answers, with one count. A page asks for them when its stream opens and whenever the host rings, never by the clock, and one that is asleep, slow or
+  refuses keeps what it last said. Reading one marks it where it was made. An app that answers `talk` keeps conversations: it is a line with its own number,
+  in no count, and none of its words. `e.NoticeTold(kind, func(n, to) Telling)` says a kind of the app's own there, in the sentence its `notice` part has:
+  `i18n.Shown(key)` is that one, by its key.
+- **A notice rings once.** An app that rings for its people's other apps says `carries_notices` in `llocal.json` and
+  `a.Carries(func(ctx, people []int64) ([]int64, error))`, which is told whose bells changed and gives back whom it rang for; `e.Carry(ctx, people, on)` says it of
+  people as they choose it. In the others `notice_carrier` has for whom (`engine/carried.go`): a letter of theirs then waits two minutes, leaves for good once that app says it had
+  the notice, and goes as if there were no such app where it says nothing. What goes by mail alone, and what the bell keeps `Apart`, never waits. Whatever else rings outside the page
+  asks `w.waits` as `MailNotice` does.
+- **A person's day**: `a.WaitsFor(func(ctx, v, lang) ([]Due, error))` gives the records that wait for them, the most pressing first, each with a line that says what for and the tool
+  of its card's that does it in one press. Their other apps show the first five, after what they are asked to approve.
+- **Talk**: `<app-talk object="boat" [id]="id" />` is what a linked app that keeps conversations says about a record to whoever looks: its channel with a box to write in, the
+  threads about it folded beneath, or a way in to begin one, at `/about?address=` there. Where no app keeps any it draws nothing. It is on a record's page already; a page of an app's own has one
+  behind `@if (linkedApps().length)`. The record is asked after by `e.KnownAs`, the address it was first given.
 - `app/linked.go` and `app/cards.go` have the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
   whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.
 - `Demo.Linked` pairs records of the sample with those of a linked app's sample.
