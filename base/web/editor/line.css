@@ -61,7 +61,7 @@
 @media (hover:hover){.ln-t:not(.on):hover,.ln-bar button:not(.on):hover,.ln-emoji>div>button:hover{background:var(--wash-strong);color:var(--ink)}.ln-send.ready button:hover{background:var(--accent-fill-hover)}}
 @media (prefers-reduced-motion:reduce){.ln-coming::after{animation:none}}
 @media (pointer:coarse){
-  .ln-words .ProseMirror,.ln-early{padding-block:10px;font-size:16px}
+  .ln-words .ProseMirror,.ln .ln-early{padding-block:10px;font-size:16px}
   .ln-t{width:40px;height:40px}
   .early .plus .ln-early{width:calc(100% - 42px);margin-inline-start:42px}
   .ln-send{height:40px}
