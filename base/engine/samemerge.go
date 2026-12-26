@@ -160,7 +160,7 @@ func (e *Engine) SamePlan(ctx context.Context, v *Viewer, object string, a, b, r
 		return nil, Refusing(400, i18n.T("merge.two", "Pick two different records to merge."))
 	}
 	for _, id := range []int64{a, b} {
-		if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+		if err := e.IsRecord(ctx, v, object, id); err != nil {
 			return nil, err
 		}
 	}

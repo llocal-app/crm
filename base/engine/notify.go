@@ -341,7 +341,7 @@ type Follower struct {
 }
 
 func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int64) ([]Follower, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	out := []Follower{}
@@ -358,6 +358,9 @@ func (e *Engine) Followers(ctx context.Context, v *Viewer, object string, id int
 func (e *Engine) Watching(may func(w *Work, object string, record int64) error) { e.watching = may }
 
 func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, person int64, on bool) error {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
+		return err
+	}
 	return e.Write(ctx, v, func(w *Work) error {
 		if v == nil || v.ID == 0 && w.Ctx.Value(running{}) == nil {
 			return Refusing(403, i18n.T("follow.signed_in", "Only someone signed in follows a record."))
@@ -377,7 +380,11 @@ func (e *Engine) Follow(ctx context.Context, v *Viewer, object string, id, perso
 		if !on {
 			return w.Exec(`DELETE FROM follower WHERE record_id = ? AND user_id = ?`, id, person)
 		}
-		if reads, err := w.readBy(person, id); err != nil || !reads {
+		finds, err := w.e.finds(w.Ctx, w.Tx, w.C, w.V)
+		if err != nil {
+			return err
+		}
+		if reads, err := w.readBy(person, id); err != nil || !reads || person != v.Self() && !finds(person) {
 			return CmpErr(err, Refusing(400, i18n.T("follow.unseen", "They can't see this record, so they can't follow it.")))
 		}
 		return w.Exec(`INSERT INTO follower (record_id, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, id, person)
@@ -405,14 +412,20 @@ type Colleague struct {
 
 // Readers are the colleagues who may be told of what is written on a record, and the teams they are in.
 func (e *Engine) Readers(ctx context.Context, v *Viewer, object string, id int64, audience string) ([]Colleague, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
+		return nil, err
+	}
+	finds, err := e.finds(ctx, e.db, e.Catalog(), v)
+	if err != nil {
 		return nil, err
 	}
 	var all []Colleague
 	if err := Each(ctx, e.db, `SELECT id, name FROM _user WHERE gone_at IS NULL ORDER BY name`, nil, func(rows *sql.Rows) error {
 		var r Colleague
 		err := rows.Scan(&r.ID, &r.Name)
-		all = append(all, r)
+		if finds(r.ID) {
+			all = append(all, r)
+		}
 		return err
 	}); err != nil {
 		return nil, err

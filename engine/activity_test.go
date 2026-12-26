@@ -645,8 +645,11 @@ func TestTags(t *testing.T) {
 	refused(t, e.Tag(ctx, cy, "opportunity", deal, "Mine"), 404, "")
 	refused(t, e.Tag(ctx, vic, "account", acme, "Mine"), 403, "")
 	refused(t, e.Tag(ctx, ben, "account", acme, strings.Repeat("x", 41)), 400, "1 to 40")
-	if got := must(e.TagNames(ctx, cy, "r"))(t); len(got) != 1 || got[0].Name != "Rush" {
+	if got := must(e.TagNames(ctx, ben, "r"))(t); len(got) != 1 || got[0].Name != "Rush" {
 		t.Errorf("the tags that start with r: %v", got)
+	}
+	if got := must(e.TagNames(ctx, cy, "r"))(t); len(got) != 0 {
+		t.Errorf("Cy is offered the tag of Ben's deal: %v", got)
 	}
 	ok(t, e.Untag(ctx, ben, "account", acme, "vip"))
 	if got := must(e.Tags(ctx, ben, "account", acme))(t); len(got) != 0 {

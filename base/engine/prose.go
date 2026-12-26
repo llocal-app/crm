@@ -231,10 +231,14 @@ func (w *Work) namedIn(ch *Change, f *Field) error {
 	before, theirs := was.Mentions()
 	people = slices.DeleteFunc(people, func(id int64) bool { return slices.Contains(before, id) })
 	teams = slices.DeleteFunc(teams, func(id int64) bool { return slices.Contains(theirs, id) })
+	finds, err := w.e.finds(w.Ctx, w.Tx, w.C, w.V)
+	if err != nil {
+		return err
+	}
 	var none bool
 	if err := w.Tx.QueryRowContext(w.Ctx, fmt.Sprintf(`SELECT (SELECT count(*) FROM _user WHERE id IN (%s)) < ? OR (SELECT count(*) FROM _group WHERE id IN (%s)) < ?`, Ints(people), Ints(teams)), len(people), len(teams)).Scan(&none); err != nil {
 		return err
-	} else if none {
+	} else if none || slices.ContainsFunc(people, func(id int64) bool { return !finds(id) }) {
 		return RefusingOn(f.Name, i18n.T("talk.mention", "Mention someone who may open {app}."))
 	}
 	them, err := w.members(people, teams)

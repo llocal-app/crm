@@ -269,7 +269,7 @@ func (e *Engine) told(ctx context.Context, b *Bond, record int64) (lines, notes 
 }
 
 func (e *Engine) BoundTo(ctx context.Context, v *Viewer, object string, record int64) ([]Bound, error) {
-	if _, err := e.Get(ctx, v, object, record, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, record); err != nil {
 		return nil, err
 	}
 	out := []Bound{}

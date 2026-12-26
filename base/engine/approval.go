@@ -146,7 +146,7 @@ type Asked struct {
 }
 
 func (e *Engine) Pending(ctx context.Context, v *Viewer, object string, id int64) (*Asked, error) {
-	if _, err := e.Get(ctx, v, object, id, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, id); err != nil {
 		return nil, err
 	}
 	w := &Asked{}

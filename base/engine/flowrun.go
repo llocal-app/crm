@@ -128,13 +128,14 @@ func (e *Engine) reading(ctx context.Context, q Queryer, c *Catalog, r *flowRun)
 	return x, err
 }
 
-// acting is a flow at work. One kept to a place reads as itself still, whoever it acts as.
+// acting is a flow at work. One kept to a place reads as itself still, whoever it acts as. Its log is its keepers' to read, so where a
+// scope holds for everyone it reads no more than both may.
 func (e *Engine) acting(ctx context.Context, r *flowRun) (*exec, error) {
 	x, err := e.reading(ctx, e.db, e.Catalog(), r)
 	if err != nil {
 		return nil, err
 	}
-	var starter *Viewer
+	own, starter := x.V, (*Viewer)(nil)
 	if r.f.spec.AsPerson {
 		if starter, err = e.whoever(ctx, e.db, r.starter, r.came.By); err != nil && err != sql.ErrNoRows {
 			return nil, err
@@ -144,6 +145,9 @@ func (e *Engine) acting(ctx context.Context, r *flowRun) (*exec, error) {
 	}
 	if x.V, err = e.actor(ctx, e.db, r.f.spec, starter); !r.f.kept() {
 		x.reads = x.V
+		if starter != nil && len(e.forAll) > 0 {
+			x.reads = together(own, x.V)
+		}
 	}
 	return x, err
 }
@@ -265,9 +269,10 @@ func (w *Work) setOff(f *flow, record int64, b begun) (int64, error) {
 	return w.start(f.version, NullID(record), depth, b.by, b.once, b.changed, b.cause)
 }
 
-// wants is whether a flow starts for a record: one kept to a place only for what is there and its own viewer reads.
+// wants is whether a flow starts for a record: only for one its own viewer reads, and one kept to a place for what is there.
 func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
-	if !f.kept() && f.criteria == nil && len(f.spec.Match) == 0 {
+	reads := f.object != nil && (f.kept() || w.e.forAll[f.object.Name])
+	if !f.kept() && !reads && f.criteria == nil && len(f.spec.Match) == 0 {
 		return true, nil
 	}
 	if f.kept() && f.object != nil && !slices.Contains(f.spec.Within, w.e.flowPlaces.Of(f.object, b.values)) {
@@ -277,7 +282,7 @@ func (w *Work) wants(f *flow, record int64, b begun) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if f.kept() && f.object != nil {
+	if reads {
 		if row, err := d.row(w.Ctx, w.Tx, f.object, record); row == nil {
 			return false, turnedDown(err)
 		}
@@ -679,8 +684,9 @@ type exec struct {
 	again  int
 }
 
+// who is whom a flow reads as: nobody is asked where an Admin reads everything there is.
 func (x *exec) who() *Viewer {
-	if x.reads == nil || x.reads.Admin {
+	if x.reads == nil || x.reads.Admin && len(x.e.forAll) == 0 {
 		return nil
 	}
 	return x.reads

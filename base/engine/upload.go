@@ -47,7 +47,7 @@ var noUpload = Refusing(http.StatusNotFound, i18n.T("upload.none", "There’s no
 func (e *Engine) partOf(id string) string { return path.Join(e.App, id+".part") }
 
 func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, record int64, name string, size int64, mark string, draft bool) (*Upload, error) {
-	if _, err := e.Get(ctx, v, object, record, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, object, record); err != nil {
 		return nil, err
 	}
 	if size < 1 {
@@ -259,7 +259,7 @@ func (e *Engine) whole(ctx context.Context, v *Viewer, u *Upload) (*Upload, erro
 	if err != nil || u.File != nil {
 		return u, err
 	}
-	if _, err := e.Get(ctx, v, u.object, u.record, []string{"id"}); err != nil {
+	if err := e.IsRecord(ctx, v, u.object, u.record); err != nil {
 		return nil, err
 	}
 	part := e.partOf(u.ID)

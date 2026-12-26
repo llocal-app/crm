@@ -661,7 +661,7 @@ func (x *exporter) on(list string) (string, []any, error) {
 	if may == "1" {
 		return "", nil, nil
 	}
-	return fmt.Sprintf(" AND EXISTS (SELECT 1 FROM record vr WHERE vr.id IN (%s) AND (%s) IS 1)", list, may), x.e.Params(x.c, x.v), nil
+	return fmt.Sprintf(" AND EXISTS (SELECT 1 FROM record vr WHERE vr.id IN (%s) AND (%s) IS 1)", list, may), append(s.args, x.e.Params(x.c, x.v)...), nil
 }
 
 func (x *exporter) items() error {
@@ -675,6 +675,8 @@ func (x *exporter) items() error {
 	if err != nil {
 		return err
 	}
+	s := e.Select(c, x.v, c.ByName["record"], x.whole)
+	put := s.Whichever("r")
 	query := `SELECT i.id, i.conversation_id, i.kind, i.direction, i.occurred_at, coalesce(i.subject, c.subject), i.body, i.duration_seconds, i.outcome, i.created_by, i.created_at, i.updated_at, i.doc, c.audience, i.answers_id
 		FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id > :after AND ` + x.heard("c") + on + ` ORDER BY i.id LIMIT 500`
 	for after := int64(0); ; {
@@ -717,8 +719,8 @@ func (x *exporter) items() error {
 		}
 		held := map[int64][]string{}
 		err = Each(x.ctx, e.db, fmt.Sprintf(`SELECT l.conversation_id, l.record_id, r.object_id FROM conversation_link l JOIN record r ON r.id = l.record_id
-			WHERE l.conversation_id IN (%s) AND l.reason IN (%s) AND r.deleted_at IS NULL ORDER BY l.conversation_id, l.record_id`, Ints(slices.Compact(slices.Sorted(slices.Values(convs)))), reasons),
-			nil, func(rows *sql.Rows) error {
+			WHERE l.conversation_id IN (%s) AND l.reason IN (%s) AND r.deleted_at IS NULL AND (%s) IS 1 ORDER BY l.conversation_id, l.record_id`, Ints(slices.Compact(slices.Sorted(slices.Values(convs)))), reasons, put),
+			append(s.args, e.Params(c, x.v)...), func(rows *sql.Rows) error {
 				var conv, record, kind int64
 				if err := rows.Scan(&conv, &record, &kind); err != nil {
 					return err

@@ -66,7 +66,7 @@ func (a *api) logActivity(v *base.Viewer, r *http.Request) (any, error) {
 	if err := app.Sent(r, &in); err != nil {
 		return nil, err
 	}
-	if _, err := a.e.Catalog().Object(r.PathValue("object")); err != nil {
+	if err := a.e.IsRecord(r.Context(), v, r.PathValue("object"), app.ID(r)); err != nil {
 		return nil, err
 	}
 	in.Records = append([]int64{app.ID(r)}, in.AlsoOn...)
