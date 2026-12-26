@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
@@ -119,14 +120,16 @@ func (a *App) People(ctx context.Context) (n int, err error) {
 // away is how long someone is gone before what they open next is a visit of its own.
 const away = 4 * time.Hour
 
-func (a *App) visited(ctx context.Context, v *engine.Viewer, at time.Time) error {
-	if v == nil || v.ID == 0 || v.Through != "" {
-		return nil
+func (a *App) visited(v *engine.Viewer) {
+	if v.Self() == 0 || v.Through != "" {
+		return
 	}
-	_, err := a.DB.ExecContext(ctx, `INSERT INTO user_seen (user_id, first_at, last_at, came_at) VALUES (?1, ?2, ?2, ?2)
+	at := a.E.Now()
+	if _, err := a.DB.Exec(`INSERT INTO user_seen (user_id, first_at, last_at, came_at) VALUES (?1, ?2, ?2, ?2)
 		ON CONFLICT (user_id) DO UPDATE SET last_at = excluded.last_at, came_at = iif(last_at < ?3, excluded.came_at, coalesce(came_at, first_at)),
-		came_before_at = iif(last_at < ?3, coalesce(came_at, first_at), came_before_at)`, v.ID, at.UTC().Format(engine.Stamp), at.Add(-away).UTC().Format(engine.Stamp))
-	return err
+		came_before_at = iif(last_at < ?3, coalesce(came_at, first_at), came_before_at)`, v.ID, at.UTC().Format(engine.Stamp), at.Add(-away).UTC().Format(engine.Stamp)); err != nil {
+		log.Printf("writing down a visit: %v", err)
+	}
 }
 
 func (a *App) colleagues(ctx context.Context, typed string) ([]Place, error) {

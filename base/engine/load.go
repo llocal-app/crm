@@ -2233,7 +2233,7 @@ func (l *loader) file(ctx context.Context, om *ObjectMap, b filer, s *staged) er
 		if err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{o.Name, on})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: on})
 		if err := w.Exec(`UPDATE file SET created_by = ?, source_owner_id = ?, created_at = ? WHERE id = ?`, NullID(author), NullID(waits), got.At, got.ID); err != nil {
 			return err
 		}

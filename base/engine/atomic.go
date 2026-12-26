@@ -74,7 +74,7 @@ func (e *Engine) Recast(ctx context.Context, v *Viewer, object string, id int64,
 		}
 		w.touch(o, row)
 		w.touch(into, row)
-		w.Events = append(w.Events, Event{o.Name, id}, Event{into.Name, id})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: id}, Event{Object: into.Name, ID: id})
 		return w.Exec(`INSERT INTO field_history (record_id, event, changed_at, changed_by, through) VALUES (?, 'converted', ?, ?, ?)`, id, w.Now, w.Me(), w.Through())
 	})
 }
@@ -105,7 +105,7 @@ func (e *Engine) Repoint(ctx context.Context, v *Viewer, object string, from int
 				}
 			}
 		}
-		w.Events = append(w.Events, Event{o.Name, from}, Event{other.Name, into}, Event{Object: o.Name})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: from}, Event{Object: other.Name, ID: into}, Event{Object: o.Name})
 		return w.Exec(`INSERT INTO field_history (record_id, event, new_value, changed_at, changed_by, through) VALUES (?, 'converted', ?, ?, ?, ?)`,
 			from, into, w.Now, w.Me(), w.Through())
 	})

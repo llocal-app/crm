@@ -11,10 +11,7 @@ import (
 )
 
 func (a *App) workRoutes(on shared) {
-	on.Post("/api/work", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
-		if err := a.visited(r.Context(), v, a.E.Now()); err != nil {
-			return nil, err
-		}
+	on.Post("/api/work", a.As(func(_ *engine.Viewer, r *http.Request) (any, error) {
 		// A page that closes part-way would leave the job leased, and nobody could go on with it for minutes.
 		more, err := a.E.Work(context.WithoutCancel(r.Context()))
 		return map[string]bool{"more": more}, err

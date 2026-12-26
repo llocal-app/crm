@@ -131,7 +131,7 @@ func (w *Work) hold(ch *Change, input map[string]any, f *flow) (bool, error) {
 		}
 	}
 	w.held = append(w.held, fmt.Sprintf("Sent to %s to approve.", whom))
-	w.Events = append(w.Events, Event{ch.Object.Name, ch.ID})
+	w.Events = append(w.Events, Event{Object: ch.Object.Name, ID: ch.ID})
 	return true, nil
 }
 

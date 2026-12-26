@@ -138,6 +138,8 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	a.Home, a.Checklist = a.home, a.steps
 	a.Live = newHub(a.Viewer, e.Sees)
 	a.Live.rights = e.Rights
+	a.Live.visits = a.visited
+	e.Due = func(at time.Time) { a.Live.Due(at.Sub(e.Now())) }
 	e.People, e.Data, e.URL, e.Changed = a.person, k.Files, os.Getenv("LLOCAL_URL"), a.Live.publish
 	e.Title, e.Hosts = s.Title, s.hosts()
 	e.Siblings, e.LinkRoles = host{k}, rec.LinkRoles

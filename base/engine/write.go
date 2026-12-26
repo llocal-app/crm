@@ -644,7 +644,7 @@ func (w *Work) settle(ch *Change) error {
 	}
 	w.touched = append(w.touched, ch)
 	w.touch(o, ch.Old, ch.Values)
-	w.Events = append(w.Events, Event{o.Name, ch.ID})
+	w.Events = append(w.Events, Event{Object: o.Name, ID: ch.ID})
 	return nil
 }
 
@@ -736,7 +736,7 @@ func (w *Work) rollUp() error {
 			if err := w.Exec(query, args...); err != nil {
 				return err
 			}
-			w.Events = append(w.Events, Event{o.Name, st.parent})
+			w.Events = append(w.Events, Event{Object: o.Name, ID: st.parent})
 			if len(o.rollups) == 0 {
 				continue
 			}
@@ -885,7 +885,7 @@ func (w *Work) Delete(object string, id int64) error {
 	if o.Kind == "detail" {
 		if parent, ok := old[o.parent.Name].(int64); ok {
 			if kind, _ := w.Kind(parent); kind != nil {
-				w.Events = append(w.Events, Event{kind.Name, parent})
+				w.Events = append(w.Events, Event{Object: kind.Name, ID: parent})
 			}
 		}
 		w.Events = append(w.Events, Event{Object: o.Name})
@@ -941,7 +941,7 @@ func (w *Work) Delete(object string, id int64) error {
 		}
 		level = next
 	}
-	w.Events = append(w.Events, Event{o.Name, id})
+	w.Events = append(w.Events, Event{Object: o.Name, ID: id})
 	if err := w.relayGone(id); err != nil {
 		return err
 	}
@@ -1000,7 +1000,7 @@ func (e *Engine) Restore(ctx context.Context, v *Viewer, id int64) error {
 					return err
 				}
 				back[w.C.ByID[kind]] = append(back[w.C.ByID[kind]], one)
-				w.Events = append(w.Events, Event{w.C.ByID[kind].Name, one})
+				w.Events = append(w.Events, Event{Object: w.C.ByID[kind].Name, ID: one})
 				return nil
 			})
 		if err != nil {

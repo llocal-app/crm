@@ -105,6 +105,10 @@ func (a *App) accessSettings(v *engine.Viewer, r *http.Request) (any, error) {
 		if m.GoneAt != nil {
 			gone = append(gone, m.ID)
 		}
+		if a.Live.listening(m.ID) {
+			now := a.E.Stamp()
+			m.Seen = &now
+		}
 		people = append(people, m)
 	}
 	if err := rows.Err(); err != nil {

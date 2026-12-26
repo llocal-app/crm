@@ -133,7 +133,7 @@ func (w *Work) Rank(object string, ids []int64, beside Beside) error {
 		if err := w.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE id = ?`, table, column), key, move[i].id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{o.Name, move[i].id})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: move[i].id})
 	}
 	if !long {
 		return nil

@@ -16,11 +16,11 @@ func (a *App) presenceRoutes(on shared) {
 
 var typed = regexp.MustCompile(`^[a-z_]{0,20}$`)
 
-// A page says it is there every 20 seconds.
+// A page says what it has open once: its stream says the rest.
 func (a *App) presence(v *engine.Viewer, r *http.Request) (any, error) {
-	at := engine.Event{Object: r.PathValue("object"), ID: ID(r)}
+	at, page := engine.Event{Object: r.PathValue("object"), ID: ID(r)}, r.URL.Query().Get("page")
 	if r.Method == http.MethodDelete {
-		a.Live.Leave(at, v.ID)
+		a.Live.Leave(at, v.ID, page)
 		return nil, nil
 	}
 	if _, err := a.E.Get(r.Context(), v, at.Object, at.ID, []string{"id"}); err != nil {
@@ -38,6 +38,6 @@ func (a *App) presence(v *engine.Viewer, r *http.Request) (any, error) {
 	if !typed.MatchString(in.Typing) {
 		return nil, engine.RefusingOn("typing", i18n.T("presence.typing", "What you are writing is one short word, like note, or nothing."))
 	}
-	a.Live.Arrive(at, v, in.Typing)
+	a.Live.Arrive(at, v.ID, page, in.Typing)
 	return nil, nil
 }

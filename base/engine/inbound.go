@@ -278,7 +278,7 @@ func (e *Engine) InboundLog(ctx context.Context, v *Viewer, id, before int64, li
 		var kind int64
 		var name string
 		if e.db.QueryRowContext(ctx, `SELECT object_id, name FROM record WHERE id = ?`, *a.Record).Scan(&kind, &name) == nil && c.ByID[kind] != nil {
-			if o := c.ByID[kind]; e.Sees(ctx, v, Event{o.Name, *a.Record}) {
+			if o := c.ByID[kind]; e.Sees(ctx, v, Event{Object: o.Name, ID: *a.Record}) {
 				a.Object, a.Name = o.Name, e.Called(v, o, name)
 			}
 		}

@@ -566,7 +566,7 @@ func doAsk(d *Doing) error {
 			return err
 		}
 	}
-	w.Events = append(w.Events, Event{d.on.Name, d.id})
+	w.Events = append(w.Events, Event{Object: d.on.Name, ID: d.id})
 	d.out.asked = true
 	return nil
 }

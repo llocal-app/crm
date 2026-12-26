@@ -222,7 +222,7 @@ func (d *Doing) recipients() (to []string, err error) {
 		if err != nil {
 			return nil, err
 		}
-		if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})) {
+		if email := d.Name(`SELECT email FROM _user WHERE id = ?`, p); EmailForm.MatchString(email) && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{Object: d.on.Name, ID: d.id})) {
 			to = append(to, email)
 		}
 	}
@@ -294,7 +294,7 @@ func (d *Doing) mayReach(person int64, address string) (bool, error) {
 		return d.e.onList(d.Ctx, d.Q, address)
 	}
 	them, err := d.e.People(d.Ctx, person)
-	return err == nil && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{d.on.Name, d.id})), err
+	return err == nil && (d.id == 0 || d.e.Sees(d.Ctx, them, Event{Object: d.on.Name, ID: d.id})), err
 }
 
 func doLog(d *Doing) (err error) {
@@ -322,7 +322,7 @@ func doWatch(d *Doing) error {
 		v, err := d.e.People(d.Ctx, p)
 		if err != nil {
 			return err
-		} else if watching && !d.e.Sees(d.Ctx, v, Event{d.on.Name, d.id}) {
+		} else if watching && !d.e.Sees(d.Ctx, v, Event{Object: d.on.Name, ID: d.id}) {
 			continue
 		}
 		if named = append(named, v.Name); d.Dry {
@@ -367,6 +367,6 @@ func (w *Work) tie(from, to int64, as, event string) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil
 	}
-	w.Events = append(w.Events, Event{o.Name, from})
+	w.Events = append(w.Events, Event{Object: o.Name, ID: from})
 	return w.StartFlows(event, o, from, "", map[string]any{"event": event, "linked": to, "as": as}, nil, nil)
 }

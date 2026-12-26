@@ -127,7 +127,7 @@ func (e *Engine) Approvals(ctx context.Context, v *Viewer) ([]Approval, error) {
 	})
 	yours := []Approval{}
 	for i, a := range out {
-		sees := err == nil && e.Sees(ctx, v, Event{a.Object, a.Record})
+		sees := err == nil && e.Sees(ctx, v, Event{Object: a.Object, ID: a.Record})
 		if err != nil || !sees && e.scoped[a.Object] != nil {
 			continue
 		} else if a.Name = e.Called(v, c.ByName[a.Object], a.Name); !sees {
@@ -210,7 +210,7 @@ func (e *Engine) Decide(ctx context.Context, v *Viewer, id int64, approve bool, 
 			record, answer, said, w.Now, v.ID, w.Through()); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{o.Name, record})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: record})
 		if kind.Valid {
 			if err := w.hush("?", fmt.Sprint("approval:", id)); err != nil {
 				return err
@@ -300,7 +300,7 @@ func (w *Work) Unask(kind string, record int64, whom ...int64) error {
 func (w *Work) hush(questions string, args ...any) error {
 	rung, err := w.IDs(`DELETE FROM notification WHERE kind = 'approval' AND once IN (`+questions+`) RETURNING user_id`, args...)
 	for _, user := range rung {
-		w.Events = append(w.Events, Event{"notification", user})
+		w.Events = append(w.Events, Event{Object: "notification", ID: user})
 	}
 	return err
 }

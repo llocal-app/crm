@@ -262,7 +262,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	w.Events = append(w.Events, Event{"activity", item})
+	w.Events = append(w.Events, Event{Object: "activity", ID: item})
 	return item, nil
 }
 
@@ -454,7 +454,7 @@ func (e *Engine) ChangeActivity(ctx context.Context, v *Viewer, id int64, change
 		if err := w.found(id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"activity", id})
+		w.Events = append(w.Events, Event{Object: "activity", ID: id})
 		return w.spokenOf(s)
 	})
 }
@@ -507,7 +507,7 @@ func (e *Engine) React(ctx context.Context, v *Viewer, id int64, emoji string, o
 		} else if err := w.spokenOn(id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"activity", id})
+		w.Events = append(w.Events, Event{Object: "activity", ID: id})
 		if on {
 			return w.Exec(`INSERT INTO item_reaction (item_id, emoji, user_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, id, emoji, v.ID, w.Now)
 		}
@@ -547,12 +547,12 @@ func (e *Engine) DeleteActivity(ctx context.Context, v *Viewer, id int64) error 
 				told.Close()
 				return err
 			}
-			w.Events = append(w.Events, Event{"notification", user})
+			w.Events = append(w.Events, Event{Object: "notification", ID: user})
 		}
 		if err := cmp.Or(told.Err(), told.Close()); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{"activity", id})
+		w.Events = append(w.Events, Event{Object: "activity", ID: id})
 		if err := w.Exec(`DELETE FROM item WHERE id = ?`, id); err != nil {
 			return err
 		}

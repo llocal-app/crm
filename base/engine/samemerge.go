@@ -377,7 +377,7 @@ func (w *Work) merge(o *Object, keep, lose int64, values map[string]any, plan bo
 			}
 		}
 	}
-	w.Events = append(w.Events, Event{o.Name, keep}, Event{o.Name, lose}, Event{Object: o.Name}, Event{Object: "same"})
+	w.Events = append(w.Events, Event{Object: o.Name, ID: keep}, Event{Object: o.Name, ID: lose}, Event{Object: o.Name}, Event{Object: "same"})
 	return merge, nil
 }
 
@@ -751,7 +751,7 @@ func (e *Engine) SameUndo(ctx context.Context, v *Viewer, id int64) (*Unmerged, 
 		if err := w.Exec(`DELETE FROM notification WHERE once = ?`, fmt.Sprint("merge:", id)); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{o.Name, keep.Int64}, Event{o.Name, lose.Int64}, Event{Object: o.Name}, Event{Object: "same"}, Event{Object: "notification"})
+		w.Events = append(w.Events, Event{Object: o.Name, ID: keep.Int64}, Event{Object: o.Name, ID: lose.Int64}, Event{Object: o.Name}, Event{Object: "same"}, Event{Object: "notification"})
 		return w.Exec(`UPDATE same_merge SET undone_at = ?, undone_by = ? WHERE id = ?`, w.Now, w.Me(), id)
 	})
 	return out, err

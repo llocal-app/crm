@@ -18,6 +18,7 @@ type registry struct {
 	jobs     map[string]func(context.Context, *Job) error
 	jobWords map[string]string
 	standing []string
+	falls    map[string]string
 	notices  notices
 	flowRegistry
 	vendors      []*Vendor
@@ -89,7 +90,7 @@ func (e *Engine) Unsaid(object, field string, means func(Value) string) {
 
 func newRegistry() registry {
 	return registry{
-		hooks: map[string]*hooks{}, jobs: map[string]func(context.Context, *Job) error{}, jobWords: maps.Clone(jobWords),
+		hooks: map[string]*hooks{}, jobs: map[string]func(context.Context, *Job) error{}, falls: map[string]string{}, jobWords: maps.Clone(jobWords),
 		notices:      notices{words: maps.Clone(noticeWords), untold: map[string]bool{}, own: map[string]bool{}, wording: map[string]func(*Work, *Letter) error{}},
 		flowRegistry: newFlowRegistry(), words: importWords(),
 		talk: notes(), traits: map[string]Trait{}, alikes: map[string]Alike{}, ownDomain: func(context.Context, Queryer, string) bool { return false }, landings: map[string]Landing{},

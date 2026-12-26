@@ -160,7 +160,7 @@ func (e *Engine) naming(ctx context.Context, v *Viewer) func(id int64) (object, 
 			return "", ""
 		}
 		o := c.ByID[kind]
-		if name = e.Called(v, o, name); !e.Sees(ctx, v, Event{o.Name, id}) {
+		if name = e.Called(v, o, name); !e.Sees(ctx, v, Event{Object: o.Name, ID: id}) {
 			name = ""
 		}
 		names[id] = [2]string{o.Name, name}

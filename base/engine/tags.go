@@ -26,7 +26,7 @@ func (e *Engine) Tag(ctx context.Context, v *Viewer, object string, id int64, na
 		if err := w.Exec(`INSERT INTO tag (name) VALUES (?) ON CONFLICT (name) DO NOTHING`, name); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{object, id})
+		w.Events = append(w.Events, Event{Object: object, ID: id})
 		return w.Exec(`INSERT INTO record_tag (record_id, tag_id) SELECT ?, id FROM tag WHERE name = ? ON CONFLICT DO NOTHING`, id, name)
 	})
 }
@@ -36,7 +36,7 @@ func (e *Engine) Untag(ctx context.Context, v *Viewer, object string, id int64, 
 		if _, _, err := w.Mine(object, id); err != nil {
 			return err
 		}
-		w.Events = append(w.Events, Event{object, id})
+		w.Events = append(w.Events, Event{Object: object, ID: id})
 		return w.Exec(`DELETE FROM record_tag WHERE record_id = ? AND tag_id = (SELECT id FROM tag WHERE name = ?)`, id, name)
 	})
 }

@@ -193,8 +193,10 @@ func keptToATeam(t *testing.T, reply bool) {
 			page, _ := e.ItemPage(ctx, v, item)
 			return strings.ReplaceAll(page, "/o/boat", "keel")
 		},
-		"live pages": func(v *Viewer) string { return map[bool]string{true: "keel"}[e.Sees(ctx, v, Event{"activity", item})] },
-		"an export":  func(v *Viewer) string { return exported(t, e, v) },
+		"live pages": func(v *Viewer) string {
+			return map[bool]string{true: "keel"}[e.Sees(ctx, v, Event{Object: "activity", ID: item})]
+		},
+		"an export": func(v *Viewer) string { return exported(t, e, v) },
 		"its files": func(v *Viewer) string {
 			files, _ := e.Files(ctx, v, "boat", boat)
 			return strings.ReplaceAll(asJSON(files), "rot.png", "keel")
