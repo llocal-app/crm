@@ -567,7 +567,7 @@ func (x *exporter) then(o *Object, f *Field, held string) string {
 		return ""
 	case f.Type == "rich_text":
 		doc := rich.Stored(held)
-		called, err := names(x.ctx, x.e.db, doc)
+		called, err := x.e.NamesFor(x.ctx, x.v, doc)
 		if err != nil {
 			return ""
 		}
@@ -708,7 +708,7 @@ func (x *exporter) items() error {
 			return nil
 		})
 		if err == nil {
-			err = e.shownRich(x.ctx, e.db, x.v.InMarkdown(), docs, "body")
+			err = e.shownRich(x.ctx, x.v.InMarkdown(), docs, "body")
 		}
 		if err != nil {
 			return err
@@ -776,7 +776,7 @@ func (x *exporter) files(sheets bool) error {
 	if err != nil {
 		return err
 	}
-	query := `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.item_id, f.created_by, f.created_at FROM file f JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
+	query := `SELECT f.id, f.name, f.sha256, f.record_id, r.object_id, f.item_id, f.created_by, f.created_at, p.file_id IS NOT NULL FROM file f LEFT JOIN picture p ON p.file_id = f.id JOIN record r ON r.id = f.record_id AND r.deleted_at IS NULL
 		WHERE f.id > :after AND f.is_draft = 0 AND (f.item_id IS NULL OR (SELECT ` + x.heard("fc") + ` FROM item fi JOIN conversation fc ON fc.id = fi.conversation_id WHERE fi.id = f.item_id))` + on + ` ORDER BY f.id LIMIT 200`
 	pass := func(do func(l bundle.Line, sha string) error) error {
 		for after := int64(0); ; {
@@ -787,14 +787,19 @@ func (x *exporter) files(sheets bool) error {
 				var item sql.NullInt64
 				var name, sha, at string
 				var by any
-				if err := rows.Scan(&after, &name, &sha, &record, &kind, &item, &by, &at); err != nil {
+				var seen bool
+				if err := rows.Scan(&after, &name, &sha, &record, &kind, &item, &by, &at, &seen); err != nil {
 					return err
 				}
 				ref := x.c.ByID[kind].Name + ":" + fmt.Sprint(record)
 				if item.Valid {
 					ref = "activity:" + fmt.Sprint(item.Int64)
 				}
-				page, sums = append(page, bundle.Line{ID: fmt.Sprint(after), Fields: map[string]any{"name": name}, Refs: map[string]string{"on": ref}, File: path.Join("files", fmt.Sprint(after), name), CreatedBy: x.person(by), CreatedAt: at}), append(sums, sha)
+				fields := map[string]any{"name": name}
+				if seen && !sheets {
+					fields["_picture"] = after
+				}
+				page, sums = append(page, bundle.Line{ID: fmt.Sprint(after), Fields: fields, Refs: map[string]string{"on": ref}, File: path.Join("files", fmt.Sprint(after), name), CreatedBy: x.person(by), CreatedAt: at}), append(sums, sha)
 				return nil
 			})
 			if err != nil || len(page) == 0 {
@@ -825,6 +830,11 @@ func (x *exporter) files(sheets bool) error {
 	}
 	err = pass(func(l bundle.Line, _ string) error {
 		so.Count++
+		if id, seen := l.Fields["_picture"].(int64); seen {
+			if l.Fields["_picture"], err = x.e.pictureOf(x.ctx, id); err != nil {
+				return err
+			}
+		}
 		return x.out.line(so, l)
 	})
 	x.m.Objects = append(x.m.Objects, so)

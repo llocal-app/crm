@@ -344,3 +344,74 @@ func TestReplies(t *testing.T) {
 func first[T any](v T, _ error) T { return v }
 
 func second[T any](_ T, err error) error { return err }
+
+// Bo sees no berth but the open one. What a note or a field says of the other is only what kind of thing it is.
+func TestARecordMentioned(t *testing.T) {
+	t.Parallel()
+	e, ctx := newApp(t)(logged(), func(e *Engine) {
+		e.Trait("berth", Trait{Sign: "#"})
+		e.Scope("berth", func(s *Select, rec string, _ Act) string {
+			if s.Viewer().ID == 1 {
+				return ""
+			}
+			return fmt.Sprintf("%s.name LIKE 'open%%'", rec)
+		})
+	}), context.Background()
+	ada, _ := e.People(ctx, 1)
+	bo, _ := e.People(ctx, 2)
+	open := first(e.Create(ctx, ada, "berth", map[string]any{"name": "open-water"}))
+	shut := first(e.Create(ctx, ada, "berth", map[string]any{"name": "takeover"}))
+	boat := first(e.Create(ctx, ada, "boat", map[string]any{"name": "Tern", "length": 8, "log": fmt.Sprintf("Moved to [x](mention:record-%d)", shut)}))
+	item, err := e.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(fmt.Sprintf("Ask in [#open](mention:record-%d) or [#x](mention:record-%d), not [#y](mention:record-9999)", open, shut))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	roads := map[string]func(v *Viewer) string{
+		"the timeline of an agent": func(v *Viewer) string {
+			as := *v
+			as.Through = "Helper"
+			return Str(first(e.Timeline(ctx, &as, "boat", boat, []string{"note"}, "", 0)).Past[0]["body"])
+		},
+		"a field, to an agent": func(v *Viewer) string {
+			as := *v
+			as.Through = "Helper"
+			return Str(first(e.Get(ctx, &as, "boat", boat, []string{"log"}))["log"])
+		},
+		"search":      func(v *Viewer) string { return first(e.Find(ctx, v, "ask", "", false, 20))[0].Said.Excerpt },
+		"what is new": func(v *Viewer) string { return first(e.saidLately(ctx, v, map[int64]Hit{boat: {}}, 0))[0].Said },
+		"names": func(v *Viewer) string {
+			return asJSON(first(e.Names(ctx, v, []string{fmt.Sprint("record-", open), fmt.Sprint("record-", shut), "record-9999"})))
+		},
+		"found by its name": func(v *Viewer) string {
+			return fmt.Sprint(len(first(e.Find(ctx, v, "ask open", "", false, 20))), len(first(e.Find(ctx, v, "takeov", "boat", false, 20))))
+		},
+	}
+	read := func(what string, v *Viewer, name, hidden, found string) {
+		t.Helper()
+		for road, want := range map[string]string{
+			"the timeline of an agent": fmt.Sprintf("Ask in [#open-water](mention:record-%d) or [%s](mention:record-%d), not [something deleted](mention:record-9999)", open, name, shut),
+			"a field, to an agent":     fmt.Sprintf("Moved to [%s](mention:record-%d)", name, shut),
+			"search":                   "Ask in #open-water or " + name + ", not something deleted",
+			"what is new":              "Ask in #open-water or " + name + ", not something deleted",
+			"names":                    fmt.Sprintf(`{"record-%d":{"name":"#open-water","link":"/o/berth/%d"},"record-%d":%s}`, open, open, shut, hidden),
+			"found by its name":        found,
+		} {
+			if got := roads[road](v); got != want {
+				t.Errorf("%s, %s, reads\n %s\nnot %s", what, road, got, want)
+			}
+		}
+	}
+	read("Ada", ada, "#takeover", fmt.Sprintf(`{"name":"#takeover","link":"/o/berth/%d"}`, shut), "1 1")
+	read("Bo", bo, "a private berth", `{"name":"","kind":"Berth"}`, "1 0")
+	if err := e.Update(ctx, ada, "berth", shut, map[string]any{"name": "Merger"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	read("Ada, once it is renamed", ada, "#Merger", fmt.Sprintf(`{"name":"#Merger","link":"/o/berth/%d"}`, shut), "1 0")
+	var kept string
+	if err := e.db.QueryRow(`SELECT body || doc FROM item WHERE id = ?`, item).Scan(&kept); err != nil || strings.Contains(kept, "takeover") || strings.Contains(kept, "open") || !strings.Contains(kept, "Ask in #berth or #berth") {
+		t.Errorf("it is kept as %s, %v", kept, err)
+	}
+	if out := exported(t, e, ada); !strings.Contains(out, fmt.Sprintf(`or [#Merger](mention:record-%d)`, shut)) {
+		t.Error("an export lacks it")
+	}
+}

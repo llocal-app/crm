@@ -1,25 +1,12 @@
-import { readFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
 import { devices, expect, Locator, Page, test } from '@playwright/test';
+import { open, stands, words } from './box/open';
 import { frozen, phone, shot } from './kit';
 
 // The box where a message is written a line at a time, on a page of its own (e2e/box, `ng build box`).
 frozen();
 test.use({ userAgent: async ({}, use, info) => use(info.project.name === 'p390' ? devices['Pixel 7'].userAgent : undefined) });
 
-const kinds: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const words = (page: Page) => page.getByRole('textbox', { name: /^Message #/ });
 const mod = 'ControlOrMeta';
-
-async function open(page: Page, { query = '', parts = Promise.resolve() } = {}) {
-  await page.route('**/box/**', async r => {
-    const name = new URL(r.request().url()).pathname.slice(5) || 'index.html';
-    if (name.startsWith('chunk-')) await parts;
-    await r.fulfill({ body: await readFile(join('dist/box', name)), contentType: kinds[extname(name)] });
-  });
-  await page.goto(`/box/${query}`);
-}
-const stands = (page: Page) => expect(page.locator('.ln:not(.early)')).toBeVisible();
 
 /** A document in a line: <p>a<br>b</p>. */
 const drawn = (page: Page) => page.evaluate(() => {

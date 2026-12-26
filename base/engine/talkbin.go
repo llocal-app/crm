@@ -231,9 +231,7 @@ func (e *Engine) RestoreActivity(ctx context.Context, v *Viewer, id int64) error
 				}
 				return w.spoke(id, body)
 			},
-			func() error {
-				return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, id)
-			},
+			func() error { return w.found(id) },
 			func() error {
 				return w.Exec(`UPDATE conversation SET item_count = (SELECT count(*) FROM item WHERE conversation_id = ?1) WHERE id = ?1`, conversation)
 			},

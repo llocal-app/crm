@@ -6,11 +6,11 @@ import { Read } from './read';
 import { Write } from './write';
 
 export interface Person { id: number; name: string; team?: boolean }
-export interface Around { put?: (file: File) => Promise<Put>; people?: () => Promise<Person[]> }
+export interface Around { put?: (file: File, whole?: boolean) => Promise<Put>; people?: () => Promise<Person[]> }
 
 @Component({
   selector: 'app-editor',
-  styleUrls: ['./read.css', './editor.css'],
+  styleUrls: ['./read.css', './editor.css', '../emoji/emoji.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [Read, Write],
   host: { class: 'ed', '[class.invalid]': 'invalid()', '[attr.autofocus]': "first() ? '' : null" },

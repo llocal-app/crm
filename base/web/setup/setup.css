@@ -662,6 +662,7 @@ button.chip:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .co{display:grid;gap:var(--space-4);padding:var(--space-5) var(--pad)}
 .co .field-label,.co label{min-height:20px}
 .co-now{color:var(--ink-soft)}
+.co-sw{display:flex;align-items:center;justify-content:space-between;cursor:pointer}
 .co-all{display:inline-flex;align-items:center;min-height:44px;margin-block:-12px;margin-inline-start:14px;color:var(--accent-ink);font-weight:var(--weight-strong)}
 .co-logo{display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap}
 .co-mark{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;background:var(--wash);overflow:hidden;flex:none}

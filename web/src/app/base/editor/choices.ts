@@ -6,12 +6,13 @@ import { t } from '../i18n';
 import type { Meaning } from '../marks/marks';
 import { Panel, panels } from './doc';
 import { around, asList, asText, within } from './keys';
+import { picked } from './paste';
 import { panelGlyphs } from './read';
 import { schema } from './schema';
 
 const { nodes } = schema;
 
-export interface Choice { key: string; label: string; glyph?: Meaning; person?: string; team?: boolean; emoji?: string; typed?: string; also?: string; on?: boolean; run?: Command; ask?: '@' | ':' | 'file' | 'link' }
+export interface Choice { key: string; label: string; glyph?: Meaning; person?: string; team?: boolean; emoji?: string; typed?: string; also?: string; on?: boolean; run?: Command; ask?: '@' | ':' | 'file' | 'link' | 'whole' }
 export interface Corner { at: HTMLElement; label: string; glyph?: Meaning; choices: Choice[] }
 
 export const panelNames: Record<Panel, () => string> = {
@@ -61,15 +62,15 @@ export function toInsert(q: string, files: boolean): Choice[] {
 const languages = ['', 'bash', 'c', 'c#', 'c++', 'css', 'diff', 'go', 'html', 'java', 'javascript', 'json', 'kotlin', 'markdown', 'php', 'python', 'ruby', 'rust', 'sql', 'swift', 'typescript', 'xml', 'yaml'];
 
 export function toChange(state: EditorState, dom: (pos: number) => HTMLElement | undefined): Corner | undefined {
-  const on = around(state, type => ['table', 'panel', 'codeBlock'].includes(type.name)), picked = state.selection instanceof NodeSelection && state.selection.node.type === nodes['media'] ? state.selection : undefined;
-  const pos = picked?.from ?? on?.pos, node = picked?.node ?? on?.node, at = pos === undefined ? undefined : dom(pos);
+  const on = around(state, type => ['table', 'panel', 'codeBlock'].includes(type.name)), chosen = state.selection instanceof NodeSelection && state.selection.node.type === nodes['media'] ? state.selection : undefined;
+  const pos = chosen?.from ?? on?.pos, node = chosen?.node ?? on?.node, at = pos === undefined ? undefined : dom(pos);
   if (!node || !at) return undefined;
   const set = (attrs: Record<string, unknown>): Command => (s, dispatch) => { dispatch?.(s.tr.setNodeMarkup(pos!, null, { ...node.attrs, ...attrs })); return true; };
   const remove: Choice = { key: 'remove', label: t('common.delete', 'Delete'), glyph: 'delete', run: (s, dispatch) => { dispatch?.(s.tr.delete(pos!, pos! + node.nodeSize)); return true; } };
   switch (node.type.name) {
     case 'media': return {
       at, label: t('editor.size', 'Size'), glyph: 'adjust',
-      choices: [...([[240, t('editor.small', 'Small')], [480, t('editor.medium', 'Medium')], [0, t('editor.full', 'Its own size')]] as const).map(([width, label]) => ({ key: `w${width}`, label, on: node.attrs['width'] === width, run: set({ width }) })), remove],
+      choices: [...([[240, t('editor.small', 'Small')], [480, t('editor.medium', 'Medium')], [0, t('editor.full', 'Its own size')]] as const).map(([width, label]) => ({ key: `w${width}`, label, on: node.attrs['width'] === width, run: set({ width }) })), ...(picked.has(node.attrs['file']) ? [{ key: 'whole', label: t('line.whole', 'Send original'), glyph: 'picture', ask: 'whole' } as Choice] : []), remove],
     };
     case 'panel': return { at, label: panelNames[node.attrs['kind'] as Panel](), glyph: panelGlyphs[node.attrs['kind'] as Panel], choices: [...panels.map(kind => ({ key: kind, label: panelNames[kind](), glyph: panelGlyphs[kind], on: node.attrs['kind'] === kind, run: set({ kind }) })), remove] };
     case 'codeBlock': {

@@ -187,11 +187,20 @@ func (l *loader) waits(w *Work, record int64, people map[*Field]int64) error {
 	return nil
 }
 
-var foreign = regexp.MustCompile(`\[@((?:[^\]\\]|\\.)*)\]\(mention:([^)\s]*)\)|(!?)\[((?:[^\]\\]|\\.)*)\]\(file:([^)?\s]+)([^)]*)\)`)
+var foreign = regexp.MustCompile(`\[@((?:[^\]\\]|\\.)*)\]\(mention:([^)\s]*)\)|(!?)\[((?:[^\]\\]|\\.)*)\]\(file:([^)?\s]+)([^)]*)\)|\[((?:[^\]\\]|\\.)*)\]\(mention:record-(\d+)\)`)
 
 func (l *loader) prose(ctx context.Context, q Queryer, text string, filled bool) string {
 	return foreign.ReplaceAllStringFunc(text, func(m string) string {
 		part := foreign.FindStringSubmatch(m)
+		if record := part[8]; record != "" {
+			for _, om := range l.order {
+				var here int64
+				if om.To != "file" && om.To != "activity" && l.stage.QueryRowContext(ctx, `SELECT record_id FROM import_row WHERE source_object = ? AND source_id = ? AND state IN ('made', 'updated', 'unchanged', 'merged')`, om.Source, record).Scan(&here) == nil && here != 0 {
+					return fmt.Sprintf("[%s](mention:record-%d)", part[7], here)
+				}
+			}
+			return part[7]
+		}
 		if !strings.HasPrefix(m, "[@") {
 			if file := int64(0); filled {
 				l.stage.QueryRowContext(ctx, `SELECT coalesce(record_id, 0) FROM import_row WHERE source_object = ? AND source_id = ? AND state IN ('made', 'unchanged')`, l.files(), part[5]).Scan(&file)
@@ -240,7 +249,7 @@ func (l *loader) filled(ctx context.Context, om *ObjectMap, rows []staged) error
 			for _, fm := range om.Fields {
 				text := TextOf(s.line.Fields[fm.Source])
 				f := target(l.c, om.To, fm.To)
-				if f == nil || !strings.Contains(text, "](file:") || s.state == "updated" && om.To != "activity" && changed[f.Name] == nil {
+				if f == nil || !strings.Contains(text, "](file:") && !strings.Contains(text, "](mention:record-") || s.state == "updated" && om.To != "activity" && changed[f.Name] == nil {
 					continue
 				}
 				words, err := w.Reads(Prose(l.prose(w.Ctx, w.Tx, text, true)))

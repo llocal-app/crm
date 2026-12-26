@@ -87,6 +87,7 @@ var seen = []Seen{
 	{Route: "/api/setup/jobs", Page: "/setup/work"},
 	{Route: "/api/setup/export", Page: "/setup/export"},
 	{Route: "/api/me/settings", Page: "/"},
+	{Route: "/api/emoji", Page: "/"},
 	{Route: "/api/work", Page: "/"},
 }
 

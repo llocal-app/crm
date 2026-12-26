@@ -59,6 +59,7 @@ func (e *Engine) SetupTables(tables ...SetupTable) {
 
 var setupTables = []SetupTable{
 	{Table: "folder"},
+	emojiMoves,
 	{Table: "_list_view", Only: "is_standard = 0", IDs: fieldLists("columns", "filters", "sort")},
 	{Table: "report", Only: "template IS NULL", IDs: func(e *Engine, row map[string]any, name Naming) {
 		row["definition"], _ = e.eachInput(Str(row["definition"]), e.inputs(name))

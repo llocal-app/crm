@@ -62,10 +62,10 @@
 .rt :is(td,th)+:is(td,th){border-inline-start-width:1px}
 .rt tr:last-child>:is(td,th){border-block-end-width:0}
 .rt th{background:var(--wash);font-weight:var(--weight-strong)}
-.rt-media{display:block;max-width:100%}
+.rt-media{position:relative;display:block;max-width:100%}
 .rt-media :is(img,video){display:block;max-width:100%;height:auto;border-radius:var(--radius);box-shadow:0 0 0 1px var(--rule)}
-.rt-at{padding:1px 4px;border-radius:5px;background:var(--accent-wash);color:var(--accent-ink);font-weight:var(--weight-medium)}
-.rt-me{background:var(--accent-fill);color:var(--on-accent)}
+.rt .rt-at{padding:1px 4px;border-radius:5px;background:var(--accent-wash);color:var(--accent-ink);font-weight:var(--weight-medium);text-decoration:none}
+.rt .rt-me{background:var(--accent-fill);color:var(--on-accent)}
 .rt-date,.rt-file{padding:1px 6px;border-radius:6px;background:var(--wash-strong);white-space:nowrap}
 .rt a.rt-file{display:inline-flex;align-items:center;gap:6px;max-width:100%;color:var(--ink);font-weight:var(--weight-medium);text-decoration:none;white-space:normal}
 .rt-file b{color:var(--ink-mute);font-size:10px;font-weight:var(--weight-heavy)}
@@ -76,6 +76,7 @@
 :is(.rt,.ed-swatches) .red{--tint:var(--bad-wash);--ink-of:var(--bad)}
 :is(.rt,.ed-swatches) .yellow{--tint:var(--warn-wash);--ink-of:var(--warn)}
 :is(.rt,.ed-swatches) .green{--tint:var(--good-wash);--ink-of:var(--good)}
+.rt-faces{font-size:28px;line-height:1.3}
 .rt-ink{color:var(--ink-of)}
 .rt .rt-key{color:var(--accent-ink);font-weight:var(--weight-medium);text-decoration:none}
 .rt .rt-key.over{text-decoration:line-through}

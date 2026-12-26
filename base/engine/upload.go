@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,6 +33,7 @@ type Upload struct {
 	record int64
 	name   string
 	draft  bool
+	of     *Picture
 }
 
 // UploadPiece is the most one request carries: what hosts it takes 50 MB in one.
@@ -46,7 +48,7 @@ var noUpload = Refusing(http.StatusNotFound, i18n.T("upload.none", "There’s no
 
 func (e *Engine) partOf(id string) string { return path.Join(e.App, id+".part") }
 
-func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, record int64, name string, size int64, mark string, draft bool) (*Upload, error) {
+func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, record int64, name string, size int64, mark string, draft bool, of ...*Picture) (*Upload, error) {
 	if err := e.IsRecord(ctx, v, object, record); err != nil {
 		return nil, err
 	}
@@ -84,13 +86,19 @@ func (e *Engine) StartUpload(ctx context.Context, v *Viewer, object string, reco
 	if err != nil {
 		return nil, err
 	}
+	var picture any
+	for _, p := range of {
+		if raw, _ := json.Marshal(p); p != nil {
+			picture = string(raw)
+		}
+	}
 	u := &Upload{ID: strings.ToLower(rand.Text()), Size: size}
 	return u, e.Write(ctx, v, func(w *Work) error {
 		if err := w.attaches(record, draft); err != nil {
 			return err
 		}
-		return w.Exec(`INSERT INTO upload (id, record_id, name, size, mark, is_draft, machine, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			u.ID, record, name, size, mark, draft, v.Machine, w.Now, w.Me())
+		return w.Exec(`INSERT INTO upload (id, record_id, name, size, mark, is_draft, machine, created_at, created_by, picture) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			u.ID, record, name, size, mark, draft, v.Machine, w.Now, w.Me(), picture)
 	})
 }
 
@@ -159,8 +167,9 @@ func (e *Engine) Upload(ctx context.Context, v *Viewer, id string) (*Upload, err
 	u := &Upload{ID: id}
 	var kind int64
 	var file sql.NullInt64
-	err := e.db.QueryRowContext(ctx, `SELECT r.object_id, u.record_id, u.name, u.size, u.is_draft, u.file_id FROM upload u JOIN record r ON r.id = u.record_id
-		WHERE u.id = ? AND u.created_by IS ? AND u.machine = ?`, id, NullID(v.ID), v.Machine).Scan(&kind, &u.record, &u.name, &u.Size, &u.draft, &file)
+	var picture string
+	err := e.db.QueryRowContext(ctx, `SELECT r.object_id, u.record_id, u.name, u.size, u.is_draft, u.file_id, coalesce(u.picture, 'null') FROM upload u JOIN record r ON r.id = u.record_id
+		WHERE u.id = ? AND u.created_by IS ? AND u.machine = ?`, id, NullID(v.ID), v.Machine).Scan(&kind, &u.record, &u.name, &u.Size, &u.draft, &file, &picture)
 	if err == sql.ErrNoRows || v.AsRole {
 		return nil, noUpload
 	} else if err != nil {
@@ -172,7 +181,9 @@ func (e *Engine) Upload(ctx context.Context, v *Viewer, id string) (*Upload, err
 		return u, err
 	}
 	u.object = e.Catalog().ByID[kind].Name
-	u.Received, _, err = e.arrived(id)
+	if u.Received, _, err = e.arrived(id); err == nil {
+		err = json.Unmarshal([]byte(picture), &u.of)
+	}
 	return u, err
 }
 
@@ -283,7 +294,9 @@ func (e *Engine) whole(ctx context.Context, v *Viewer, u *Upload) (*Upload, erro
 	}
 	got := &FileInfo{Record: u.record, Name: u.name, Size: u.Size, Type: mediaOf(head[:n]), At: e.Stamp(), sha: hex.EncodeToString(sum.Sum(nil))}
 	got.Inline = Inline(got.Type)
-	err = e.putOn(ctx, v, u.object, got, part, u.draft, func(w *Work) error { return w.Exec(`UPDATE upload SET file_id = ? WHERE id = ?`, got.ID, u.ID) })
+	err = e.putOn(ctx, v, u.object, got, part, u.draft, func(w *Work) error {
+		return CmpErr(w.pictured(got, u.of), w.Exec(`UPDATE upload SET file_id = ?, picture = NULL WHERE id = ?`, got.ID, u.ID))
+	})
 	u.File = got
 	return u, err
 }

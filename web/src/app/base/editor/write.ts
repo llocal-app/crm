@@ -11,6 +11,7 @@ import { EditorView } from 'prosemirror-view';
 import { firstValueFrom } from 'rxjs';
 import { Toasts } from '../../ui';
 import { refusal } from '../api';
+import { Emoji, Emojis } from '../emoji/emoji';
 import { Day } from '../form/day';
 import { fold } from '../format';
 import { press } from '../chord';
@@ -20,20 +21,19 @@ import { Pop } from '../marks/pop';
 import { Choice, Corner, toChange, toInsert } from './choices';
 import { Doc, colors, fromText } from './doc';
 import type { Around, Person } from './editor';
-import { findEmoji } from './emoji';
 import { around, asList, asText, typedAs, written } from './keys';
 import { Names } from './names';
 import { hrefOf, leafOf, linkAt, marked, place, spanOf } from './near';
 import { nodeViews } from './nodes';
-import { Taking, paste, send } from './paste';
-import { schema } from './schema';
+import { Taking, paste, picked, send } from './paste';
+import { schema, smiled } from './schema';
 
 type Sign = '/' | '@' | ':';
 interface Asking { sign: Sign; from: number; to: number; q: string }
 
 const { nodes, marks } = schema;
 let made = 0;
-const signs: [Sign, RegExp][] = [['/', /(?:^|\s)\/([\p{L}\p{N}][\p{L}\p{N} ]{0,24})?$/u], ['@', /(?:^|[\s(])@([\p{L}'’-]*(?: [\p{L}'’-]*)?)$/u], [':', /(?:^|\s):([a-z0-9_+-]*)$/]];
+const signs: [Sign, RegExp][] = [['/', /(?:^|\s)\/([\p{L}\p{N}][\p{L}\p{N} ]{0,24})?$/u], ['@', /(?:^|[\s(])@([\p{L}'’-]*(?: [\p{L}'’-]*)?)$/u], [':', /(?:^|\s):([\p{L}\p{N}_+'-]*)$/u]];
 
 function askedIn(state: EditorState): Asking | undefined {
   const { $from, empty } = state.selection;
@@ -48,7 +48,7 @@ function askedIn(state: EditorState): Asking | undefined {
 
 @Component({
   selector: 'app-write',
-  imports: [Day, Face, Glyph, Pop],
+  imports: [Day, Emoji, Face, Glyph, Pop],
   host: { class: 'ed-w', '(focusin)': 'here.set(true)', '(focusout)': 'here.set(host.contains($any($event).relatedTarget))' },
   template: `
     <div class="ed-box">
@@ -72,7 +72,7 @@ function askedIn(state: EditorState): Asking | undefined {
     <div #asks popover="manual" class="cpop cmenu under ed-asks" role="listbox" [attr.aria-label]="t('editor.choices', 'What to insert')" [id]="id" (pointerdown)="$event.preventDefault()">
       @for (c of choices(); track c.key; let i = $index) {
         <button type="button" role="option" [id]="id + i" [class.on]="i === on()" [attr.aria-selected]="i === on()" (pointermove)="on.set(i)" (click)="choose(c)">
-          @if (c.person) {<app-face [name]="c.person" size="sm" [team]="!!c.team" />} @else if (c.emoji) {<span class="ed-face">{{ c.emoji }}</span>} @else {<app-i [m]="c.glyph!" [s]="18" />}
+          @if (c.person) {<app-face [name]="c.person" size="sm" [team]="!!c.team" />} @else if (c.emoji) {<app-emoji class="ed-face" [is]="c.emoji" />} @else {<app-i [m]="c.glyph!" [s]="18" />}
           <span class="grow">{{ c.label }}</span>@if (c.typed) {<span class="ed-typed">{{ c.typed }}</span>}
         </button>
       }
@@ -115,6 +115,7 @@ export class Write {
   readonly opened = output();
   private readonly http = inject(HttpClient);
   private readonly names = inject(Names);
+  private readonly emojis = inject(Emojis);
   private readonly toasts = inject(Toasts);
   private readonly injector = inject(Injector);
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -212,7 +213,7 @@ export class Write {
       new Plugin({ appendTransaction: (_, __, s) => (ends(s.doc) ? null : s.tr.insert(s.doc.content.size, nodes['paragraph'].create())) }),
     ];
     this.view = new EditorView(this.at().nativeElement, {
-      state: this.read(this.value()), nodeViews: nodeViews(a => this.names.called(a), draw => { const on = effect(draw, { injector: this.injector }); return () => on.destroy(); }),
+      state: this.read(this.value()), nodeViews: nodeViews(a => this.names.called(a), this.emojis.face, draw => { const on = effect(draw, { injector: this.injector }); return () => on.destroy(); }),
       attributes: { class: 'rt', role: 'textbox', 'aria-multiline': 'true', 'aria-label': this.label(), 'aria-controls': this.id },
       dispatchTransaction: tr => {
         const view = this.view!, state = view.state.apply(tr);
@@ -254,7 +255,7 @@ export class Write {
     this.on.set(0);
     if (!a) return this.choices.set([]);
     if (a.sign === '/') return this.choices.set(toInsert(a.q, !!this.around().put));
-    const found: Choice[] = a.sign === '@' ? await this.colleagues(a.q) : (await findEmoji(a.q)).map(e => ({ key: e.emoji, label: e.names[0].replaceAll('_', ' '), emoji: e.emoji, run: (s, d) => { d?.(s.tr.insertText(e.emoji + ' ')); return true; } }));
+    const found: Choice[] = a.sign === '@' ? await this.colleagues(a.q) : (await this.emojis.find(a.q)).map(e => ({ key: e.is, label: e.label, emoji: this.emojis.put(e), run: (s, d) => { this.emojis.use(e.is); d?.(s.tr.replaceSelectionWith(smiled(this.emojis.put(e)), true).insertText(' ')); return true; } }));
     if (this.asked() === a) this.choices.set(found);
   }
 
@@ -263,7 +264,7 @@ export class Write {
     const words = fold(q);
     return this.people().filter(p => fold(p.name).startsWith(words) || fold(p.name).split(' ').some(w => w.startsWith(words))).slice(0, 8).map(p => ({
       key: `${p.team ? 't' : 'p'}${p.id}`, label: p.name, person: p.name, team: p.team,
-      run: (s, d) => { this.names.learn(p); d?.(s.tr.replaceSelectionWith(nodes['mention'].create(p.team ? { team: p.id } : { person: p.id }), false).insertText(' ')); return true; },
+      run: (s, d) => { const who = p.team ? { team: p.id } : { person: p.id }; this.names.learn(who, p.name); d?.(s.tr.replaceSelectionWith(nodes['mention'].create(who), false).insertText(' ')); return true; },
     }));
   }
 
@@ -278,9 +279,16 @@ export class Write {
     view.focus();
     if (c.ask === 'file') return this.pick()!.nativeElement.click();
     if (c.ask === 'link') return this.linking.set(true);
+    if (c.ask === 'whole') return void this.whole((view.state.selection as NodeSelection).node.attrs['file']);
     if (c.ask) { const { $from } = view.state.selection, before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'); return view.dispatch(view.state.tr.insertText((/\S$/.test(before) ? ' ' : '') + c.ask)); }
     c.run!(view.state, view.dispatch, view);
     setTimeout(() => this.tip().nativeElement.contains(document.activeElement) || view.focus());
+  }
+
+  private async whole(file: number) {
+    const got = await this.taking!.put!(picked.get(file)!, true).catch(this.taking!.refused), { state, dispatch } = this.view!, { tr } = state;
+    if (got) state.doc.descendants((n, pos) => { if (n.attrs['file'] === file) tr.setNodeMarkup(pos, null, { ...n.attrs, file: got.file, name: got.name }); });
+    dispatch.call(this.view, tr);
   }
 
   protected resume() { this.view?.focus(); }

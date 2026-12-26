@@ -1,7 +1,7 @@
 Refund fails twice
 
 Card declined on retry, never always with charge_id and H2O2 at 2 * 3 in red, see PAY-12 and PAY-13.
-Ask @Ana Silva of @Billing or @Someone Gone by 2026-12-31: In review log.txt 😄
+Ask @Ana Silva of @Billing in #general or @Someone Gone by 2026-12-31: In review log.txt 😄
 
 - first
   - nested with a bold link (https://example.com/a_(b)?c=1&d=2)

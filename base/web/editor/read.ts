@@ -3,8 +3,10 @@ import { Router } from '@angular/router';
 import { Api } from '../api';
 import { dayIn } from '../format';
 import { t } from '../i18n';
+import { Emojis, pictured } from '../emoji/emoji';
 import { Glyph, Meaning, drawing } from '../marks/marks';
-import { Attrs, Doc, DocNode, Panel, ticked } from './doc';
+import { fileAt, moving } from '../pictures/picture';
+import { Attrs, Doc, DocNode, Panel, faces, mentioned, ticked } from './doc';
 import { Names } from './names';
 
 const tags: Record<string, string> = {
@@ -13,7 +15,6 @@ const tags: Record<string, string> = {
 };
 export const panelGlyphs: Record<Panel, Meaning> = { info: 'info', note: 'note', success: 'done', warning: 'warning', error: 'blocks', decision: 'decision' };
 export const isVideo = (name: string) => /\.(mp4|webm|m4v|mov|ogv)$/i.test(name);
-export const fileAt = (id: number) => `/api/files/${id}`;
 
 export function make(tag: string, cls = '', ...inside: (Node | string)[]) {
   const el = document.createElement(tag);
@@ -27,7 +28,7 @@ export const ending = (name: string) => (/\.(\w{1,4})$/.exec(name)?.[1] ?? '').t
 // What the editor reads back when a person copies from here into it.
 const copied = (el: HTMLElement, data: Record<string, string>) => { Object.assign(el.dataset, data); return el; };
 
-interface Drawing { called(a: Attrs): string; found: Names['found']; me?: number; tick?: (path: number[]) => void }
+interface Drawing { called(a: Attrs): string; link(a: Attrs): string | undefined; found: Names['found']; smiles: Emojis['found']; face(is: string): Element | string; me?: number; tick?: (path: number[]) => void }
 
 function drawAll(nodes: DocNode[] | undefined, path: number[], d: Drawing) { return (nodes ?? []).map((n, i) => draw(n, [...path, i], d)); }
 
@@ -53,7 +54,7 @@ function draw(n: DocNode, path: number[], d: Drawing): Node {
       return el;
     }
     case 'media': return copied(media(a), { media: '', at: JSON.stringify(a) });
-    case 'text': case 'mention': case 'date': case 'status': case 'file': return phrase(n, d);
+    case 'text': case 'mention': case 'emoji': case 'date': case 'status': case 'file': return phrase(n, d);
   }
   return make(tags[n.type], '', ...inside());
 }
@@ -84,7 +85,7 @@ export function media(a: Attrs) {
   if (el instanceof HTMLVideoElement) { el.controls = true; el.preload = 'metadata'; el.ariaLabel = name; return make('div', 'rt-media', el); }
   el.alt = name;
   el.loading = 'lazy';
-  return make('div', 'rt-media', link(el.src, '', el));
+  return make('div', 'rt-media', link(el.src, '', el), ...(/\.gif$/i.test(name) ? [moving(el, a['file'])] : []));
 }
 
 function link(href: string, cls: string, ...inside: (Node | string)[]) {
@@ -94,10 +95,10 @@ function link(href: string, cls: string, ...inside: (Node | string)[]) {
   return el;
 }
 
-export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
+export function chip(n: DocNode, called: (a: Attrs) => string, me?: number, to?: string) {
   const a = n.attrs ?? {};
   switch (n.type) {
-    case 'mention': return make('span', `rt-at${me && a['person'] === me ? ' rt-me' : ''}`, '@' + (a['name'] || called(a)));
+    case 'mention': return to ? link(to, 'rt-at', called(a)) : make('span', `rt-at${me && a['person'] === me ? ' rt-me' : ''}`, mentioned(a, called));
     case 'date': return make('time', 'rt-date', dayIn(a['day']));
     case 'status': return make('span', `rt-status ${a['color']}`, a['text']);
   }
@@ -106,7 +107,7 @@ export function chip(n: DocNode, called: (a: Attrs) => string, me?: number) {
 
 function phrase(n: DocNode, d: Drawing): Node {
   const plainly = !n.marks?.some(m => m.type === 'link' || m.type === 'code');
-  let out: Node = n.type !== 'text' ? copied(chip(n, d.called, d.me), { chip: n.type, at: JSON.stringify(n.attrs ?? {}) }) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
+  let out: Node = n.type === 'emoji' ? copied(make('span', '', d.face(`:${n.attrs!['name']}:`)), { chip: 'emoji', at: JSON.stringify(n.attrs) }) : n.type !== 'text' ? copied(chip(n, d.called, d.me, d.link(n.attrs ?? {})), { chip: n.type, at: JSON.stringify(n.attrs ?? {}) }) : plainly ? keyed(n.text!, d) : document.createTextNode(n.text!);
   for (const m of [...(n.marks ?? [])].reverse()) out = m.type === 'link' ? link(ours(m.attrs!['href']), '', out) : m.type === 'color' ? copied(make('span', `rt-ink ${m.attrs!['color']}`, out), { ink: m.attrs!['color'] }) : make(tags[m.type], '', out);
   return out;
 }
@@ -116,10 +117,9 @@ const ours = (href: string) => (href.startsWith(location.origin + '/') ? href.sl
 function keyed(text: string, d: Drawing): Node {
   const out = document.createDocumentFragment();
   let at = 0;
-  for (const { key, at: from, to } of d.found(text)) {
-    const el = link(to.link!, `rt-key${to.over ? ' over' : ''}`, key);
-    el.title = to.name;
-    out.append(text.slice(at, from), el);
+  const keys = d.found(text).map(({ key, at, to }) => ({ key, at, el: () => Object.assign(link(to.link!, `rt-key${to.over ? ' over' : ''}`, key), { title: to.name }) }));
+  for (const { key, at: from, el } of [...keys, ...d.smiles(text).map(({ key, at, is }) => ({ key, at, el: () => d.face(is) }))].sort((a, b) => a.at - b.at)) {
+    out.append(text.slice(at, from), el());
     at = from + key.length;
   }
   out.append(text.slice(at));
@@ -128,12 +128,12 @@ function keyed(text: string, d: Drawing): Node {
 
 @Component({
   selector: 'app-read',
-  styleUrl: './read.css',
+  styleUrls: ['./read.css', '../emoji/emoji.css', '../pictures/pictures.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [Glyph],
   host: { class: 'rt-host' },
   template: `
-    <div #box class="rt" [class.cut]="cut() && !open()" [style.--fold.px]="fold() || null" (click)="go($event)"></div>
+    <div #box class="rt" [class.rt-faces]="alone()" [class.cut]="cut() && !open()" [style.--fold.px]="fold() || null" (click)="go($event)"></div>
     @if (cut()) {<button type="button" class="rt-more" [attr.aria-expanded]="open()" (click)="open.set(!open())"><app-i [m]="open() ? 'folds' : 'opens'" [s]="12" [b]="true" />{{ open() ? t('editor.less', 'Show less') : t('editor.more', 'Show all') }}</button>}
   `,
 })
@@ -141,17 +141,21 @@ export class Read {
   readonly doc = input.required<Doc>();
   readonly may = input(false);
   readonly fold = input(0);
+  /** Draws a message that is of emoji alone large. */
+  readonly large = input(false);
   readonly ticked = output<Doc>();
   private readonly api = inject(Api);
   private readonly names = inject(Names);
+  private readonly emojis = inject(Emojis);
   private readonly router = inject(Router);
   private readonly box = viewChild.required<ElementRef<HTMLElement>>('box');
+  protected readonly alone = computed(() => { const n = this.large() ? faces(this.doc()) : 0; return n > 0 && n <= 23; });
   protected readonly cut = signal(false);
   protected readonly open = signal(false);
   protected readonly t = t;
   private readonly drawing = computed<Drawing>(() => {
     const doc = this.doc(), names = this.names.in(doc);
-    return { called: a => names.called(a), found: text => names.found(text), me: this.api.me()?.id, tick: this.may() ? path => this.ticked.emit(ticked(doc, path)) : undefined };
+    return { called: a => names.called(a), link: a => names.link(a), found: text => names.found(text), smiles: text => this.emojis.found(text), face: this.emojis.face, me: this.api.me()?.id, tick: this.may() ? path => this.ticked.emit(ticked(doc, path)) : undefined };
   });
 
   constructor() {

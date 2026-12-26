@@ -841,7 +841,7 @@ func (e *Engine) sample(ctx context.Context, l *loader, om *ObjectMap, o *Object
 				if err != nil {
 					return nil, err
 				}
-				called, err := names(ctx, e.db, doc)
+				called, err := e.NamesFor(ctx, importer(), doc)
 				if err != nil {
 					return nil, err
 				}

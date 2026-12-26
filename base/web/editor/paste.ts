@@ -5,8 +5,12 @@ import type { Doc } from './doc';
 import { make } from './read';
 import { safe, schema } from './schema';
 
-export interface Put { file: number; name: string; shown: boolean }
-export interface Taking { put?: (file: File) => Promise<Put>; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void }
+/** What a file became here. Of a picture that was drawn again, spared is how many bytes that saved. */
+export interface Put { file: number; name: string; shown: boolean; picture?: { width: number; height: number; moves?: boolean }; spared?: number }
+export interface Taking { put?: (file: File, whole?: boolean) => Promise<Put>; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void }
+
+/** The pictures made smaller on this page, as they were picked, by the file each became. */
+export const picked = new Map<number, File>();
 
 const { nodes, marks } = schema;
 const coming = new PluginKey<DecorationSet>('coming');
@@ -75,6 +79,7 @@ export function send(view: EditorView, files: File[], take: Taking, at: number) 
     view.dispatch(view.state.tr.setMeta(coming, { add: Decoration.widget(at, bone, { id }) }));
     const where = () => coming.getState(view.state)!.find(undefined, undefined, spec => spec['id'] === id)[0]?.from;
     take.put!(file).then(got => {
+      if (got.spared) picked.set(got.file, file);
       const pos = where();
       if (pos === undefined || view.isDestroyed) return;
       const tr = view.state.tr.setMeta(coming, { gone: id }), name = got.name, node = got.shown ? nodes['media'].create({ file: got.file, name }) : nodes['file'].create({ file: got.file, name });

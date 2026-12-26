@@ -7,8 +7,7 @@ import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-li
 import { Command, EditorState, Plugin, Selection, TextSelection, Transaction } from 'prosemirror-state';
 import { goToNextCell } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
-import { emojiNamed } from './emoji';
-import { also, around, asList, atStart, backwards, inItem, indent, leavesCode, linking, mark, within } from './keys';
+import { also, around, asList, atStart, backwards, inItem, indent, leavesCode, linking, mark, smiling, within } from './keys';
 import { addressed, faceOf, inLines } from './line-shape';
 import { schema } from './schema';
 
@@ -97,7 +96,7 @@ const rules = [
   linking(/\[([^\]]+)\]\((\S+)\)$/, m => ({ text: m[1], href: m[2] })),
   linking(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)])\s$/, m => ({ before: m[1], text: m[2], href: addressed(m[2]), after: ' ' })),
   new InputRule(/(^|\s)(\S{2,3})\s$/, (state, m, from, to) => (faceOf(m[2]) ? state.tr.insertText(`${m[1]}${faceOf(m[2])} `, from, to) : null)),
-  new InputRule(/(^|[^\w:]):([a-z0-9_+-]+):$/, (state, m, from, to) => { const face = emojiNamed(m[2]); return face ? state.tr.insertText(m[1] + face, from, to) : null; }),
+  smiling(/(^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+'-]+(?:::skin-tone-[2-6])?):$/u),
 ];
 rules.forEach(rule => (rule.inCodeMark = false));
 export const lineRules = inputRules({ rules });

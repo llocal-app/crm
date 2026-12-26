@@ -3,6 +3,7 @@ import { ApplicationRef, Component, ComponentRef, EnvironmentInjector, Service, 
 import { BehaviorSubject, Observable, filter, firstValueFrom, takeUntil } from 'rxjs';
 import { t } from '../i18n';
 import { Glyph } from '../marks/marks';
+import type { Said } from '../pictures/shrink';
 import type { FileInfo } from './api';
 
 interface Upload { id: string; received_bytes: number; total_bytes: number; file?: FileInfo }
@@ -26,8 +27,8 @@ export class Sending {
     this.app.attachView(this.shown.hostView);
   }
 
-  async send(object: string, record: number, file: File, is_draft: boolean): Promise<FileInfo> {
-    let u = await firstValueFrom(this.http.post<Upload>(`/api/records/${object}/${record}/uploads`, { name: file.name, total_bytes: file.size, mark: String(file.lastModified), is_draft }));
+  async send(object: string, record: number, file: File, is_draft: boolean, picture?: Said): Promise<FileInfo> {
+    let u = await firstValueFrom(this.http.post<Upload>(`/api/records/${object}/${record}/uploads`, { name: file.name, total_bytes: file.size, mark: String(file.lastModified), is_draft, picture }));
     const at = `/api/uploads/${u.id}`, stops = new BehaviorSubject(false), stopped = stops.pipe(filter(on => on)), ask = (what: Observable<Upload>) => firstValueFrom(what.pipe(takeUntil(stopped)));
     const say = (change: Partial<Going>) => this.going.update(all => all.map(g => (g.id === u.id ? { ...g, ...change } : g)));
     let size = least, tries = 0, over = false;

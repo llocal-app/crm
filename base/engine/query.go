@@ -995,7 +995,7 @@ func (e *Engine) ListIn(ctx context.Context, db Queryer, c *Catalog, v *Viewer, 
 		return nil
 	})
 	if err == nil && len(richly) > 0 {
-		err = e.shownRich(ctx, db, v, page.Records, richly...)
+		err = e.shownRich(ctx, v, page.Records, richly...)
 	}
 	return page, err
 }
@@ -1504,7 +1504,7 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 	if e.talk.Author != nil {
 		author = e.talk.Author("i")
 	}
-	query := fmt.Sprintf(`SELECT lr.id, lr.object_id, lr.name, i.id, i.kind, i.body, i.occurred_at,
+	query := fmt.Sprintf(`SELECT lr.id, lr.object_id, lr.name, i.id, i.kind, i.body, coalesce(i.doc, ''), i.occurred_at,
 		coalesce((SELECT name FROM _user WHERE id = i.created_by), %s, '') FROM item_search JOIN item i ON i.id = item_search.rowid JOIN conversation c ON c.id = i.conversation_id
 		JOIN conversation_link l ON l.conversation_id = c.id JOIN record lr ON lr.id = l.record_id AND lr.deleted_at IS NULL
 		WHERE item_search MATCH ? AND lr.object_id IN (%s) AND (%s) IS 1 AND (%s) IS 1 ORDER BY item_search.rank, i.id DESC LIMIT 200`, author, Ints(kinds), s.heard("c", "i"), s.Whichever("lr"))
@@ -1513,24 +1513,48 @@ func (e *Engine) findSaid(ctx context.Context, c *Catalog, v *Viewer, o *Object,
 		seen[h.ID] = true
 	}
 	terms := strings.FieldsFunc(strings.ToLower(words), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	err := Each(ctx, e.db, query, append([]any{matching(words, false)}, s.args...), func(rows *sql.Rows) error {
+	match, err := e.matchingSaid(ctx, v, words)
+	if err != nil {
+		return nil, err
+	}
+	err = Each(ctx, e.db, query, append([]any{match}, s.args...), func(rows *sql.Rows) error {
 		var h Hit
 		var kind int64
-		var body string
+		var body, doc string
 		said := &Found{}
-		if err := rows.Scan(&h.ID, &kind, &h.Name, &said.Item, &said.Kind, &body, &said.At, &said.By); err != nil {
+		if err := rows.Scan(&h.ID, &kind, &h.Name, &said.Item, &said.Kind, &body, &doc, &said.At, &said.By); err != nil {
 			return err
 		}
 		if seen[h.ID] || len(hits) >= limit {
 			return nil
 		}
 		seen[h.ID] = true
+		if body, err = e.WordsFor(ctx, v, body, doc); err != nil {
+			return err
+		}
 		said.Excerpt = excerpt(body, terms)
 		h.Object, h.Name, h.Said = c.ByID[kind].Name, e.Called(v, c.ByID[kind], h.Name), said
 		hits = append(hits, h)
 		return nil
 	})
 	return hits, err
+}
+
+// matchingSaid finds what mentions a record by the name it has now too, for whoever may see it.
+func (e *Engine) matchingSaid(ctx context.Context, v *Viewer, words string) (string, error) {
+	var terms []string
+	for _, w := range strings.FieldsFunc(words, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
+		either := []string{`"` + w + `"*`}
+		ids, err := e.RecordsCalled(ctx, v, w)
+		if err != nil {
+			return "", err
+		}
+		for _, id := range ids {
+			either = append(either, `"`+recordWord(id)+`"`)
+		}
+		terms = append(terms, "("+strings.Join(either, " OR ")+")")
+	}
+	return strings.Join(terms, " AND "), nil
 }
 
 func excerpt(body string, terms []string) string {

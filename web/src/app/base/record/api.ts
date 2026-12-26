@@ -2,7 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Injector, Service, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, Need, Rec, Stage, Tag, held } from '../api';
+import { Toasts } from '../../ui';
 import type { Around, Person } from '../editor/editor';
+import { t } from '../i18n';
+import type { Said } from '../pictures/shrink';
 
 export interface Step extends Stage { days: number; is_current: boolean; needs: Need[] }
 export interface Path { pipeline?: { id: number; name: string }; stage_id?: number; stages?: Step[] }
@@ -10,7 +13,7 @@ export interface NextAct { kind: string; label: string; stage_id?: number; stage
 export interface Next { act: NextAct | null; overdue: Rec | null; next_task: Rec | null; next_step: string | null }
 export interface Past { id: number; app?: string; event: string; field?: string; label?: string; old_value: any; new_value: any; changed_at: string; changed_by?: number | null; 'changed_by.name': string | null; through?: string }
 export interface Timeline { next: Rec[]; past: Rec[]; after?: string }
-export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean }
+export interface FileInfo { id: number; record_id: number; name: string; size: number; media_type: string; created_at: string; 'created_by.name': string | null; is_inline: boolean; picture?: { width: number; height: number; moves?: boolean } }
 export interface Reader extends Person { reads: boolean }
 export interface Present { id: number; name: string; typing: string }
 export interface Audience { key: string; name: string }
@@ -27,6 +30,7 @@ export class RecordApi {
   private readonly http = inject(HttpClient);
   private readonly api = inject(Api);
   private readonly injector = inject(Injector);
+  private readonly toasts = inject(Toasts);
 
   take(object: string, id: number) { return firstValueFrom(this.http.post<Rec>(`/api/records/${object}/${id}/take`, {})); }
   path(object: string, id: number) { return firstValueFrom(this.http.get<Path>(`/api/records/${object}/${id}/path`)); }
@@ -48,14 +52,21 @@ export class RecordApi {
   private toName(object: string, id: number, audience = '') { return firstValueFrom(this.http.get<Reader[]>(`/api/records/${object}/${id}/readers`, { params: audience ? { audience } : {} })); }
   around(object: string, id: number, audience = ''): Around {
     return {
-      put: async file => { const got = await this.addFile(object, id, file, true); return { file: got.id, name: got.name, shown: /^(image|video)\//.test(got.media_type) && got.is_inline }; },
+      put: async (given, whole) => {
+        const { file, said, unread } = await (await import('../pictures/shrink')).ready(given, whole), got = await this.addFile(object, id, file, true, said);
+        if (unread) this.toasts.show(t('picture.unread', 'This browser can’t open {name}, so it goes as it is, with where and when it was taken.', { name: file.name }));
+        return { file: got.id, name: got.name, shown: /^(image|video)\//.test(got.media_type) && got.is_inline, picture: got.picture, spared: given.size - file.size };
+      },
       people: async () => (await this.toName(object, id, audience)).filter(p => p.reads && (p.team || p.id !== this.api.me()?.id)),
     };
   }
   files(object: string, id: number) { return firstValueFrom(this.http.get<FileInfo[]>(`/api/records/${object}/${id}/files`)); }
-  addFile(object: string, id: number, file: File, draft = false): Promise<FileInfo> {
-    if (file.size > whole) return import('./send').then(m => this.injector.get(m.Sending).send(object, id, file, draft));
-    return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } }));
+  addFile(object: string, id: number, file: File, draft = false, picture?: Said): Promise<FileInfo> {
+    if (file.size > whole) return import('./send').then(m => this.injector.get(m.Sending).send(object, id, file, draft, picture));
+    const both = new FormData();
+    both.append('picture', JSON.stringify(picture));
+    both.append('file', file);
+    return firstValueFrom(this.http.post<FileInfo>(`/api/records/${object}/${id}/files`, picture ? both : file, { params: { name: file.name, ...(draft ? { draft: 'true' } : {}) } }));
   }
   present(object: string, id: number) { return firstValueFrom(this.http.get<Present[]>(`/api/records/${object}/${id}/presence`)); }
   here(object: string, id: number, typing = '') { return firstValueFrom(this.http.post(`/api/records/${object}/${id}/presence?page=${this.api.page}`, { typing })); }

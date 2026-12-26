@@ -8,18 +8,18 @@ import { Fragment, Node, Slice } from 'prosemirror-model';
 import { Command, EditorState, Plugin, Selection, TextSelection } from 'prosemirror-state';
 import { tableEditing } from 'prosemirror-tables';
 import { Decoration, DecorationSet, EditorView } from 'prosemirror-view';
-import type { Gemoji } from 'gemoji';
 import { firstValueFrom } from 'rxjs';
-import { Toasts } from '../../ui';
+import { BytesPipe, Toasts } from '../../ui';
 import { refusal } from '../api';
 import { press } from '../chord';
+import { Emoji, Emojis, Smile } from '../emoji/emoji';
+import { EmojiPicker } from '../emoji/picker';
 import { t } from '../i18n';
 import { app } from '../manifest';
-import { Face, Glyph, Meaning } from '../marks/marks';
+import { Face, Glyph, Info, Meaning } from '../marks/marks';
 import { Pop } from '../marks/pop';
 import { Doc, blank } from './doc';
 import { Drafts, Held, Kept } from './drafts';
-import { findEmoji } from './emoji';
 import { around, asList, asText, within } from './keys';
 import type { Adding, Early, Found, Later, Picker, Sent } from './line';
 import { asCode, lineKeys, lineRules, typedInto } from './line-keys';
@@ -34,10 +34,9 @@ import { schema } from './schema';
 
 const { nodes, marks } = schema;
 const asks: Record<Picker['sign'], RegExp> = {
-  '@': /(?:^|[\s(])@((?:[\p{L}\p{N}._'’-]+(?: [\p{L}\p{N}._'’-]*)?)?)$/u, '#': /(?:^|[\s(])#([\p{L}\p{N}_-]*)$/u, ':': /(?:^|[^\w:]):([a-z0-9_+-]{2,})$/, '/': /^\/([\p{L}\p{N}_-]*)$/u,
+  '@': /(?:^|[\s(])@((?:[\p{L}\p{N}._'’-]+(?: [\p{L}\p{N}._'’-]*)?)?)$/u, '#': /(?:^|[\s(])#([\p{L}\p{N}_-]*)$/u, ':': /(?:^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+'-]{2,})$/u, '/': /^\/([\p{L}\p{N}_-]*)$/u,
 };
-const faced = (e: Gemoji): Found => ({ key: e.emoji, label: `:${e.names[0]}:`, emoji: e.emoji, puts: e.emoji });
-const emoji: Picker = { sign: ':', find: async words => (await findEmoji(words)).slice(0, 24).map(faced) };
+const smile = (is: string) => (is[0] === ':' ? { type: 'emoji', attrs: { name: is.slice(1, -1) } } : is);
 const filesMost = 10;
 let made = 0;
 
@@ -56,7 +55,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
 
 @Component({
   selector: 'app-line-write',
-  imports: [Face, Glyph, NgComponentOutlet, Pop],
+  imports: [BytesPipe, Emoji, EmojiPicker, Face, Glyph, Info, NgComponentOutlet, Pop],
   host: { '(focusin)': 'here.set(true)', '(focusout)': 'here.set(host.contains($any($event).relatedTarget))' },
   template: `
     <div class="ln-box" #box [class.full]="full()" [class.here]="here()" (pointerdown)="pressed($event)">
@@ -74,11 +73,12 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
         <ul class="ln-files" [attr.aria-label]="t('line.files', 'Files to send')">
           @for (f of files(); track f) {
             <li [class.seen]="f.seen" [title]="f.name">
-              @if (f.seen) {<img [src]="f.seen" [alt]="f.name" />} @else {<b>{{ ending(f.name) }}</b><span>{{ f.name }}</span>}
+              @if (f.seen) {<img [src]="f.seen" [alt]="f.name" (error)="unseen(f)" />} @else {<b>{{ ending(f.name) }}</b><span>{{ f.name }}</span>}
               @if (!f.got()) {<i class="ln-coming" role="status" [attr.aria-label]="t('line.coming', 'Uploading {name}', { name: f.name })"></i>}
               <button type="button" [attr.aria-label]="t('line.take_off', 'Take off {name}', { name: f.name })" [title]="t('common.remove', 'Remove')" (click)="drop(f)"><app-i m="remove" [s]="12" [b]="true" /></button>
             </li>
           }
+          @if (spared() || whole()) {<li class="ln-whole"><label><input type="checkbox" [checked]="whole()" (change)="goWhole($any($event.target).checked)" />{{ t('line.whole', 'Send original') }}</label><app-info [text]="whole() ? t('line.whole_is', 'They go as they were taken, with where, when and by what.') : t('line.whole_would', 'Made smaller for a screen, without where it was taken. The original is {size} more.', { size: (spared() | bytes) })" /></li>}
         </ul>
       }
       <div class="ln-row">
@@ -86,7 +86,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
         <div class="ln-words" #at></div>
         <div class="ln-tools">
           <button type="button" class="ln-t ln-aa" [class.on]="barred()" [attr.aria-pressed]="barred()" [attr.aria-label]="t('line.format', 'Formatting')" [title]="t('line.format', 'Formatting')" (click)="bars()"></button>
-          <button type="button" class="ln-t" #smile aria-haspopup="dialog" [attr.aria-label]="t('editor.emoji', 'Emoji')" [title]="t('editor.emoji', 'Emoji')" (click)="search(''); emojiPop.toggle(smile)"><app-i m="emoji" /></button>
+          <button type="button" class="ln-t" #smile aria-haspopup="dialog" [attr.aria-label]="t('editor.emoji', 'Emoji')" [title]="t('editor.emoji', 'Emoji')" (click)="emojiPop.toggle(smile)" (pointerenter)="emojis.load()"><app-i m="emoji" /></button>
           @if (named()) {<button type="button" class="ln-t ln-at" [attr.aria-label]="t('editor.mention', 'Mention')" [title]="t('editor.mention', 'Mention') + '  @'" (click)="sign('@')"><app-i m="mention" /></button>}
           <ng-content />
         </div>
@@ -106,9 +106,8 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
       @for (a of adds(); track a.key) {<button type="button" role="menuitem" (click)="a.run()"><app-i [m]="a.glyph" [s]="18" />{{ a.label }}</button>}
     </app-pop>
     <app-pop #laterPop role="menu" align="right" (closed)="focus()">@for (l of later(); track l.key) {<button type="button" role="menuitem" (click)="go(l.run)"><app-i [m]="l.glyph" [s]="18" />{{ l.label }}</button>}</app-pop>
-    <app-pop #emojiPop role="dialog" look="pop ln-emoji" align="right" [label]="t('editor.emoji', 'Emoji')" (closed)="focus()">
-      <input #q class="in" type="search" autofocus [attr.aria-label]="t('line.find_emoji', 'Find an emoji')" [placeholder]="t('line.find_emoji', 'Find an emoji')" (input)="search(q.value)" />
-      <div>@for (e of faces(); track e.key) {<button type="button" [attr.aria-label]="e.label" [title]="e.label" (click)="emojiPop.close(); q.value = ''; puts(e)">{{ e.emoji }}</button>}</div>
+    <app-pop #emojiPop role="dialog" look="pop ep-pop" align="right" [label]="t('editor.emoji', 'Emoji')" (closed)="focus()">
+      @if (emojiPop.open()) {@defer (on immediate) {<app-emoji-picker (picked)="emojiPop.close(); puts({ key: '', label: '', puts: smiles($event) })" />} @placeholder {<div class="ep"></div>}}
     </app-pop>
 
     <div #list popover="manual" class="cpop cmenu under ln-asks" role="listbox" [attr.aria-label]="t('editor.choices', 'What to insert')" [id]="id" (pointerdown)="$event.preventDefault()">
@@ -116,7 +115,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
         <button type="button" role="option" tabindex="-1" [id]="id + i" [class.on]="i === chosen()" [attr.aria-selected]="i === chosen()" (pointermove)="chosen.set(i)" (click)="choose(c)">
           @if (asked()?.picker?.draw; as part) {<ng-container *ngComponentOutlet="part; inputs: { found: c }" />}
           @else {
-            @if (c.person) {<app-face [name]="c.person" size="sm" [team]="!!c.team" />} @else if (c.emoji) {<span class="ed-face">{{ c.emoji }}</span>} @else if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}
+            @if (c.person) {<app-face [name]="c.person" size="sm" [team]="!!c.team" />} @else if (c.emoji) {<app-emoji class="ed-face" [is]="c.emoji" />} @else if (c.glyph) {<app-i [m]="c.glyph" [s]="18" />}
             <span class="grow">{{ c.label }}</span>@if (c.typed) {<span class="ed-typed">{{ c.typed }}</span>}
           }
         </button>
@@ -144,7 +143,7 @@ export class LineWrite {
   readonly placeholder = input('');
   readonly label = input('');
   readonly pickers = input<Picker[]>([]);
-  readonly put = input<(file: File) => Promise<Put>>();
+  readonly put = input<(file: File, whole?: boolean) => Promise<Put>>();
   readonly adds = input<Adding[]>([]);
   readonly later = input<Later[]>([]);
   readonly sends = input(true);
@@ -155,6 +154,7 @@ export class LineWrite {
   readonly stands = output();
   private readonly http = inject(HttpClient);
   private readonly names = inject(Names);
+  protected readonly emojis = inject(Emojis);
   private readonly drafts = inject(Drafts);
   private readonly toasts = inject(Toasts);
   private readonly injector = inject(Injector);
@@ -183,14 +183,17 @@ export class LineWrite {
   private readonly going = signal<number | undefined>(undefined);
   private readonly dropped = signal(-1);
   protected readonly files = signal<Held[]>([]);
+  protected readonly whole = signal(false);
+  protected readonly spared = computed(() => this.files().reduce((n, f) => n + (f.got()?.spared ?? 0), 0));
   protected readonly here = signal(false);
   protected readonly chosen = signal(0);
   protected readonly choices = signal<Found[]>([]);
-  protected readonly faces = signal<Found[]>([]);
   protected readonly linking = signal<{ from: number; to: number; text: string; href: string } | undefined>(undefined);
   protected readonly barred = signal(localStorage.getItem(`${app.id}.formats`) === 'on');
 
-  private readonly signs = computed(() => (this.pickers().some(p => p.sign === ':') ? this.pickers() : [...this.pickers(), emoji]));
+  protected readonly smiles = smile;
+  private readonly emoji: Picker = { sign: ':', find: async words => (await this.emojis.find(words, 24)).map((s: Smile): Found => ({ key: s.is, label: `:${s.names[0]}:`, emoji: this.emojis.put(s), puts: smile(this.emojis.put(s)) })) };
+  private readonly signs = computed(() => (this.pickers().some(p => p.sign === ':') ? this.pickers() : [...this.pickers(), this.emoji]));
   protected readonly named = computed(() => this.pickers().some(p => p.sign === '@'));
   protected readonly asked = computed(() => { const s = this.state(), a = s && this.here() ? askedIn(s, this.signs()) : undefined; return a && a.from !== this.dropped() ? a : undefined; }, { equal: (a, b) => a?.from === b?.from && a?.words === b?.words && a?.picker === b?.picker });
   protected readonly link = computed(() => { const s = this.state(); return s && this.here() ? linkAt(s) : undefined; });
@@ -224,7 +227,7 @@ export class LineWrite {
     effect(() => { const kept = this.kept(), place = this.place(); if (this.view && (kept !== untracked(this.now) || place !== this.stood)) untracked(() => this.fill(kept, false)); });
     effect(() => { this.names.keys(); this.names.known(); this.placeholder(); this.label(); this.sends(); this.here(); if (this.view) untracked(() => this.view!.dispatch(this.view!.state.tr)); });
     // The names of emoji are there before the first message goes, for those typed whole.
-    effect(() => { if (this.here() && !this.met) { this.met = true; this.waits(findEmoji('').catch(() => {})); } });
+    effect(() => { if (this.here() && !this.met) { this.met = true; this.waits(this.emojis.load().catch(() => {})); } });
     afterRenderEffect(() => {
       this.state();
       const list = this.list().nativeElement, shown = !!this.asked() && !!this.choices().length, box = this.box().nativeElement.getBoundingClientRect(), dom = this.view?.dom;
@@ -258,7 +261,7 @@ export class LineWrite {
       history(), gapCursor(), tableEditing(), new Plugin({ props: { decorations: state => marked(state, this.placeholder(), this.names) } }),
     ];
     this.view = new EditorView(this.at().nativeElement, {
-      state: this.begun(undefined), nodeViews: nodeViews(a => this.names.called(a), draw => { const on = effect(draw, { injector: this.injector }); return () => on.destroy(); }),
+      state: this.begun(undefined), nodeViews: nodeViews(a => this.names.called(a), this.emojis.face, draw => { const on = effect(draw, { injector: this.injector }); return () => on.destroy(); }),
       attributes: () => ({ class: 'rt', role: 'textbox', 'aria-multiline': 'true', 'aria-label': this.label(), 'aria-controls': this.id, enterkeyhint: this.sends() ? 'send' : 'enter' }),
       dispatchTransaction: tr => {
         const view = this.view!, state = view.state.apply(tr), going = this.going();
@@ -335,6 +338,7 @@ export class LineWrite {
     if (!it || upTo === undefined) return;
     const rest = state.tr.delete(0, upTo).doc;
     this.files.update(all => all.filter(f => !files.includes(f)));
+    this.whole.set(false);
     this.shows(this.begun(blank(rest.toJSON()) ? undefined : (rest.toJSON() as Doc)));
     this.changed();
     this.toldAt = 0;
@@ -344,15 +348,25 @@ export class LineWrite {
   attach(files: File[]) {
     const room = filesMost - this.files().length;
     if (files.length > room) this.toasts.show(t('line.files_most', '{n} files at most go with one message', { n: filesMost }));
-    const more = files.slice(0, room).map((file): Held => {
-      const got = signal<Put | undefined>(undefined);
-      return { name: file.name, seen: file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined, got, put: this.put()!(file).then(put => (got.set(put), put)) };
-    });
+    const more = files.slice(0, room).map(file => this.held(file));
     this.files.update(all => [...all, ...more]);
     more.forEach(f => this.watch(f));
     this.changed();
     this.focus();
   }
+  private held(given: File, seen = given.type.startsWith('image/') ? URL.createObjectURL(given) : undefined): Held {
+    const got = signal<Put | undefined>(undefined);
+    return { name: given.name, seen, given, got, put: this.put()!(given, this.whole()).then(put => (got.set(put), put)) };
+  }
+  // What was made smaller is put here once more, as it was picked, or the other way.
+  protected goWhole(whole: boolean) {
+    this.whole.set(whole);
+    this.files.update(all => all.map(f => (f.given && f.got()?.picture ? this.held(f.given, f.seen) : f)));
+    this.files().filter(f => !f.got()).forEach(f => this.watch(f));
+    this.changed();
+  }
+  // A kind of picture this browser can't draw goes by its name.
+  protected unseen(f: Held) { f.seen = undefined; this.files.update(all => [...all]); }
   private watch(f: Held) {
     f.put.then(() => { if (this.files().includes(f)) this.changed(); }, e => { if (this.files().includes(f)) { this.drop(f); this.refused(e); } });
   }
@@ -373,22 +387,21 @@ export class LineWrite {
     if (still) { this.waiting = false; this.choices.set(all); }
     if (!hurried) return;
     this.hurried = undefined;
-    if (all.length) this.puts(all[0], a.from, a.to); else if (still) this.view!.someProp('handleKeyDown', heard => heard(this.view!, new KeyboardEvent('keydown', { key: 'Enter' })));
+    if (all.length) this.puts(all[0], a.from, a.to, a.picker.sign); else if (still) this.view!.someProp('handleKeyDown', heard => heard(this.view!, new KeyboardEvent('keydown', { key: 'Enter' })));
   }
-  protected choose(c: Found) { const a = this.asked()!; this.puts(c, a.from, a.to); }
-  protected puts(c: Found, from = this.view!.state.selection.from, to = this.view!.state.selection.to) {
+  protected choose(c: Found) { const a = this.asked()!; if (c.emoji) this.emojis.use(c.key); this.puts(c, a.from, a.to, a.picker.sign); }
+  protected puts(c: Found, from = this.view!.state.selection.from, to = this.view!.state.selection.to, sign = '') {
     const { state } = this.view!, spaced = /^\s/.test(state.doc.textBetween(to, state.doc.resolve(to).end())) ? '' : ' ';
     let { tr } = state;
     if (typeof c.puts === 'string') tr = tr.insertText(c.puts + spaced, from, to);
     else {
-      const { person, team } = c.puts.attrs ?? {};
-      if (person || team) this.names.learn({ id: person ?? team, name: c.label, team: !!team });
+      const a = c.puts.attrs ?? {};
+      if (a['person'] || a['team'] || a['record']) this.names.learn(a, (a['record'] ? sign : '') + c.label);
       tr = tr.replaceWith(from, to, [Node.fromJSON(schema, c.puts), ...(spaced ? [schema.text(spaced)] : [])]);
     }
     this.view!.dispatch(tr.scrollIntoView());
     this.focus();
   }
-  protected async search(words: string) { this.faces.set((await findEmoji(words)).map(faced)); }
   protected sign(sign: string) {
     const { state } = this.view!, { $from } = state.selection;
     this.focus();

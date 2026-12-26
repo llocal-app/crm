@@ -70,4 +70,5 @@ Google, Slack and Zoom have run on real accounts. Microsoft 365 is built and has
 
 ## License
 
-MIT: [LICENSE](LICENSE). The code that came from [llocal's kit](https://github.com/llocal-app/kit) is MIT as well ([LLOCAL-KIT-LICENSE](LLOCAL-KIT-LICENSE)).
+MIT: [LICENSE](LICENSE). The code that came from [llocal's kit](https://github.com/llocal-app/kit) is MIT as well ([LLOCAL-KIT-LICENSE](LLOCAL-KIT-LICENSE)). The emoji's names and words, and
+the flags drawn where a device has none (Twemoji, CC BY 4.0), are others': [whose](base/web/emoji/LICENSES.txt).

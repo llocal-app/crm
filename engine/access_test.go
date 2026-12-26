@@ -242,12 +242,23 @@ func sweep(t *testing.T, e *Engine, v *base.Viewer) (map[int64]bool, string) {
 	for n := range 100 {
 		numbered = append(numbered, fmt.Sprint("#", n+1))
 	}
-	named := must(e.Names(ctx, v, numbered))(t)
-	for _, n := range named {
-		id, _ := strconv.ParseInt(path.Base(n.Link), 10, 64)
+	mentioned, prose := []string{}, `{"type":"doc","content":[{"type":"paragraph","content":[`
+	for n := range 100 {
+		mentioned, prose = append(mentioned, fmt.Sprint("record-", n+1)), prose+fmt.Sprintf(`{"type":"mention","attrs":{"record":%d}},`, n+1)
+	}
+	for _, asked := range [][]string{numbered, mentioned} {
+		named := must(e.Names(ctx, v, asked))(t)
+		for _, n := range named {
+			if id, err := strconv.ParseInt(path.Base(n.Link), 10, 64); err == nil {
+				seen[id] = true
+			}
+		}
+		all = append(all, named)
+	}
+	all = append(all, must(e.WordsFor(ctx, v, "", strings.TrimSuffix(prose, ",")+"]}]}"))(t))
+	for _, id := range must(e.RecordsCalled(ctx, v, "zebra"))(t) {
 		seen[id] = true
 	}
-	all = append(all, named)
 	must(e.DB().ExecContext(ctx, `INSERT OR IGNORE INTO star (user_id, kind, thing) SELECT u.id, 'record', r.id FROM _user u, record r WHERE u.id = ?`, v.ID))(t)
 	starred := must(e.StarredRecords(ctx, v))(t)
 	for _, one := range starred {
@@ -548,7 +559,7 @@ func TestAUniqueValueInTheBinIsNamedOnlyToItsReaders(t *testing.T) {
 // list, and so in the sweep or the refusals.
 func TestEveryWayInIsSwept(t *testing.T) {
 	swept := []string{"For", "List", "IDs", "Get", "Sees", "Totals", "Board", "Groups", "Columns", "RunGadget", "Spans", "Turns", "Report", "ReportRows", "Stream", "Talked", "Related", "Find", "Found", "Binned", "BinnedActivities", "History", "Path", "Owing", "Earned", "Readers", "Audiences", "Names", "StarredRecords",
-		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Tags", "TagNames", "Approvals", "Pending",
+		"Timeline", "TimelineOf", "Tasks", "Calendar", "Attendees", "Bell", "Rang", "Unread", "Followers", "Files", "FilesOn", "File", "Small", "Tags", "TagNames", "Approvals", "Pending",
 		"CaseConversation", "Clocks", "ClocksAt", "CaseViews", "CaseQueue", "NextCase", "Macros", "ApplyMacro", "ArticleVersions", "SearchArticles", "InsertArticle", "Suspended", "CustomerLinks", "Ratings",
 		"ConnectionsOf", "ContactOffers", "Draft", "EmailTemplates", "Sequences", "SequencePeople", "Enrolments", "FreeTimes", "BookingPages", "BookingOf",
 		"SameAs", "SameCheck", "SameQueue", "SamePair", "SamePlan", "SameMerges", "SameFigures", "QuoteLife", "Gaps", "CaseRouting", "CaseTeams", "EnrichRuns", "EnrichRun", "FilledOn", "PageOf", "ItemPage", "IsRecord", "WorkQueue", "Prospecting", "Playbook", "MyRules", "Unfiled"}
@@ -576,14 +587,14 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"ViewColumns", "KeepColumns", "ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins",
 		"Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied",
 		"CheckRules", "Today", "DB", "LearnNow", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "FindServers", "Passwords",
-		"LinkedApps", "LinkedApp", "LinkedTo", "AskLinked"}
+		"LinkedApps", "LinkedApp", "LinkedTo", "AskLinked", "Emoji", "EmojiFile", "AddEmoji", "RemoveEmoji", "MayAddEmoji", "Face"}
 	// What an app and its parts register before the engine takes a request, and what they registered.
 	registers := []string{"Standing", "Falls", "Checks", "Writes", "WritersHear", "Moved", "Remarks", "UndoneWhole", "UndoesWhole", "TriesItself", "Sheet", "SetupTables", "KeepsPlaces", "Unowned", "After", "Alike",
 		"Answers", "Approved", "Beginning", "ByMail", "BellLine", "Coming", "Condition", "ConnectAgain", "Deleting", "Demo", "Earning", "Fact", "HoursUse", "ReadyFlow", "Renaming", "Joined",
 		"JobWords", "Landing", "Loading", "Making", "Noticed", "Notices", "Queries", "Repeat", "Many", "Roads", "Scope", "Scopes", "Sending", "SetupParts", "Signal", "Start", "Step", "Systems",
 		"OwnDomain", "Talk", "Telling", "Trait", "Trigger", "Undone", "Unit", "Untold", "Vendor", "VendorHost", "VendorName", "Wording", "Words", "Register", "CompanyPart", "Define", "Saves",
 		"SharedWith", "Reports", "Gadgets", "Keyed", "KeptTo", "Owns", "SharedMail", "Apart", "AtOnce", "Filed", "FlowsKeptTo", "FlowsList", "Gathers", "Guard", "NoticeSays", "Naming", "Payload",
-		"Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces", "ReadyOn", "Unsaid", "StartsOn", "PeopleFound", "RightsBy", "ScopeForAll"}
+		"Spelled", "Spoken", "Tells", "Watching", "KeptToList", "Bonds", "Introduces", "ReadyOn", "Unsaid", "StartsOn", "PeopleFound", "RightsBy", "ScopeForAll", "EmojiBy"}
 	// What is linked to a record in another app, held to what that app says the person may read there, and what a linked
 	// app is answered and tells: driven for who sees what in the foundation (TestWhoSeesWhatIsLinked), and here for a case (TestWhatACaseTellsOfItsIssues).
 	linked := []string{"BoundTo", "Readable", "Introduce", "FindThere", "ReadThere", "Bind", "TakeBond", "Part", "Sight", "MayPass", "HearBond", "BindMade", "AskBound",

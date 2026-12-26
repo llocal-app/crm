@@ -1,14 +1,14 @@
 import type { Node } from 'prosemirror-model';
 import type { EditorView, NodeView, NodeViewConstructor } from 'prosemirror-view';
 import { t } from '../i18n';
-import { Attrs, DocNode, Panel } from './doc';
+import { Attrs, DocNode, Panel, mentioned } from './doc';
 import { chip, glyph, make, media, panelGlyphs } from './read';
 
 const typing = (e: Event) => e.target instanceof HTMLInputElement;
 
 const change = (view: EditorView, pos: () => number | undefined, node: Node, attrs: Attrs) => view.dispatch(view.state.tr.setNodeMarkup(pos()!, null, { ...node.attrs, ...attrs }));
 
-export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void) => () => void): Record<string, NodeViewConstructor> => ({
+export const nodeViews = (called: (a: Attrs) => string, face: (is: string) => Element | string, watch: (draw: () => void) => () => void): Record<string, NodeViewConstructor> => ({
   taskItem: (node, view, pos): NodeView => {
     const box = make('button', 'rt-box') as HTMLButtonElement, contentDOM = make('div'), dom = make('li', '', box, contentDOM);
     box.type = 'button';
@@ -61,7 +61,11 @@ export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void
   },
   mention: (node): NodeView => {
     const dom = make('span', 'rt-at');
-    return { dom, destroy: watch(() => (dom.textContent = '@' + (node.attrs['name'] || called(node.attrs)))), ignoreMutation: () => true };
+    return { dom, destroy: watch(() => (dom.textContent = mentioned(node.attrs, called))), ignoreMutation: () => true };
+  },
+  emoji: (node): NodeView => {
+    const dom = make('span');
+    return { dom, destroy: watch(() => dom.replaceChildren(face(`:${node.attrs['name']}:`))), ignoreMutation: () => true };
   },
   ...Object.fromEntries(['date', 'status', 'file'].map(type => [type, (node: Node): NodeView => {
     const dom = chip(node.toJSON() as DocNode, called) as HTMLElement;

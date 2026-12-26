@@ -1,0 +1,2 @@
+.emoji{display:inline-block;overflow:hidden;width:1.375em;height:1.375em;background:var(--at) center/contain no-repeat;color:transparent;vertical-align:-.3em;text-indent:1.375em;white-space:nowrap;user-select:all}
+@media (prefers-reduced-motion:reduce){.emoji{background-image:var(--still,var(--at))}}

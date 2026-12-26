@@ -1,5 +1,7 @@
 :root{--d:clamp(22px,1rem + 1vw,28px);--b:14px;--m:12px;--gutter:clamp(16px,2.5vw,32px);--page-width:1344px;--text-sm:var(--m);--text-base:var(--b);--text-md:var(--b);--text-lg:var(--b);--text-xl:var(--b)}
 @media (pointer:coarse){:root{--text-md:16px}}
+@font-face{font-family:Flags;src:url("../emoji/flags.woff2") format("woff2");unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E007F}
+.no-flags{--font:Flags,"Figtree",ui-sans-serif,system-ui,"Segoe UI",sans-serif}
 html{font:var(--weight-normal) var(--b)/1.45 var(--font);font-variant-numeric:tabular-nums}
 ul,ol{list-style:none}
 h1{font-size:var(--d);line-height:1.15}

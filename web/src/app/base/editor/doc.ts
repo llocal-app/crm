@@ -7,7 +7,7 @@ export const colors = ['neutral', 'purple', 'blue', 'red', 'yellow', 'green'] as
 export const panels = ['info', 'note', 'success', 'warning', 'error', 'decision'] as const;
 export type Panel = (typeof panels)[number];
 
-const holding = ['mention', 'date', 'status', 'file', 'media', 'rule', 'table'];
+const holding = ['mention', 'emoji', 'date', 'status', 'file', 'media', 'rule', 'table'];
 
 export const isDoc = (v: unknown): v is Doc => (v as Doc | null)?.type === 'doc';
 
@@ -26,6 +26,9 @@ export const fromText = (text: string): Doc => ({
   }),
 });
 
+/** A person or a team goes by @ and their name; a record's word is whole, its sign with it. */
+export const mentioned = (a: Attrs, called: (a: Attrs) => string) => (a['record'] ? called(a) : '@' + (a['name'] || called(a)));
+
 const lines = ['paragraph', 'heading', 'codeBlock', 'tableRow', 'rule', 'media'];
 
 export function plain(n: DocNode, called: (a: Attrs) => string = () => ''): string {
@@ -33,9 +36,16 @@ export function plain(n: DocNode, called: (a: Attrs) => string = () => ''): stri
   walk(n, x => {
     if (lines.includes(x.type) && out) out += ' ';
     const a = x.attrs ?? {};
-    out += x.text ?? (x.type === 'mention' ? '@' + (a['name'] || called(a)) : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
+    out += x.text ?? (x.type === 'mention' ? mentioned(a, called) : x.type === 'emoji' ? `:${a['name']}:` : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
   });
   return out.replace(/\s+/g, ' ').trim();
+}
+
+const pictographs = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u{e0020}-\u{e007f}\s]+$/u;
+/** How many emoji it is of, where it is of nothing else. */
+export function faces(n: DocNode): number {
+  const count = (x: DocNode) => (x.type === 'emoji' ? 1 : x.type === 'text' && pictographs.test(x.text!) ? [...new Intl.Segmenter().segment(x.text!.replace(/\s+/g, ''))].length : NaN);
+  return (n.content?.length === 1 && n.content[0].content?.reduce((all, x) => all + count(x), 0)) || 0;
 }
 
 export function ticked(doc: Doc, path: number[]): Doc {

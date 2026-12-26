@@ -1,0 +1,38 @@
+.ep{display:flex;flex-direction:column;height:min(400px,64dvh)}
+.cpop.ep-pop{width:356px;min-width:0;padding:10px 0 0;overflow:hidden}
+.ep-top{display:flex;gap:4px;padding:0 10px 8px}
+.ep-top .in{flex:1}
+.ep-tone{flex:none;width:40px;height:40px;border-radius:var(--radius);font-size:20px;text-align:center;cursor:pointer}
+.ep-tabs,.ep-tones{display:flex;padding:0 8px 6px;border-block-end:1px solid var(--rule)}
+.ep-tones{justify-content:center;gap:6px}
+.ep-tabs button,.ep-tones button{display:grid;place-items:center;flex:1;min-width:0;height:32px;border-radius:8px;color:var(--ink-mute);font-size:17px;cursor:pointer}
+.ep-tones button{flex:none;width:40px;height:40px;font-size:22px}
+.ep-tones [aria-checked=true]{background:var(--accent-tint)}
+.ep-tabs app-emoji{filter:grayscale(1);opacity:.7}
+.ep-tabs .on{background:var(--accent-tint);color:var(--accent-ink)}
+.ep-tabs .on app-emoji{filter:none;opacity:1}
+.ep-all{position:relative;flex:1;min-height:0;padding:0 8px;overflow-y:auto;overscroll-behavior:contain;outline:0}
+.ep-all section{--row:36px;--across:9;content-visibility:auto;contain-intrinsic-size:auto calc(30px + var(--row)*round(up,var(--n)/var(--across),1))}
+.ep-all h3{position:sticky;top:0;z-index:1;padding:8px 4px 4px;background:var(--surface);color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
+.ep-all section>div{display:grid;grid-template-columns:repeat(var(--across),1fr)}
+.ep-all button{display:grid;place-items:center;height:var(--row);border-radius:8px;font-size:22px;line-height:1;cursor:pointer}
+.ep-all .on{background:var(--wash-strong)}
+.ep-foot{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 10px 6px 14px;border-block-start:1px solid var(--rule)}
+.ep-big{font-size:28px;line-height:1}
+.ep-name{display:grid;flex:1;min-width:0}
+.ep-name>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ep-name b{font-weight:var(--weight-strong)}
+.ep-add{flex:none;margin-inline-start:auto}
+@media (hover:hover){.ep-tabs button:not(.on):hover,.ep-tone:hover,.ep-tones button:hover{background:var(--wash-strong)}}
+@media (pointer:coarse){.ep-all section{--row:44px;--across:8}.ep-all button{font-size:26px}.ep-tabs button{height:40px}}
+@media (max-width:639.98px){.ep{height:min(480px,68dvh)}}
+.eo-h{display:flex;align-items:center;gap:6px;padding:0 10px 8px}
+.eo-f{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;padding:4px 14px 14px;border-block-end:1px solid var(--rule)}
+.eo-p{display:grid;place-items:center;width:64px;height:64px;border-radius:var(--radius);box-shadow:inset 0 0 0 1px var(--edge);color:var(--ink-mute);font-size:32px;cursor:pointer}
+.eo-p img{width:48px;height:48px;object-fit:contain}
+.eo-w{display:grid;gap:6px}
+.eo-f .btn{min-height:40px}
+.eo-l{flex:1;min-height:0;padding:6px 8px;overflow-y:auto}
+.eo-l li{display:flex;align-items:center;gap:10px;min-height:44px;padding-inline:8px}
+.eo-l app-emoji{font-size:22px}
+.eo-l .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

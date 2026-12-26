@@ -10,6 +10,7 @@ import { Doc, blank, fromText, isDoc } from '../editor/doc';
 import { draft, draftOf, drafted, undraft } from '../editor/draft';
 import { Editor } from '../editor/editor';
 import { Read } from '../editor/read';
+import { Emoji } from '../emoji/emoji';
 import { called, doer, list, moment, span, when } from '../format';
 import { t } from '../i18n';
 import { LinkedApi } from '../linked/api';
@@ -24,7 +25,7 @@ import { Reactions } from './reactions';
 
 @Component({
   selector: 'app-timeline',
-  imports: [Agent, Editor, Face, FileMark, Glyph, Late, NgComponentOutlet, NgTemplateOutlet, Pop, Reactions, Read, RouterLink, StageMark, State, TaskMark, Tile, Was],
+  imports: [Agent, Editor, Emoji, Face, FileMark, Glyph, Late, NgComponentOutlet, NgTemplateOutlet, Pop, Reactions, Read, RouterLink, StageMark, State, TaskMark, Tile, Was],
   template: `
     @if (failed(); as text) {
       <app-state m="failed" tone="bad" [line]="text" [small]="true"><button type="button" class="btn sm" (click)="load()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></app-state>
@@ -138,7 +139,7 @@ import { Reactions } from './reactions';
               </div>
             }
             @if (i.reactions?.length) {
-              <div class="tl-rs">@for (r of i.reactions; track r.emoji) {<button type="button" class="tl-r" [class.on]="mine(r)" [attr.aria-pressed]="mine(r)" [title]="reacted(r)" [attr.aria-label]="reacted(r)" (click)="react(i, r.emoji)"><span>{{ r.emoji }}</span>{{ r.people.length }}</button>}</div>
+              <div class="tl-rs">@for (r of i.reactions; track r.emoji) {<button type="button" class="tl-r" [class.on]="mine(r)" [attr.aria-pressed]="mine(r)" [title]="reacted(r)" [attr.aria-label]="reacted(r)" (click)="react(i, r.emoji)"><app-emoji [is]="r.emoji" />{{ r.people.length }}</button>}</div>
             }
             @if (i.replies?.length) {<ol class="tl-re">@for (r of i.replies; track r.key) {<ng-container *ngTemplateOutlet="oneT; context: { $implicit: r, first: i, last: $last }" />}</ol>}
             @if (answering() === i.key) {
@@ -150,8 +151,8 @@ import { Reactions } from './reactions';
           </li>
       </ng-template>
       <div #end class="tl-end" [hidden]="talk().oldest()">@if (more()) {<span class="dots" role="status" [attr.aria-label]="t('timeline.more', 'Loading more')"><i></i><i></i><i></i></span>}</div>
-      <app-pop #reactPop look="pop tl-rp" align="right" [label]="t('timeline.react', 'React')">
-        @if (reactPop.open()) {<app-reactions (picked)="reactPop.close(); react(acting()!, $event)" />}
+      <app-pop #reactPop look="pop ep-pop" align="right" [label]="t('timeline.react', 'React')">
+        @if (reactPop.open()) {@defer (on immediate) {<app-reactions (picked)="reactPop.close(); react(acting()!, $event)" />}}
       </app-pop>
       <app-pop #itemMenu role="menu" align="right">
         <button type="button" role="menuitem" (click)="itemMenu.close(); edit(acting()!)"><app-i m="edit" [s]="18" />{{ t('common.edit', 'Edit') }}</button>

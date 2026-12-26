@@ -6,10 +6,10 @@ import { MarkType, NodeType } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem, wrapInList } from 'prosemirror-schema-list';
 import { Command, EditorState, Selection, TextSelection, Transaction } from 'prosemirror-state';
 import { goToNextCell } from 'prosemirror-tables';
+import { emojiNamed } from '../emoji/emoji';
 import { today } from '../format';
 import { Attrs } from './doc';
-import { emojiNamed } from './emoji';
-import { safe, schema } from './schema';
+import { safe, schema, smiled } from './schema';
 
 const { nodes, marks } = schema;
 const isList = (type: NodeType) => type.isInGroup('list');
@@ -130,12 +130,15 @@ export const linking = (pattern: RegExp, of: (m: RegExpMatchArray) => { text: st
   return after ? tr.insertText(after) : tr.removeStoredMark(marks['link']);
 });
 
+/** An emoji by its name between colons, put as the last colon is typed. */
+export const smiling = (pattern: RegExp) => new InputRule(pattern, (state, m, start, end) => { const is = emojiNamed(m[2], true); return is ? state.tr.replaceWith(start + m[1].length, end, smiled(is, state.doc.resolve(start).marks())) : null; });
+
 const smileys: Record<string, string> = { ':)': '🙂', ':-)': '🙂', ':(': '🙁', ':D': '😃', ';)': '😉', ':P': '😛', '<3': '❤️', '(y)': '👍', '(n)': '👎', '(/)': '✅', '(x)': '❌', '(!)': '⚠️' };
 const escaped = Object.keys(smileys).map(s => s.replace(/[()/]/g, '\\$&')).join('|');
 
 const emojis = [
   new InputRule(new RegExp(`(^|\\s)(${escaped})\\s$`), (state, m, start, end) => state.tr.insertText(`${m[1]}${smileys[m[2]]} `, start, end)),
-  new InputRule(/(^|\s):([a-z0-9_+-]+):$/, (state, m, start, end) => { const found = emojiNamed(m[2]); return found ? state.tr.insertText(m[1] + found, start, end) : null; }),
+  smiling(/(^|\s):([\p{L}\p{N}_+'-]+(?:::skin-tone-[2-6])?):$/u),
 ];
 
 const tasks = new InputRule(/^\[([ xX]?)\]\s$/, (state, m, start, end) => {

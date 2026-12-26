@@ -34,6 +34,8 @@ const inPlace: HttpInterceptorFn = (req, next) => {
 
 export function configure(manifest: Manifest, own: Routes): ApplicationConfig {
   defineApp(manifest);
+  // Windows has no flags, only two letters for each.
+  if (typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent)) document.documentElement.classList.add('no-flags');
   return {
     providers: [
       provideBrowserGlobalErrorListeners(),

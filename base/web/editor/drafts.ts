@@ -3,18 +3,19 @@ import { Service, Signal, computed, effect, inject, signal, untracked } from '@a
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../api';
 import { app } from '../manifest';
+import { smallAt } from '../pictures/picture';
 import type { Doc } from './doc';
 import type { Put } from './paste';
-import { fileAt } from './read';
 
-export interface Held { name: string; seen?: string; put: Promise<Put>; got: Signal<Put | undefined> }
+/** Given is the file as it was picked, while this page is the one it was picked on. */
+export interface Held { name: string; seen?: string; put: Promise<Put>; got: Signal<Put | undefined>; given?: File }
 export interface Kept { doc: Doc; files: Held[] }
 interface Said { doc: Doc; files: Put[] }
 
 const pause = 3000;
-const said = ({ doc, files }: Kept) => ({ doc, files: files.flatMap(f => f.got() ?? []) });
+const said = ({ doc, files }: Kept) => ({ doc, files: files.flatMap(f => { const got = f.got(); return got ? [{ file: got.file, name: got.name, shown: got.shown }] : []; }) });
 const same = (a: Kept, b: Kept) => JSON.stringify(said(a)) === JSON.stringify(said(b));
-const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? fileAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put) });
+const held = (put: Put): Held => ({ name: put.name, seen: put.shown ? smallAt(put.file) : undefined, put: Promise.resolve(put), got: signal(put) });
 const kept = ({ doc, files }: Said): Kept => ({ doc, files: files.map(held) });
 const without = <T>(all: Map<string, T>, place: string) => new Map([...all].filter(([at]) => at !== place));
 

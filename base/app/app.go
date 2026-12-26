@@ -155,7 +155,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	settle(a.seen)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes, a.gadgetRoutes, a.sharingRoutes,
-		a.accessRoutes, a.myRoutes, a.draftRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.foundRoutes} {
+		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.foundRoutes} {
 		routes(on)
 	}
 	if err := e.AskLinked(ctx); err != nil {

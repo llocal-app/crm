@@ -2,9 +2,10 @@ import { HttpClient } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '../api';
+import { t } from '../i18n';
 import { Attrs, DocNode, walk } from './doc';
 
-export interface Named { name: string; link?: string; over?: boolean }
+export interface Named { name: string; link?: string; over?: boolean; kind?: string }
 
 @Service()
 export class Names {
@@ -12,6 +13,11 @@ export class Names {
   private readonly http = inject(HttpClient);
   readonly known = signal(new Map<string, Named | undefined>());
   private asking = new Set<string>();
+
+  constructor() {
+    // A record goes by the name it has now, for as long as it stands on the page.
+    this.api.onChange((object, id) => { for (const what of this.known().keys()) if (object === '*' ? what.startsWith('record-') : what === `record-${id}`) this.again(what); });
+  }
 
   readonly keys = computed(() => {
     const keys = this.api.cat()?.keys;
@@ -34,12 +40,22 @@ export class Names {
     return out;
   }
   private ask(what: string) {
-    if (this.known().has(what)) return;
+    if (!this.known().has(what)) this.again(what);
+  }
+  private again(what: string) {
     this.asking.add(what);
     queueMicrotask(() => this.send());
   }
-  called(a: Attrs): string { return this.colleague(a) ?? this.known().get(at(a))?.name ?? ''; }
-  learn(p: { id: number; name: string; team?: boolean }) { this.known.update(all => new Map([...all, [at(p.team ? { team: p.id } : { person: p.id }), { name: p.name }]])); }
+  called(a: Attrs): string {
+    if (!a['record']) return this.colleague(a) ?? this.known().get(at(a))?.name ?? '';
+    const what = at(a), to = this.known().get(what);
+    return to?.kind ? t('names.private', 'a private {thing, lower}', { thing: to.kind }) : (to?.name ?? (this.known().has(what) ? t('names.gone', 'something deleted') : ''));
+  }
+  link(a: Attrs) { return a['record'] ? this.known().get(at(a))?.link : undefined; }
+  learn(a: Attrs, name: string) {
+    this.known.update(all => new Map([...all, [at(a), { name }]]));
+    if (a['record']) this.again(at(a));
+  }
 
   private colleague(a: Attrs) { return a['person'] ? this.api.people().get(a['person']) : undefined; }
 
@@ -52,4 +68,4 @@ export class Names {
   }
 }
 
-const at = (a: Attrs) => (a['team'] ? `team-${a['team']}` : `person-${a['person']}`);
+const at = (a: Attrs) => (a['record'] ? `record-${a['record']}` : a['team'] ? `team-${a['team']}` : `person-${a['person']}`);

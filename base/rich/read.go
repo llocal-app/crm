@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -17,6 +18,9 @@ const (
 	MaxDepth = 50
 )
 
+// Emoji is what one of a company's own may be called.
+var Emoji = regexp.MustCompile(`^[\pL\pN_+'-]{1,100}$`)
+
 type shape struct {
 	holds []string
 	attrs func(a Attrs) (Attrs, bool)
@@ -24,7 +28,7 @@ type shape struct {
 
 var (
 	blocks = []string{"paragraph", "heading", "bulletList", "orderedList", "taskList", "codeBlock", "blockquote", "panel", "expand", "rule", "table", "media"}
-	inline = []string{"text", "hardBreak", "mention", "date", "status", "file"}
+	inline = []string{"text", "hardBreak", "mention", "emoji", "date", "status", "file"}
 	kinds  = []string{"info", "note", "success", "warning", "error", "decision"}
 	colors = []string{"neutral", "purple", "blue", "red", "yellow", "green"}
 )
@@ -56,6 +60,7 @@ var shapes = map[string]shape{
 	"text":      {},
 	"hardBreak": {},
 	"file":      {nil, func(a Attrs) (Attrs, bool) { return Attrs{File: a.File, Name: a.Name}, a.File > 0 }},
+	"emoji":     {nil, func(a Attrs) (Attrs, bool) { return Attrs{Name: a.Name}, Emoji.MatchString(a.Name) }},
 	"date": {nil, func(a Attrs) (Attrs, bool) {
 		_, err := time.Parse(time.DateOnly, a.Day)
 		return Attrs{Day: a.Day}, err == nil
@@ -69,6 +74,8 @@ var shapes = map[string]shape{
 			return Attrs{Person: a.Person}, a.Person > 0
 		case a.Team != 0:
 			return Attrs{Team: a.Team}, a.Team > 0
+		case a.Record != 0:
+			return Attrs{Record: a.Record}, a.Record > 0
 		}
 		return Attrs{Name: a.Name}, a.Name != ""
 	}},

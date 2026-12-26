@@ -731,7 +731,7 @@ CREATE TABLE company (
   ticked_at             TEXT CHECK (ticked_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ticked_at)),   -- llocal's schedule last called /_tick: whether due work runs by itself yet
   updated_at            TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at)),
   updated_by            INTEGER REFERENCES _user(id)
-, score_warm            INTEGER NOT NULL DEFAULT 40, score_hot INTEGER NOT NULL DEFAULT 70, language TEXT NOT NULL DEFAULT 'en', languages TEXT NOT NULL DEFAULT '["en"]' CHECK (json_valid(languages) AND json_type(languages) = 'array'), week_start INTEGER CHECK (week_start BETWEEN 1 AND 7), quote_terms TEXT NOT NULL DEFAULT '', document_address TEXT NOT NULL DEFAULT '', document_phone TEXT NOT NULL DEFAULT '', document_email TEXT NOT NULL DEFAULT '', document_tax_number TEXT NOT NULL DEFAULT '', logo BLOB CHECK (length(logo) <= 102400), logo_type TEXT CHECK (logo_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')), tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000), capture_roles TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(capture_roles) AND json_type(capture_roles) = 'array'), largest_file INTEGER NOT NULL DEFAULT 250 CHECK (largest_file BETWEEN 1 AND 2048)) STRICT;
+, score_warm            INTEGER NOT NULL DEFAULT 40, score_hot INTEGER NOT NULL DEFAULT 70, language TEXT NOT NULL DEFAULT 'en', languages TEXT NOT NULL DEFAULT '["en"]' CHECK (json_valid(languages) AND json_type(languages) = 'array'), week_start INTEGER CHECK (week_start BETWEEN 1 AND 7), quote_terms TEXT NOT NULL DEFAULT '', document_address TEXT NOT NULL DEFAULT '', document_phone TEXT NOT NULL DEFAULT '', document_email TEXT NOT NULL DEFAULT '', document_tax_number TEXT NOT NULL DEFAULT '', logo BLOB CHECK (length(logo) <= 102400), logo_type TEXT CHECK (logo_type IN ('image/png', 'image/jpeg', 'image/webp', 'image/gif')), tax_rate INTEGER NOT NULL DEFAULT 0 CHECK (tax_rate BETWEEN 0 AND 10000), capture_roles TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(capture_roles) AND json_type(capture_roles) = 'array'), largest_file INTEGER NOT NULL DEFAULT 250 CHECK (largest_file BETWEEN 1 AND 2048), emoji_open INTEGER NOT NULL DEFAULT 1 CHECK (emoji_open IN (0, 1))) STRICT;
 -- score_warm, score_hot: a lead's score is Warm from the first, Hot from the second, Cold under both.
 -- language: BCP 47, what a reader whose browser asks for nothing offered gets; languages: those offered
 -- to people and customers; week_start: 1 Monday to 7 Sunday, NULL as the reader's language has it.
@@ -741,7 +741,7 @@ CREATE TABLE company (
 -- tax_rate: the sales tax on every quote, in hundredths of a percent (881 is 8.81%); 0 charges none.
 -- capture_roles: JSON, the company's role addresses that are not sales, by the part before the @ ('jobs'):
 -- mail to or from one at any of its domains is never captured (Activity capture, below).
--- largest_file: the most one file may be, in megabytes.
+-- largest_file: the most one file may be, in megabytes. emoji_open: whether everyone may add an emoji, or an Admin alone.
 INSERT INTO company (id) VALUES (1);
 
 CREATE TABLE company_domain (
@@ -769,7 +769,7 @@ CREATE TABLE user_setting (
   home_app           TEXT NOT NULL DEFAULT '',        -- sales, service; '': not chosen
   home_dashboard_id  INTEGER REFERENCES dashboard(id) ON DELETE SET NULL,   -- the dashboard on Home; NULL: the app's ready-made one
   updated_at         TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')) CHECK (updated_at IS strftime('%Y-%m-%dT%H:%M:%SZ', updated_at))
-, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1))) STRICT;
+, language TEXT, most_open INTEGER CHECK (most_open > 0), queue_team_id INTEGER REFERENCES _group(id), csv_separator TEXT CHECK (csv_separator IN (',', ';')), enter_sends INTEGER NOT NULL DEFAULT 1 CHECK (enter_sends IN (0, 1)), emoji TEXT NOT NULL DEFAULT '{}') STRICT;
 ```
 
 The columns after `updated_at` came later, each by `ALTER TABLE`, so their line starts with a comma.
@@ -779,7 +779,8 @@ by an Admin on their page in Setup's People; `queue_team_id` is the team the per
 showed (NULL: every team), set from the switcher at the queue's head (`067_routing.sql`).
 `csv_separator` is what splits the CSV files the person takes out (NULL: a semicolon where their
 language's decimal mark is a comma, else a comma; `100_separator.sql`). `enter_sends` is whether Enter
-sends what is written a line at a time, or starts another line (`103_drafts.sql`).
+sends what is written a line at a time, or starts another line (`103_drafts.sql`). `emoji` is JSON: the
+person's skin tone and how much they use each emoji, which the page tells as it is left (`104_emoji.sql`).
 
 ### draft
 
@@ -796,6 +797,24 @@ CREATE TABLE draft (
   changed_at  TEXT NOT NULL CHECK (changed_at IS strftime('%Y-%m-%dT%H:%M:%SZ', changed_at)),
   PRIMARY KEY (user_id, place)
 ) STRICT, WITHOUT ROWID;
+```
+
+### emoji
+
+The company's own emoji, beside those everyone has: a picture, or another name for one. Its files are
+kept as every file is, so none is stored twice and none is left once nothing names it. Whoever added one takes it
+away, or an Admin; where it was used, `:party:` is left. A bundle carries them, their pictures with them.
+
+```sql
+CREATE TABLE emoji (
+  id          INTEGER PRIMARY KEY,
+  name        TEXT NOT NULL UNIQUE,                       -- without its colons
+  means       TEXT,                                       -- another name for: 🎉, or :party:
+  sha256      TEXT,                                       -- its picture, kept as every file is
+  still       TEXT,                                       -- the same standing still, where it moves
+  created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
+  created_by  INTEGER REFERENCES _user(id)
+) STRICT;
 ```
 
 ### user_seen
@@ -1915,11 +1934,38 @@ and once one of its files exists its sweep reads every text column of every tabl
 to see what still names it, which took 66 seconds on the proof's 430 MB file
 (`docs/PROOF.md`). The CRM's folder is one the sweep does not look in.
 
+### picture
+
+What a page said of a file that is a picture as it added it: its size, whether it moves, and a small one
+(640 pixels, about 25 KB) to show it by where there are many. The page makes it: the server opens no picture. A file
+that came another way has no row, and is shown itself.
+
+The small ones wait in the table. Each night those that make 8 MB go into one file under the hash of its bytes, and only
+where in it each lies stays here. Kept in the table, 20,000 of 15 KB were 313 MB more in every copy of the database;
+kept a file each, they were 20,000 files; so, they are 39 files that never change, read as quickly (50 in 2.5 ms). A
+file of which half is gone, or anything for a month, gives back the rest, to go into the next.
+
+```sql
+CREATE TABLE picture (
+  file_id     INTEGER PRIMARY KEY REFERENCES file(id) ON DELETE CASCADE,
+  width       INTEGER NOT NULL CHECK (width BETWEEN 1 AND 100000),
+  height      INTEGER NOT NULL CHECK (height BETWEEN 1 AND 100000),
+  moves       INTEGER NOT NULL DEFAULT 0 CHECK (moves IN (0, 1)),
+  media_type  TEXT,                                       -- the small one's. NULL: it has none, being small itself
+  sha256      TEXT,                                       -- the file the small one went to
+  start       INTEGER,                                    -- where in it
+  size        INTEGER,
+  small       BLOB
+) STRICT;
+CREATE INDEX picture_sha256 ON picture (sha256) WHERE sha256 IS NOT NULL;
+CREATE INDEX picture_loose ON picture (file_id) WHERE small IS NOT NULL;
+```
+
 ### upload
 
 A file over 8 MB on its way here a piece at a time, so that a lost connection loses little: what has come
 of it is `files/crm/<id>.part`, whose length says where to go on from. Whole, it becomes a `file`; one
-nobody finishes goes after a day.
+nobody finishes goes after a day. `picture` is JSON, what is known of one that is a picture, until it is whole (`106_upload_picture.sql`).
 
 ```sql
 CREATE TABLE upload (
@@ -1933,7 +1979,7 @@ CREATE TABLE upload (
   machine     TEXT NOT NULL DEFAULT '',     -- the key it comes by
   created_at  TEXT NOT NULL CHECK (created_at IS strftime('%Y-%m-%dT%H:%M:%SZ', created_at)),
   created_by  INTEGER REFERENCES _user(id)
-) STRICT, WITHOUT ROWID;
+, picture     TEXT) STRICT, WITHOUT ROWID;
 CREATE INDEX upload_record ON upload (record_id);
 CREATE INDEX upload_file ON upload (file_id) WHERE file_id IS NOT NULL;
 ```
