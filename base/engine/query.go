@@ -543,7 +543,7 @@ func (s *Select) restrict(q *Query) {
 			s.Where = append(s.Where, p)
 		}
 	default:
-		if t := s.Allows(o, "r", q.act()); t != "" && !(q.whole && s.e.scoped[o.Name] != nil) {
+		if t := s.Allows(o, "r", q.act()); t != "" && !(q.whole && s.e.scoped[o.Name] != nil && !s.e.forAll[o.Name]) {
 			s.Where = append(s.Where, t)
 		}
 	}

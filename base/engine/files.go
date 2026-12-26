@@ -564,5 +564,14 @@ func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 		}
 		return nil
 	})
+	for i, h := range s.Objects {
+		if e.forAll[h.Object] && err == nil {
+			var seen *Totals
+			if seen, err = e.Totals(ctx, v, Query{Object: h.Object, Every: true}, nil, ""); err == nil {
+				s.Objects[i].Count = seen.Count
+			}
+		}
+	}
+	slices.SortStableFunc(s.Objects, func(a, b Holds) int { return cmp.Compare(b.Count, a.Count) })
 	return &s, err
 }

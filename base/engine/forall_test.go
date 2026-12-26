@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -64,6 +66,19 @@ func TestAScopeNobodyIsAbove(t *testing.T) {
 	ok(y.Update(ctx, bo, "boat", y.tern, map[string]any{"berth_id": hidden}, nil))
 	y.drain()
 
+	in := func(write func(io.Writer) error) string {
+		t.Helper()
+		var raw bytes.Buffer
+		ok(write(&raw))
+		z, err := zip.NewReader(bytes.NewReader(raw.Bytes()), int64(raw.Len()))
+		ok(err)
+		var all strings.Builder
+		for _, f := range z.File {
+			r, _ := f.Open()
+			io.Copy(&all, r)
+		}
+		return all.String()
+	}
 	reads := func(got any, err error) string {
 		t.Helper()
 		ok(err)
@@ -71,12 +86,16 @@ func TestAScopeNobodyIsAbove(t *testing.T) {
 		return string(raw)
 	}
 	for road, x := range map[string]struct{ says, of string }{
-		"a flow on every change":     {y.said(every), "A4 A4 sign"},
-		"a flow on another's change": {y.said(moved), "1: A4"},
-		"what changed, to a flow":    {y.said(moved), "to A4"},
-		"a flow as the person":       {y.said(person), "1: A4"},
-		"what an address is sent":    {heard.String(), "A4"},
-		"the tags":                   {reads(y.TagNames(ctx, y.ada, "")), "A4 tag"},
+		"a flow on every change":      {y.said(every), "A4 A4 sign"},
+		"a flow on another's change":  {y.said(moved), "1: A4"},
+		"what changed, to a flow":     {y.said(moved), "to A4"},
+		"a flow as the person":        {y.said(person), "1: A4"},
+		"what an address is sent":     {heard.String(), "A4"},
+		"an export":                   {in(func(w io.Writer) error { return y.Export(ctx, y.ada, w, false) }), "A4 sign"},
+		"an export with what is kept": {in(func(w io.Writer) error { return y.ExportWhole(ctx, y.ada, w) }), "A4 sign"},
+		"the tags":                    {reads(y.TagNames(ctx, y.ada, "")), "A4 tag"},
+		"the room taken":              {reads(y.Storage(ctx, y.ada)), `"object":"berth","label":"Berths","count":1`},
+		"what an export leaves out":   {reads(y.KeptFrom(ctx, y.ada)), "0"},
 	} {
 		if !strings.Contains(x.says, x.of) || strings.Contains(strings.ToLower(x.says), "zebra") || strings.Contains(x.says, fmt.Sprint("berth:", hidden)) {
 			t.Errorf("%s: %.1500s\nwant %s, and no zebra", road, x.says, x.of)
