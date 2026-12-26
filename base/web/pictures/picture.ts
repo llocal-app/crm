@@ -48,7 +48,9 @@ export class Picture {
       img.alt = name;
       img.loading = 'lazy';
       img.decoding = 'async';
-      if (picture) { img.width = picture.width; img.height = picture.height; }
+      if (picture) { img.width = picture.width; img.height = picture.height; host.style.setProperty('--shape', String(picture.width / picture.height)); }
+      // What is drawn on nothing is seen on white, whatever the look.
+      img.addEventListener('load', () => img.classList.add('come'), { once: true });
       open.append(img);
       if (!moves) img.src = smallAt(id);
       host.replaceChildren(open, ...(moves ? [moving(img, id)] : []));

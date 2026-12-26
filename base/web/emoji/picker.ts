@@ -6,7 +6,7 @@ import { Emoji, Emojis, Smile, kinds, pictured, tones } from './emoji';
 import { OwnEmoji } from './own';
 
 const faces: Record<(typeof kinds)[number], string> = { people: '😀', nature: '🐻', food: '🍔', activity: '⚽', travel: '🚗', objects: '💡', symbols: '🔣', flags: '🚩' };
-const rows = 2;
+const across = matchMedia('(pointer: coarse)').matches ? 8 : 9;
 let made = 0;
 
 interface Section { key: string; label: string; face: string; smiles: Smile[] }
@@ -101,31 +101,38 @@ export class EmojiPicker {
 
   protected load() {
     this.failed.set(false);
-    this.emojis.load().then(() => { this.often.set(this.emojis.oftenOf(rows * (this.touch ? 8 : 9))); this.ready.set(true); }, () => this.failed.set(true));
+    this.emojis.load().then(() => { const most = this.emojis.oftenOf(2 * across); this.often.set(most.slice(0, Math.max(across, most.length - (most.length % across)))); this.ready.set(true); }, () => this.failed.set(true));
   }
 
-  // Two thousand buttons are made in one go, and drawn a group at a time as they come into sight.
+  // Two thousand buttons are a third of a second on a slow phone: the groups in sight are made at once, and each other in a frame of its own.
   private draw(list: HTMLElement, sections: Section[], _tone: number) {
     let n = 0;
-    list.replaceChildren(...sections.map(s => {
+    const later: (() => void)[] = [], next = () => { if (this.making === later && later.length) { later.shift()!(); requestAnimationFrame(next); } };
+    this.making = later;
+    list.replaceChildren(...sections.map((s, i) => {
       const box = document.createElement('section'), grid = document.createElement('div');
       if (s.label) { const head = document.createElement('h3'); head.textContent = s.label; box.append(head); }
       box.dataset['key'] = s.key;
       box.style.setProperty('--n', String(s.smiles.length));
-      grid.append(...s.smiles.map(smile => {
+      const from = n;
+      n += s.smiles.length;
+      const fill = () => grid.append(...s.smiles.map((smile, i) => {
         const one = document.createElement('button');
         one.type = 'button';
         one.tabIndex = -1;
-        one.id = `${this.id}-${n++}`;
+        one.id = `${this.id}-${from + i}`;
         one.setAttribute('role', 'option');
         one.ariaLabel = one.title = smile.label;
         one.append(smile.own ? pictured(smile.own) : this.emojis.put(smile));
         return one;
       }));
+      if (i < 2) fill(); else later.push(fill);
       box.append(grid);
       return box;
     }));
+    requestAnimationFrame(next);
   }
+  private making?: unknown;
 
   protected async search(typed: string) {
     const q = typed.trim();
@@ -156,7 +163,7 @@ export class EmojiPicker {
     const to = { ArrowRight: () => this.on() + 1, ArrowLeft: () => this.on() - 1, ArrowDown: () => this.beside(1), ArrowUp: () => this.beside(-1) }[e.key];
     if (e.key === 'Enter') { e.preventDefault(); if (this.chosen()) this.pick(this.chosen()!); }
     // The letters keep the arrows to the side until one of the faces is chosen.
-    if (!to || (this.on() < 0 && !e.key.endsWith('Down'))) return;
+    if (!to || (this.on() < 0 && e.key !== 'ArrowDown')) return;
     e.preventDefault();
     e.stopPropagation();
     this.move(to());
@@ -167,9 +174,11 @@ export class EmojiPicker {
   protected pressed(e: Event) { const i = this.smileOf(e); if (i >= 0) this.pick(this.shown()[i]); }
   private pick(s: Smile) { this.emojis.use(s.is); this.picked.emit(this.emojis.put(s)); }
 
-  protected go(key: string) { const list = this.list()!.nativeElement, box = list.querySelector<HTMLElement>(`[data-key=${key}]`)!; list.scrollTop = box.offsetTop; this.at.set(key); }
+  private gone = false;
+  protected go(key: string) { const list = this.list()!.nativeElement, was = list.scrollTop; list.scrollTop = list.querySelector<HTMLElement>(`[data-key=${key}]`)!.offsetTop; this.gone = list.scrollTop !== was; this.at.set(key); }
   protected scrolled() {
-    if (this.words()) return;
+    // The last group may be too short to come to the top.
+    if (this.gone || this.words()) return void (this.gone = false);
     const list = this.list()!.nativeElement, past = [...list.children].filter(s => (s as HTMLElement).offsetTop <= list.scrollTop + 8) as HTMLElement[];
     if (past.length) this.at.set(past.at(-1)!.dataset['key']!);
   }

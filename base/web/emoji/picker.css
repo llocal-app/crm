@@ -35,4 +35,4 @@
 .eo-l{flex:1;min-height:0;padding:6px 8px;overflow-y:auto}
 .eo-l li{display:flex;align-items:center;gap:10px;min-height:44px;padding-inline:8px}
 .eo-l app-emoji{font-size:22px}
-.eo-l .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eo-l .grow{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -112,7 +112,7 @@ func (a *App) setupTools(on shared) {
 		Description: "Sets the company's settings, for an Admin: send these all, as read_company gives them, with what changes. Its other settings stay. Changing fiscal_year_month moves every " +
 			"quarter and year reports count. Ask the person first.",
 		Input: Args("name string", "currency string: three letters, like USD", "time_zone string: like America/Denver", "fiscal_year_month integer: 1 to 12",
-			`hours objects: each {"weekday": 1, "from_minute": 540, "to_minute": 1020}, 0 is Sunday`)})
+			`hours objects: each {"weekday": 1, "from_minute": 540, "to_minute": 1020}, 0 is Sunday`, "emoji_open? boolean: whether everyone may add emoji, or an Admin alone")})
 	on.Tool("POST /api/setup/fields/{object}/{field}/values", kit.Tool{Name: "add_picklist_values", Title: "Add values to a picklist",
 		Description: "Adds values to the end of a picklist field's list, for an Admin, keeping every value it has. A value already there, even retired, is left as it is. " +
 			"To rename, reorder, colour or retire values, use change_field with the whole list. Answers the field with its values. Ask the person first.",

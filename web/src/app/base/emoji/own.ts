@@ -17,7 +17,7 @@ const side = 128, most = 128 << 10;
     <div class="eo-h"><button type="button" class="btn quiet sm icon" [attr.aria-label]="t('common.back', 'Back')" [title]="t('common.back', 'Back')" (click)="done.emit()"><app-i m="back" [s]="16" [b]="true" /></button><h2>{{ t('emoji.add', 'Add emoji') }}</h2></div>
     @if (may()) {
       <form class="eo-f" (submit)="$event.preventDefault(); add(name.value)">
-        <button type="button" class="eo-p" [attr.aria-label]="t('emoji.picture', 'Its picture')" [title]="t('emoji.picture_what', 'A square picture. A GIF of {n} KB at most moves.', { n: 128 })" (click)="file.click()">
+        <button type="button" class="eo-p" [attr.aria-label]="t('emoji.its_picture', 'Its picture')" [title]="t('emoji.picture_what', 'A square picture. A GIF of {n} KB at most moves.', { n: 128 })" (click)="file.click()">
           @if (seen()) {<img [src]="seen()" alt="" />} @else if (stands()) {<app-emoji [is]="stands()!" />} @else {<app-i m="picture" [s]="24" />}
         </button>
         <input #file type="file" hidden accept="image/*" (change)="take(file.files![0]); file.value = ''" />

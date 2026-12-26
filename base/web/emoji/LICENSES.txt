@@ -1,4 +1,4 @@
-faces.ts and words-*.ts are made from emojibase-data (https://github.com/milesj/emojibase), whose names are those of
+faces.json and words-*.json are made from emojibase-data (https://github.com/milesj/emojibase), whose names are those of
 emoji-data (https://github.com/iamcal/emoji-data) and gemoji (https://github.com/github/gemoji), all three under the MIT License.
 Its labels and words are from the Unicode Common Locale Data Repository, under the Unicode License v3
 (https://www.unicode.org/license.txt), Copyright © 1991-2026 Unicode, Inc.

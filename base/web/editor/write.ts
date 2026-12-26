@@ -25,7 +25,7 @@ import { around, asList, asText, typedAs, written } from './keys';
 import { Names } from './names';
 import { hrefOf, leafOf, linkAt, marked, place, spanOf } from './near';
 import { nodeViews } from './nodes';
-import { Taking, paste, send } from './paste';
+import { Taking, paste, picked, send } from './paste';
 import { schema, smiled } from './schema';
 
 type Sign = '/' | '@' | ':';
@@ -279,9 +279,16 @@ export class Write {
     view.focus();
     if (c.ask === 'file') return this.pick()!.nativeElement.click();
     if (c.ask === 'link') return this.linking.set(true);
+    if (c.ask === 'whole') return void this.whole((view.state.selection as NodeSelection).node.attrs['file']);
     if (c.ask) { const { $from } = view.state.selection, before = $from.parent.textBetween(0, $from.parentOffset, undefined, '\ufffc'); return view.dispatch(view.state.tr.insertText((/\S$/.test(before) ? ' ' : '') + c.ask)); }
     c.run!(view.state, view.dispatch, view);
     setTimeout(() => this.tip().nativeElement.contains(document.activeElement) || view.focus());
+  }
+
+  private async whole(file: number) {
+    const got = await this.taking!.put!(picked.get(file)!, true).catch(this.taking!.refused), { state, dispatch } = this.view!, { tr } = state;
+    if (got) state.doc.descendants((n, pos) => { if (n.attrs['file'] === file) tr.setNodeMarkup(pos, null, { ...n.attrs, file: got.file, name: got.name }); });
+    dispatch.call(this.view, tr);
   }
 
   protected resume() { this.view?.focus(); }

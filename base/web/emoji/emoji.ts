@@ -13,7 +13,7 @@ export interface Smile { is: string; names: string[]; label: string; words: stri
 export const kinds = ['people', 'nature', 'food', 'activity', 'travel', 'objects', 'symbols', 'flags'] as const;
 export const tones = ['', '🏻', '🏼', '🏽', '🏾', '🏿'];
 const usual = ['👍', '❤️', '🎉', '😄', '👀', '✅', '🙏', '🚀'];
-const said: Record<string, () => Promise<{ default: string }>> = { pl: () => import('./words-pl') };
+const said: Record<string, () => Promise<{ default: string }>> = { pl: () => import('./words-pl.json') };
 const written = /:([\p{L}\p{N}_+'-]{1,100}):/gu;
 const faded = 0.95;
 
@@ -83,7 +83,7 @@ export class Emojis {
     this.ask();
     const into = lang();
     if (this.reading?.lang !== into) {
-      const done = Promise.all([import('./faces'), said[into]?.()]).then(([faces, there]) => this.groups.set(read(faces.default, there?.default)));
+      const done = Promise.all([import('./faces.json'), said[into]?.()]).then(([faces, there]) => this.groups.set(read(faces.default, there?.default)));
       this.reading = { lang: into, done };
       done.catch(() => (this.reading = undefined));
     }

@@ -74,7 +74,7 @@ test('an emoji found, one of our own added, and pictures sent and seen', { tag: 
   const smile = page.getByRole('button', { name: 'Emoji', exact: true }), pop = page.getByRole('dialog', { name: 'Emoji' }), find = pop.getByRole('combobox', { name: 'Find an emoji' }), chosen = pop.locator('.ep-foot b');
   await smile.click();
   await expect(pop.getByRole('option')).not.toHaveCount(0);
-  expect(await pop.getByRole('option').count()).toBeGreaterThan(1800);
+  await expect.poll(() => pop.getByRole('option').count()).toBeGreaterThan(1800);
   await shot(page, 'emoji', false);
   if (!phone()) {
     await expect(find).toBeFocused();
