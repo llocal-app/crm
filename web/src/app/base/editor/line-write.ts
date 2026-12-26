@@ -85,7 +85,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
         @if (put() || adds().length) {<button type="button" class="ln-t ln-plus" #plus [attr.aria-label]="t('line.attach', 'Attach')" [title]="t('line.attach', 'Attach')" (click)="adds().length ? addPop.toggle(plus) : browse()"><app-i m="add" /></button>}
         <div class="ln-words" #at></div>
         <div class="ln-tools">
-          <button type="button" class="ln-t ln-aa" [class.on]="barred()" [attr.aria-pressed]="barred()" [attr.aria-label]="t('line.format', 'Formatting')" [title]="t('line.format', 'Formatting')" (click)="bars()">{{ 'Aa' }}</button>
+          <button type="button" class="ln-t ln-aa" [class.on]="barred()" [attr.aria-pressed]="barred()" [attr.aria-label]="t('line.format', 'Formatting')" [title]="t('line.format', 'Formatting')" (click)="bars()"></button>
           <button type="button" class="ln-t" #smile aria-haspopup="dialog" [attr.aria-label]="t('editor.emoji', 'Emoji')" [title]="t('editor.emoji', 'Emoji')" (click)="search(''); emojiPop.toggle(smile)"><app-i m="emoji" /></button>
           @if (named()) {<button type="button" class="ln-t ln-at" [attr.aria-label]="t('editor.mention', 'Mention')" [title]="t('editor.mention', 'Mention') + '  @'" (click)="sign('@')"><app-i m="mention" /></button>}
           <ng-content />
@@ -426,7 +426,7 @@ export class LineWrite {
   // What is pressed round the words leaves the hand in them, and a phone its keyboard.
   protected pressed(e: Event) {
     const on = e.target as HTMLElement;
-    if (on.closest('.ln-words, a, input, label, select')) return;
+    if (on.closest(':is(.ln-words,a,input,label,select)')) return;
     e.preventDefault();
     if (!on.closest('button')) this.focus();
   }

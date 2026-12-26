@@ -8,15 +8,15 @@
 .ln-words .ProseMirror{position:relative;outline:0;white-space:break-spaces;font-variant-ligatures:none;caret-color:var(--accent-ink)}
 .ln-words .ProseMirror p+p{margin-block-start:0}
 .ln-words .ed-ph::before{content:attr(data-ph);float:inline-start;width:100%;height:0;margin-inline-end:-100%;color:var(--placeholder);white-space:nowrap;pointer-events:none}
-.ln-early{display:block;width:100%;max-height:50dvh;border:0;outline:0;resize:none;background:none;color:var(--ink);font:inherit;line-height:20px;field-sizing:content}
+.ln .ln-early,.ln .ln-early:focus-visible{display:block;width:100%;min-height:0;max-height:50dvh;border:0;border-radius:0;outline:0;box-shadow:none;resize:none;background:none;color:var(--ink);font:inherit;line-height:20px;field-sizing:content}
 .ln-early::placeholder{color:var(--placeholder)}
 .early .ln-box{padding:4px}
-.early .ln-box.plus{padding-inline-start:42px}
+.early .plus .ln-early{width:calc(100% - 38px);margin-inline-start:38px}
 .early .rt-host{padding:8px 6px 0}
 .ln-t{display:grid;place-items:center;width:32px;height:36px;border-radius:10px;color:var(--ink-mute);cursor:pointer}
 .ln-t.on,.ln-bar button.on{background:var(--accent-tint);color:var(--accent-ink)}
 .ln-plus{grid-area:plus;width:36px;border-radius:12px;color:var(--ink-soft)}
-.ln-aa{font-weight:var(--weight-medium)}
+.ln-aa::before{content:"Aa";font-weight:var(--weight-medium)}
 .ln-tools{grid-area:tools;display:flex}
 .ln-send{grid-area:send;display:flex;height:36px;margin-inline-start:2px;border-radius:12px;color:var(--ink-mute)}
 .ln-send button{display:grid;place-items:center;width:36px;height:100%;border-radius:12px}
@@ -55,12 +55,15 @@
 @container (max-width:559.98px){
   .ln-box:is(.here,.full) .ln-row{grid-template:"words words words words" auto "plus . tools send" auto / auto minmax(0,1fr) auto auto}
 }
+@container (max-width:559.98px){
+  .early .ln-box:is(:focus-within,:has(.ln-early:not(:placeholder-shown))) .ln-early{width:100%;margin-inline-start:0;margin-block-end:36px}
+}
 @media (hover:hover){.ln-t:not(.on):hover,.ln-bar button:not(.on):hover,.ln-emoji>div>button:hover{background:var(--wash-strong);color:var(--ink)}.ln-send.ready button:hover{background:var(--accent-fill-hover)}}
 @media (prefers-reduced-motion:reduce){.ln-coming::after{animation:none}}
 @media (pointer:coarse){
   .ln-words .ProseMirror,.ln-early{padding-block:10px;font-size:16px}
   .ln-t{width:40px;height:40px}
-  .early .ln-box.plus{padding-inline-start:46px}
+  .early .plus .ln-early{width:calc(100% - 42px);margin-inline-start:42px}
   .ln-send{height:40px}
   .ln-send button{width:40px}
   .ln-bar button{min-width:38px;height:40px}
@@ -71,3 +74,4 @@
   .ln-box:not(.here,.full) .ln-later{display:none}
   .ln-link .in{width:120px}
 }
+@media (pointer:coarse){@container (max-width:559.98px){.early .ln-box:is(:focus-within,:has(.ln-early:not(:placeholder-shown))) .ln-early{margin-block-end:40px}}}
