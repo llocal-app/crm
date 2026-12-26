@@ -311,7 +311,7 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
 - On a page `<app-card [address]="a" />` draws one, and with `[small]="true"` in a line of words. All on the screen are asked for in one call (`linked/cards.ts`).
 - **One bell** (`app/bell.go`, `linked/bells.ts`): the bell shows this app's notices at once and the linked apps' under their mark as each
   answers, with one count. A page asks for them when its stream opens and whenever the host rings, never by the clock, and one that is asleep, slow or
-  refuses keeps what it last said. Reading one marks it where it was made. An app that answers `talk` keeps conversations: it is a line with its own number,
+  refuses keeps what it last said; after a reload that is its number, on a faded line that opens it. Reading one marks it where it was made. An app that answers `talk` keeps conversations: it is a line with its own number,
   in no count, and none of its words. `e.NoticeTold(kind, func(n, to) Telling)` says a kind of the app's own there, in the sentence its `notice` part has:
   `i18n.Shown(key)` is that one, by its key.
 - **A notice rings once.** An app that rings for its people's other apps says `carries_notices` in `llocal.json` and
@@ -322,7 +322,8 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
 - **A person's day**: `a.WaitsFor(func(ctx, v, lang) ([]Due, error))` gives the records that wait for them, the most pressing first, each with a line that says what for and the tool
   of its card's that does it in one press. Their other apps show the first five, after what they are asked to approve.
 - **Talk**: `<app-talk object="boat" [id]="id" />` is what a linked app that keeps conversations says about a record to whoever looks: its channel with a box to write in, the
-  threads about it folded beneath, or a way in to begin one, at `/about?address=` there. Where no app keeps any it draws nothing. It is on a record's page already; a page of an app's own has one
+  threads about it folded beneath, or a way in at `/about?address=` there, to begin one or, while that app gives no answer, to see what there is. Where no app keeps any it draws nothing. With `class="brief"` it is the
+  channel and its last words, for the first tab on a phone, and with `[chip]="true"` its name alone, for a row that has other things to say. It is on a record's page already; a page of an app's own has one
   behind `@if (linkedApps().length)`. The record is asked after by `e.KnownAs`, the address it was first given.
 - `app/linked.go` and `app/cards.go` have the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
   whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.

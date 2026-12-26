@@ -146,6 +146,12 @@ test('each key and each paste leaves the document it should', async ({ page }) =
   await stands(page);
   await press(page, '- one{Enter}two{Enter}{Enter}after');
   await is('Enter for a line', '<ul><li><p>one</p></li><li><p>two</p></li></ul><p>after</p>');
+
+  await press(page, 'before');
+  await page.evaluate(() => { const over = document.body.appendChild(document.createElement('dialog')); over.innerHTML = '<p>Sure?</p><button>Yes</button>'; over.showModal(); getSelection()!.selectAllChildren(over.firstElementChild!); });
+  await page.evaluate(() => document.querySelector('dialog')!.close());
+  await page.keyboard.type(' and after');
+  await is('a dialog that shuts over it', '<p>before and after</p>');
   expect(wrong.join('\n')).toBe('');
 });
 

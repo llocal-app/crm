@@ -56,7 +56,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
 @Component({
   selector: 'app-line-write',
   imports: [BytesPipe, Emoji, EmojiPicker, Face, Glyph, Info, NgComponentOutlet, Pop],
-  host: { '(focusin)': 'here.set(true)', '(focusout)': 'here.set(host.contains($any($event).relatedTarget))' },
+  host: { '(focusin)': 'lands()', '(focusout)': 'here.set(host.contains($any($event).relatedTarget))' },
   template: `
     <div class="ln-box" #box [class.full]="full()" [class.here]="here()" (pointerdown)="pressed($event)">
       <ng-content select="[above]" />
@@ -91,7 +91,7 @@ function askedIn(state: EditorState, pickers: Picker[]): Asking | undefined {
           <ng-content />
         </div>
         <div class="ln-send" [class.ready]="ready()">
-          <button type="button" [disabled]="!ready()" [attr.aria-label]="t('line.send', 'Send')" [title]="t('line.send', 'Send') + '  ' + (sends() ? '↵' : press('↵'))" (click)="go()"><app-i m="send" [s]="18" /></button>
+          <button type="button" [disabled]="!ready()" [attr.aria-label]="does() || t('line.send', 'Send')" [title]="(does() || t('line.send', 'Send')) + '  ' + (sends() ? '↵' : press('↵'))" (click)="go()"><app-i [m]="does() ? 'done' : 'send'" [s]="18" /></button>
           @if (later().length) {<button type="button" class="ln-later" #chevron [disabled]="!ready()" aria-haspopup="menu" [attr.aria-label]="t('line.later', 'Schedule for later')" [title]="t('line.later', 'Schedule for later')" (click)="laterPop.toggle(chevron)"><app-i m="opens" [s]="14" [b]="true" /></button>}
         </div>
       </div>
@@ -147,6 +147,7 @@ export class LineWrite {
   readonly adds = input<Adding[]>([]);
   readonly later = input<Later[]>([]);
   readonly sends = input(true);
+  readonly does = input('');
   readonly most = input(40_000);
   readonly typed = output<Kept | undefined>();
   readonly send = output<Sent>();
@@ -309,6 +310,12 @@ export class LineWrite {
   }
 
   focus() { this.view!.focus(); }
+
+  // A dialog that shuts over it gives it its focus back and not its caret, and until that is there it takes no letters.
+  protected lands() {
+    this.here.set(true);
+    if (document.activeElement === this.view?.dom && !this.view!.dom.contains(getSelection()!.anchorNode)) this.focus();
+  }
 
   private changed() {
     const { doc } = this.view!.state, json = doc.copy(together(doc.content)).toJSON() as Doc, files = this.files();

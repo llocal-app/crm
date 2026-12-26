@@ -29,8 +29,8 @@ const news = {
   held: (at: Args) => parts('news.held', '“{flow}” is held back until tomorrow', at), stopped: (at: Args) => parts('news.stopped', '“{flow}” is switched off', at), work: (at: Args) => parts('news.work', '“{flow}” keeps failing', at),
 };
 const facts = (n: Notice) => app.objects[n.object ?? ''];
-/** A line of the bell: one of this app's, with those like it, or one of a linked app's. */
-type Row = Notice & { also: Notice[] } | { id: string; created_at: string; read_at: string | null; of: Theirs; told: There };
+/** A line of the bell: one of this app's or of a linked app's, with those like it. */
+type Row = Notice & { also: Notice[] } | { id: string; created_at: string; read_at: string | null; of: Theirs; told: There; also: There[] };
 type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[]; more: boolean } | { state: 'failed'; said: string };
 
 @Component({
@@ -65,25 +65,25 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
           <app-state m="failed" tone="bad" [line]="said()" [flat]="true" [small]="true"><button type="button" class="btn sm" (click)="fetch()"><app-i m="refresh" [s]="16" />{{ t('common.try_again', 'Try again') }}</button></app-state>
         }
         @case ('ready') {
-          @for (a of part() ? [] : theirs.talks(); track a.address) {
-            <a class="bp-n bp-talks" [href]="a.address" [attr.aria-label]="t('bell.talks', '{name}, {n} unread', { name: a.name, n: a.count })"><app-logo [of]="a" /><b class="bp-t">{{ a.name }}</b><app-count [n]="a.count > 99 ? '99+' : a.count" tone="new" /></a>
+          @if (!part() && theirs.talks().length) {
+            <div class="bp-talks">@for (a of theirs.talks(); track a.address) {
+              <a class="bp-n bp-app" [href]="a.address" [attr.aria-label]="t('bell.talks', '{name}, {n} unread', { name: a.name, n: a.count })"><span class="bp-k"><app-i m="chat" [s]="16" /></span><b class="bp-t">{{ a.name }}</b><app-count [n]="a.count > 99 ? '99+' : a.count" /></a>
+            }</div>
           }
           @if (!rows().length) {
-            @if (!asking().length && !theirs.talks().length) {<app-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
+            @if (!asking().length && !theirs.talks().length && !theirs.silent().length) {<app-state class="bp-none" m="bell" [line]="t('bell.none', 'Nothing new')" [flat]="true" [small]="true" />}
           } @else {
             <ul class="bp-list" role="list">
               @for (n of rows(); track n.id) {
                 @if (older() === n.id) {<li class="bp-rule" role="separator"><span class="meta">{{ t('bell.older', 'Older') }}</span></li>}
-                @if ('told' in n) {
                 <li>
-                  <a class="bp-n" [class.unread]="!n.read_at" [href]="n.told.address" (click)="theirs.read(n.of, n.told)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: n.of.name + ': ' + (n.told.title + ' ' + n.told.line).trim(), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
+                  @if ('told' in n) {
+                  <a class="bp-n" [class.unread]="!n.read_at" [href]="n.told.address" (click)="theirs.read(n.of, [n.told, ...n.also])" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: n.of.name + ': ' + (n.told.title + ' ' + n.told.line).trim(), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
                     <app-logo [of]="n.of" />
                     <span class="bp-t">{{ n.told.title }}@if (n.told.line) {<span class="bp-b">{{ n.told.line }}</span>}</span>
                     <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>
                   </a>
-                </li>
-                } @else {
-                <li>
+                  } @else {
                   <button type="button" class="bp-n" [class.unread]="!n.read_at" (click)="open(n)" [attr.aria-label]="t('bell.notice', '{line}, {when}{unread, select, yes {, unread} other {}}', { line: aloud(n), when: when(n.created_at), unread: n.read_at ? 'no' : 'yes' })">
                     @if (n['actor_id.name']) {<app-face [name]="n['actor_id.name']" />} @else {<span class="bp-k"><app-i [m]="glyph(n)" [s]="16" /></span>}
                     <span class="bp-t">
@@ -94,16 +94,19 @@ type Load = { state: 'idle' | 'loading' } | { state: 'ready'; notices: Notice[];
                     </span>
                     <time [attr.datetime]="n.created_at">{{ when(n.created_at) }}</time>
                   </button>
+                  }
                   @if (n.also.length) {
                     <button type="button" class="bp-all" [attr.aria-expanded]="unfolded() === n.id" (click)="unfolded.set(unfolded() === n.id ? 0 : n.id)">{{ t('bell.folded', 'All {n, number}', { n: n.also.length + 1 }) }}<app-i [m]="unfolded() === n.id ? 'folds' : 'opens'" [s]="12" [b]="true" /></button>
-                    @if (unfolded() === n.id) {<ul class="bp-each">@for (x of [n, ...n.also]; track x.id) {<li><span>{{ alone(x) }}</span><time [attr.datetime]="x.created_at">{{ when(x.created_at) }}</time></li>}</ul>}
+                    @if (unfolded() === n.id) {<ul class="bp-each">@for (x of each(n); track x.id) {<li><span>{{ x.says }}</span><time [attr.datetime]="x.at">{{ when(x.at) }}</time></li>}</ul>}
                   }
-                  @if (n.merge_id) {<app-same-undo [merge]="n.merge_id" (undone)="fetch()" />}
+                  @if ('merge_id' in n && n.merge_id) {<app-same-undo [merge]="n.merge_id" (undone)="fetch()" />}
                 </li>
-                }
               }
             </ul>
             @if (more()) {<button type="button" class="bp-more" (click)="fetch(true)">{{ t('bell.more', 'More') }}</button>}
+          }
+          @for (a of part() ? [] : theirs.silent(); track a.address) {
+            <a class="bp-n bp-app bp-silent" [href]="a.address" [title]="t('bell.silent_why', 'It hasn’t answered yet.')"><app-logo [of]="a" /><span class="bp-t"><b>{{ a.name }}</b> {{ t('bell.silent', 'Open to see what’s new') }}</span>@if (a.count) {<app-count [n]="a.count > 99 ? '99+' : a.count" />}</a>
           }
         }
         @default {
@@ -135,7 +138,7 @@ export class Bell {
   protected readonly apart = app.apart;
   protected readonly part = signal('');
   protected readonly only = signal(false);
-  protected readonly unfolded = signal(0);
+  protected readonly unfolded = signal<number | string>(0);
   protected readonly hears = app.hears;
   protected readonly merges = !!app.parts['same'];
   protected readonly others = signal(0);
@@ -164,7 +167,16 @@ export class Bell {
   /** The linked apps' among this one's, by when they came; those from before the oldest here wait until more is asked for. */
   protected readonly rows = computed<Row[]>(() => {
     const own = this.grouped(), since = this.more() ? own.at(-1)!.created_at : '';
-    const there = this.part() ? [] : this.theirs.told().flatMap(of => of.notices.filter(n => n.at >= since && !(this.only() && n.read)).map(told => ({ id: `${of.slug} ${told.id}`, created_at: told.at, read_at: told.read ? told.at : null, of, told })));
+    const there: (Row & { told: There; of: Theirs; also: There[] })[] = [];
+    for (const of of this.part() ? [] : this.theirs.told()) {
+      for (const told of of.notices.filter(n => n.at >= since && !(this.only() && n.read))) {
+        const like = there.find(x => x.of === of && x.told.address === told.address && x.told.title === told.title);
+        if (like) {
+          like.also.push(told);
+          if (!told.read) like.read_at = null;
+        } else there.push({ id: `${of.slug} ${told.id}`, created_at: told.at, read_at: told.read ? told.at : null, of, told, also: [] });
+      }
+    }
     return there.length ? [...own, ...there].sort((a, b) => +this.urgent(b) - +this.urgent(a) || b.created_at.localeCompare(a.created_at)) : own;
   });
   protected readonly more = computed(() => this.load().state === 'ready' && (this.load() as { more: boolean }).more);
@@ -245,8 +257,11 @@ export class Bell {
     if (n.kind === 'said') return { text: n.body!.split('\n').slice(1).join(' ') };
     return kind && !n.teller ? kind.under?.(n, n.also) : n.body && !this.hook(n) ? { text: n.body } : undefined;
   }
-  /** What one of several says by itself. */
-  protected alone(n: Notice) { const one = { ...n, also: [] }; return this.under(one)?.text || this.aloud(one); }
+  /** What each of several says by itself. */
+  protected each(n: Row) {
+    if ('told' in n) return [n.told, ...n.also].map(x => ({ id: x.id, says: x.line || x.title, at: x.at }));
+    return [n, ...n.also].map(x => { const one = { ...x, also: [] }; return { id: x.id, says: this.under(one)?.text || this.aloud(one), at: x.created_at }; });
+  }
   protected keyed(n: Notice) { return !!n.subject && !!facts(n)?.keyed; }
 
   protected async open(n: Notice & { also: Notice[] }) {

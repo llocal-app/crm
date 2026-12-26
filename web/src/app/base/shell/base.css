@@ -26,6 +26,7 @@ mark{background:none;color:inherit;font-weight:var(--weight-heavy);box-shadow:in
 .field{gap:5px;min-width:0}
 .field>label,.field-label{display:flex;align-items:center;gap:6px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}
 .in,.field input:not([type=checkbox]),.field select,.field textarea{width:100%;min-width:0;min-height:40px;padding:8px 12px;border:1px solid var(--edge);border-radius:var(--radius);background-color:var(--surface);color:var(--ink);line-height:1.4}
+.field select{padding-right:36px}
 .in.invalid,.field input.invalid,.field .invalid{border-color:var(--bad)}
 .field-error{font-size:var(--m)}
 @media (pointer:coarse){.in,.field input:not([type=checkbox]),.field select,.field textarea{min-height:var(--tap);font-size:16px}}
