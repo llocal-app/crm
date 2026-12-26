@@ -30,7 +30,8 @@ Read before you change anything:
 3. **No work outside the tick.** No goroutine timers and no background loops: llocal puts an
    app to sleep when nobody uses it. Every sync, wait, timer and send is a row in `job`, done
    in slices that save where they got to, by the scheduled call to `/_tick` and, while
-   someone has the CRM open, by the page's own request for due work.
+   someone has the CRM open, by a page's request for due work, which it makes when the server
+   said some falls due.
 
 ## The data's conventions
 

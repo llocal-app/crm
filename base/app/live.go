@@ -37,7 +37,7 @@ type Hub struct {
 	who     func(*http.Request) (*engine.Viewer, error)
 	sees    func(context.Context, *engine.Viewer, engine.Event) bool
 	rights  func(context.Context) (string, error) // it changes with what anybody may do; without it, whose a page is is asked each time
-	visits  func(*engine.Viewer)                  // hears of each page as it opens and as it ends
+	visits  func(v *engine.Viewer, comes bool)    // hears of a person's first page as it opens, and of each as it ends
 	stop    context.Context
 }
 
@@ -49,6 +49,7 @@ type page struct {
 	whose  string
 	name   string          // its own, by which it says what it has open
 	on     map[spot]string // that, and what is being written there
+	quiet  int             // how much was numbered since it was last given a number
 }
 
 type spot struct {
@@ -80,7 +81,7 @@ type Present struct {
 
 func newHub(who func(*http.Request) (*engine.Viewer, error), sees func(context.Context, *engine.Viewer, engine.Event) bool) *Hub {
 	stop, _ := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	return &Hub{pages: map[*page]bool{}, who: who, sees: sees, visits: func(*engine.Viewer) {}, stop: stop}
+	return &Hub{pages: map[*page]bool{}, who: who, sees: sees, visits: func(*engine.Viewer, bool) {}, stop: stop}
 }
 
 func (h *Hub) publish(events ...engine.Event) {
@@ -174,6 +175,13 @@ func (h *Hub) tell() {
 			return
 		}
 		h.keep(notes)
+		numbered := 0
+		for _, n := range notes {
+			if n.on.At != 0 {
+				numbered++
+			}
+		}
+		last := h.last()
 		for p := range h.pages {
 			open[p.whose] = append(open[p.whose], p)
 		}
@@ -188,7 +196,7 @@ func (h *Hub) tell() {
 				viewer, _ = h.who(theirs[0].r)
 				h.known[whose] = viewer
 			}
-			h.hand(theirs, viewer != nil, h.heard(viewer, notes))
+			h.hand(theirs, viewer != nil, h.heard(viewer, notes), numbered, last)
 		}
 	}
 }
@@ -234,10 +242,12 @@ func (h *Hub) hears(v *engine.Viewer, on engine.Event) bool {
 }
 
 // hand gives pages what they hear of. One that is nobody's any more, or too far behind, has its stream ended: it opens it
-// again and reads everything.
-func (h *Hub) hand(pages []*page, still bool, lines []string) {
+// again and reads everything. One that hears little of what is numbered is told now and then how far it has come, or what it
+// heard last would be kept no more when it is cut off.
+func (h *Hub) hand(pages []*page, still bool, lines []string, numbered int, last string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	given := slices.ContainsFunc(lines, func(line string) bool { return strings.HasPrefix(line, "id: ") })
 	for _, p := range pages {
 		if !h.pages[p] {
 			continue
@@ -250,6 +260,12 @@ func (h *Hub) hand(pages []*page, still bool, lines []string) {
 		for _, line := range lines {
 			p.out <- line
 		}
+		if p.quiet += numbered; given {
+			p.quiet = 0
+		} else if p.quiet > keptMost/2 && len(p.out) < cap(p.out) {
+			p.out <- last
+			p.quiet = 0
+		}
 	}
 }
 
@@ -258,7 +274,11 @@ func (h *Hub) hand(pages []*page, still bool, lines []string) {
 func (h *Hub) Due(in time.Duration) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.due = time.Now().Add(in)
+	due := time.Now().Add(in)
+	if due.Sub(h.due).Abs() < time.Second {
+		return
+	}
+	h.due = due
 	turn := 0
 	for p := range h.pages {
 		if len(p.out) < cap(p.out) {
@@ -290,14 +310,17 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	if viewer.ID == 0 {
 		mine.whose = fmt.Sprintf("%p", mine)
 	}
+	comes := !h.listening(viewer.ID)
 	missed, first, open := h.opens(mine, cmp.Or(r.Header.Get("Last-Event-ID"), asked.Get("since")))
 	if !open {
 		http.Error(w, i18n.T("live.most", "You have {n} pages open, the most that hear of changes by themselves. Close some.", "n", pagesMost).String(), http.StatusTooManyRequests)
 		return
 	}
 	defer h.ends(mine)
-	h.visits(viewer)
-	defer h.visits(viewer)
+	if comes {
+		h.visits(viewer, true)
+	}
+	defer h.visits(viewer, false)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	rc := http.NewResponseController(w)
@@ -338,21 +361,27 @@ func (h *Hub) opens(p *page, since string) (missed []note, first string, open bo
 		return nil, "", false
 	}
 	h.pages[p] = true
-	numbered := func(n note) bool { return n.on.At != 0 }
 	if since != "" {
-		if at := lastOf(h.kept, func(n note) bool { return numbered(n) && strconv.FormatInt(n.on.At, 10) == since }); at < 0 {
+		if at := lastOf(h.kept, func(n note) bool { return n.on.At != 0 && strconv.FormatInt(n.on.At, 10) == since }); at < 0 {
 			first = frame("missed", 0, since)
 		} else {
 			missed = slices.Clone(h.kept[at+1:])
 		}
 	}
-	if at := lastOf(h.kept, numbered); at >= 0 {
-		first += frame("at", h.kept[at].on.At, strconv.FormatInt(h.kept[at].on.At, 10))
-	}
+	first += h.last()
 	if !h.due.IsZero() {
 		first += h.asks(len(h.pages))
 	}
 	return missed, first, true
+}
+
+// last says the number of what was told last.
+func (h *Hub) last() string {
+	at := lastOf(h.kept, func(n note) bool { return n.on.At != 0 })
+	if at < 0 {
+		return ""
+	}
+	return frame("at", h.kept[at].on.At, strconv.FormatInt(h.kept[at].on.At, 10))
 }
 
 func lastOf(notes []note, is func(note) bool) int {

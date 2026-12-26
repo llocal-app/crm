@@ -23,7 +23,6 @@ func main() {
 	if err := errors.Join(os.MkdirAll("db/migrations", 0o755), tables.Write("db/migrations")); err != nil {
 		log.Fatal(err)
 	}
-	i18n.App = i18n.T("app.name", "Harbor")
 	app.Run(app.Spec{Name: "harbor", Title: "Harbor", Version: "1.0", Words: i18n.Catalogs, Engine: []func(*engine.Engine){boats}, Parts: []func(*app.App){(&radio{}).on}})
 }
 

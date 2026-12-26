@@ -343,6 +343,27 @@ func TestWhatIsSaidIsHeardByWhomTheAppSays(t *testing.T) {
 	}
 }
 
+// Whoever hears little of much that is said is told now and then where the stream stands, and misses nothing by a cut.
+func TestAQuietPageKeepsItsPlace(t *testing.T) {
+	h := newHub(everyone, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
+	quiet := opened(h, by("ana"), &engine.Viewer{ID: 1})
+	h.who = func(*http.Request) (*engine.Viewer, error) { return &engine.Viewer{ID: 1}, nil }
+	since := ""
+	for n := int64(1); n < 3*keptMost; n++ {
+		h.publish(engine.Event{Object: "talk", Say: []byte("1"), To: func(p int64) bool { return p == 2 }, At: n})
+		if n%100 == 0 {
+			told(h)
+			for _, line := range quiet.heard() {
+				since = strings.TrimPrefix(strings.Split(line, "\n")[0], "id: ")
+			}
+		}
+	}
+	told(h)
+	if missed, first, _ := h.opens(&page{person: 1}, since); strings.Contains(first, "missed") || len(missed) == 0 || since == "" {
+		t.Errorf("cut off after %q it is told %q", since, first)
+	}
+}
+
 func TestOnePageAfterAnotherAsksForWhatIsDue(t *testing.T) {
 	h := newHub(everyone, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
 	waits := map[string]bool{}

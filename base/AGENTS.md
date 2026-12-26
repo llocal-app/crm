@@ -86,7 +86,8 @@ own, by name:
   `Alike` for its duplicates, `Landing` for how a move's rows come in;
 - `Guard(func(w, record) error)` is asked of a record before anything is put on it or taken off: the record itself, a note, a
   reaction, a file, a follower and whatever hangs on it by a lookup, by every road;
-- what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`;
+- what flows gain, below; a job with `Handle` or `Repeat`, and `JobWords`. One that comes round to look says with `Falls` when it next
+  has something to find;
 - who may see and do what, where that isn't an owner's, a team's or a role's to say: `Scope`, under "Whose records";
 - `Notices` and `Noticed`, `BellLine`, a `Coming` thing on a timeline, `Talk` for the kinds of note;
 - what counts in working hours, `HoursUse`; for mail, what the next section names;
@@ -132,6 +133,27 @@ A write is `e.Write(ctx, viewer, func(w *Work) error)`: one transaction, its his
 duplicates with it. What it reads, people too (`w.person`), it reads through itself: asking for another connection waits
 on the writes that wait for this one. A refusal is `Refusing(status, i18n.T(…))`, or `RefusingOn(field, …)` for one
 field; several wrong fields at once are an `Error` of `Wrong(field, …)`.
+
+## What open pages hear
+
+A page holds one stream open (`app/live.go`), and a write tells it by `w.Events`, or `e.Changed` outside one:
+
+- `Event{Object, ID}` says that something changed. Whether each person may read it is asked of the database, and a page that shows
+  it asks for it again.
+- With `Say` the event carries what it says, encoded once for everybody, and no page asks for anything. `To` says who hears it, from
+  memory: it is asked of each person for each event, so it reads a map and never the database. Nobody else does: not a key, nor an
+  Admin who looks as a role does.
+- With `At`, the app's own count of what it said, given inside the write and higher each time, the event is kept, the last thousand
+  of them, and a page that was cut off is told what it missed, once. Past that it hears `'*'`, as after any cut in an app that
+  numbers nothing, and asks the app's own "since". Without `At` it is for whoever listens now, as that somebody is writing.
+
+In a page `api.onChange((object, id) => …)` hears of the first and `api.onSaid((object, id, say) => …)` of the others. A page that is
+hidden stops listening, unless the manifest says `awake`.
+
+Being there is the open stream: a page says once what it has open (`records.here`), again each time `api.opened()` counts one more,
+and it is so until it leaves or its stream ends. Work that falls due is asked for by one open page at a time,
+when `e.Due` said it would: `app.Start` gives `Due` the hub, and a host that can wake an app at a time takes its place there, with
+`Tick` for what it wakes. `go test ./app -run '^$' -bench 200` times what is said to 200 pages.
 
 ## Whose records
 
@@ -408,6 +430,23 @@ What a page of an app's own is made of:
 - `api.spelled(seconds)` and `api.seconds('1d 4h')` write and read a length of time in the company's own days;
 - a box that is read as one types in it (a length of time, an amount, a whole number) takes `[typed]` (`form/typed.ts`), never
   `[value]`: what is typed stands until the box is left. Its journey types key by key, since `fill` never shows it.
+
+**A frame of the other kind.** An app starts with `App` (`shell/app.ts`), a row of tabs over the page, or, where it stays open all day,
+with `Rail` (`shell/rail.ts`): `bootstrapApplication(Rail, …)` in `main.ts` and `main.server.ts`, so neither carries the other. A bar of places
+at the far left, the list each brings, whose width its reader drags, the page, and a pane beside it; on a phone each is a screen, and the
+first three places are the dock, with Search and More. The manifest's `rail` says what stands in it:
+
+- `places`: a `Page` with a `glyph`, the `list` it brings (`wide` where its lines have more than one row) and its `count`, a number that waits
+  for the person or `true` for something new, which may inject and read signals. Where nothing leads, More does: the app's other pages,
+  the bin and Setup, whose pages are then the list;
+- `panes`: what may stand beside a page, by the name the address says it with. `[queryParams]="{ thread: 17 }"` opens the one called
+  `thread`, whose input `of` is 17, and Back closes it;
+- `makes`, what New makes; `face` and `mine`, the person's picture and what it opens, where the app has its own.
+
+A route whose page fills the white sheet, with a head and a foot of its own, says `data: { fills: true }`: it is a column, and what scrolls in it
+is `.scrolls`. On a phone its head has a button that calls `inject(Places).back()`, and there is no dock under it. Any other page stands
+on the ground as it does under tabs. A list's head is `.rail-head`, a line `.rail-way`. `web/example` in the CRM is one whole, over
+`cmd/harbor`, and `web/e2e/rail.spec.ts` its journey.
 
 A page adds what it does to "Search or go to" while it is open: `inject(Commands).add(() => […], inject(DestroyRef))` (`shell/commands.ts`). A
 record's page says what its head and its menu offer.

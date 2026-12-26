@@ -120,14 +120,19 @@ func (a *App) People(ctx context.Context) (n int, err error) {
 // away is how long someone is gone before what they open next is a visit of its own.
 const away = 4 * time.Hour
 
-func (a *App) visited(v *engine.Viewer) {
+// visited writes down that someone came, or was here until now: a page can stand open longer than away.
+func (a *App) visited(v *engine.Viewer, comes bool) {
 	if v.Self() == 0 || v.Through != "" {
 		return
 	}
-	at := a.E.Now()
-	if _, err := a.DB.Exec(`INSERT INTO user_seen (user_id, first_at, last_at, came_at) VALUES (?1, ?2, ?2, ?2)
+	now := a.E.Now()
+	query, args := `UPDATE user_seen SET last_at = ?2 WHERE user_id = ?1`, []any{v.ID, now.UTC().Format(engine.Stamp)}
+	if comes {
+		query, args = `INSERT INTO user_seen (user_id, first_at, last_at, came_at) VALUES (?1, ?2, ?2, ?2)
 		ON CONFLICT (user_id) DO UPDATE SET last_at = excluded.last_at, came_at = iif(last_at < ?3, excluded.came_at, coalesce(came_at, first_at)),
-		came_before_at = iif(last_at < ?3, coalesce(came_at, first_at), came_before_at)`, v.ID, at.UTC().Format(engine.Stamp), at.Add(-away).UTC().Format(engine.Stamp)); err != nil {
+		came_before_at = iif(last_at < ?3, coalesce(came_at, first_at), came_before_at)`, append(args, now.Add(-away).UTC().Format(engine.Stamp))
+	}
+	if _, err := a.DB.Exec(query, args...); err != nil {
 		log.Printf("writing down a visit: %v", err)
 	}
 }
