@@ -246,6 +246,8 @@ func (w writer) leaf(n Node) string {
 			return "\n"
 		}
 		return "\\\n"
+	case "emoji":
+		return ":" + a.Name + ":"
 	case "mention":
 		label, to = a.called(w.name), "mention:"
 		switch {

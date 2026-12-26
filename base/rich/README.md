@@ -31,15 +31,16 @@ before there were documents.
 | `text` | | |
 | `hardBreak` | | a line ending in `\` |
 | `mention` | `person`, `team`, `record`, or `name` for someone who is neither here | `[@Ana Silva](mention:12)`, `[@Billing](mention:team-3)`, `[#general](mention:record-17)` |
+| `emoji`, one of the company's own | `name` | `:party:`, read back as plain text |
 | `date` | `day`, as 2026-12-31 | `[2026-12-31](date:2026-12-31)` |
 | `status` | `text`, `color`: neutral, purple, blue, red, yellow, green | `[In review](status:blue)` |
 | `file` | `file`, `name` | `[log.txt](file:7)` |
 
 Marks, from the outside in: `link` (`href`: http, https, mailto or tel), `strong`, `em`, `underline`,
-`strike`, `sub`, `sup`, `color` (`color`, as a status has; `<font color="red">`), `code`. An emoji is its own character. A record's key, such as PAY-12, is plain
+`strike`, `sub`, `sup`, `color` (`color`, as a status has; `<font color="red">`), `code`. An emoji everyone has is its own character, and `:party:` in plain text is drawn as the company's own of that name. A record's key, such as PAY-12, is plain
 text: `Keys` finds it by the pattern an app's keys have (`Keyed`), and `HTML` links it where `View.Key` knows its
 address.
 
 A mention holds the person's, the team's or the record's id, never the name, so whoever shows a document says what
 they are called now. A record's name is only for who may see it: `Name` gives each reader their own word for it, sign and
-all, as `#general` or "a private channel". A company's own emoji is its name between colons, `:party:`, plain text too.
+all, as `#general` or "a private channel".

@@ -99,6 +99,7 @@ func TestWhatIsSent(t *testing.T) {
 		`<p>a</p>`: "a",
 		`{"content":[{"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"b"}]}],"type":"doc"}`: "## b",
 		`{"a": 1}`: `{"a": 1}`,
+		`{"type":"doc","content":[{"type":"paragraph","content":[{"type":"emoji","attrs":{"name":"żagiel"}},{"type":"text","text":" up"}]}]}`: ":żagiel: up",
 	} {
 		doc, err := From(text)
 		if err != nil {
@@ -169,6 +170,7 @@ func TestWhatComesFromOutside(t *testing.T) {
 		words(`{"type":"date","attrs":{"day":"31/12/2026"}}`):             "attributes",
 		words(`{"type":"mention","attrs":{"team":-1}}`):                   "attributes",
 		words(`{"type":"mention","attrs":{"record":-1}}`):                 "attributes",
+		words(`{"type":"emoji","attrs":{"name":"a\"onload=x"}}`):          "attributes",
 		words(`{"type":"status","attrs":{"text":"x","color":"red;x"}}`):   "attributes",
 		words(`{"type":"text","text":"x","marks":[{"type":"onclick"}]}`):  "no mark called",
 		in(deep): "one inside another",

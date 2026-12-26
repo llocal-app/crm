@@ -10,7 +10,7 @@ const { nodes, marks } = schema;
 export const hrefOf = (typed: string) => (!typed || safe(typed) ? typed : /^[^\s@]+@[^\s@]+$/.test(typed) ? `mailto:${typed}` : `https://${typed}`);
 
 /** What stands for a part with no words of its own, among plain ones. */
-export const leafOf = (names: Names) => (n: Node): string => { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? mentioned(a, x => names.called(x)) : (a['day'] ?? a['text'] ?? a['name'] ?? ''); };
+export const leafOf = (names: Names) => (n: Node): string => { const a = n.attrs; return n.type.name === 'hardBreak' ? '\n' : n.type.name === 'mention' ? mentioned(a, x => names.called(x)) : n.type.name === 'emoji' ? `:${a['name']}:` : (a['day'] ?? a['text'] ?? a['name'] ?? ''); };
 
 export function marked({ doc }: EditorState, hint: string, names: Names) {
   const out: Decoration[] = [];

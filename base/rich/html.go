@@ -74,7 +74,7 @@ func (v View) one(b *strings.Builder, n Node) {
 		around(map[string]string{"tableHeader": "th", "tableCell": "td"}[n.Type], fmt.Sprintf(` colspan="%d" rowspan="%d"`, max(a.Colspan, 1), max(a.Rowspan, 1)))
 	case "media":
 		b.WriteString("<p>" + v.file(n) + "</p>")
-	case "text", "hardBreak", "mention", "date", "status", "file":
+	case "text", "hardBreak", "mention", "emoji", "date", "status", "file":
 		v.inline(b, n)
 	default:
 		around(plainTags[n.Type], "")
@@ -100,6 +100,8 @@ func (v View) inline(b *strings.Builder, n Node) {
 		b.WriteString("<br>")
 	case "mention":
 		b.WriteString("<strong>" + html.EscapeString(a.called(v.Name)) + "</strong>")
+	case "emoji":
+		b.WriteString(":" + html.EscapeString(a.Name) + ":")
 	case "date":
 		b.WriteString(`<time datetime="` + a.Day + `">` + html.EscapeString(v.Day(a.Day)) + "</time>")
 	case "status":

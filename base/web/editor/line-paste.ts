@@ -1,8 +1,8 @@
 import { Node, Slice } from 'prosemirror-model';
 import { Plugin } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
+import { emojiNamed } from '../emoji/emoji';
 import type { Doc } from './doc';
-import { emojiNamed } from './emoji';
 import { apart, inLines, reshaped, together } from './line-shape';
 import { code, formatted, link, markdown } from './paste';
 import { safe, schema } from './schema';
@@ -10,7 +10,7 @@ import { safe, schema } from './schema';
 export interface Takes { put: (files: File[]) => boolean; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void; waits: (on: Promise<void>) => void }
 
 const coded = /(^|[\s(])\x60[^\x60\n]+\x60(?=$|[\s).,:;!?])/m;
-const face = /^(:[\w+-]+:|\p{Extended_Pictographic}\S*)$/u;
+const face = /^(:[\p{L}\p{N}_+'-]+(?:::skin-tone-[2-6])?:|\p{Extended_Pictographic}\S*)$/u;
 const listed = (n: ChildNode | null): n is HTMLElement => n instanceof HTMLElement && n.matches('ul,ol');
 const flat = (el: Element | null) => el instanceof HTMLElement && el.tagName === 'P' && (/^0/.test(el.style.marginBottom) || /^Mso/.test(el.className));
 

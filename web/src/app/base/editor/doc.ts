@@ -7,7 +7,7 @@ export const colors = ['neutral', 'purple', 'blue', 'red', 'yellow', 'green'] as
 export const panels = ['info', 'note', 'success', 'warning', 'error', 'decision'] as const;
 export type Panel = (typeof panels)[number];
 
-const holding = ['mention', 'date', 'status', 'file', 'media', 'rule', 'table'];
+const holding = ['mention', 'emoji', 'date', 'status', 'file', 'media', 'rule', 'table'];
 
 export const isDoc = (v: unknown): v is Doc => (v as Doc | null)?.type === 'doc';
 
@@ -36,9 +36,15 @@ export function plain(n: DocNode, called: (a: Attrs) => string = () => ''): stri
   walk(n, x => {
     if (lines.includes(x.type) && out) out += ' ';
     const a = x.attrs ?? {};
-    out += x.text ?? (x.type === 'mention' ? mentioned(a, called) : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
+    out += x.text ?? (x.type === 'mention' ? mentioned(a, called) : x.type === 'emoji' ? `:${a['name']}:` : x.type === 'date' ? a['day'] : x.type === 'status' ? a['text'] : x.type === 'file' || x.type === 'media' ? (a['name'] ?? '') : x.type === 'hardBreak' ? ' ' : '');
   });
   return out.replace(/\s+/g, ' ').trim();
+}
+
+/** How many emoji it is of, where it is of nothing else. */
+export function faces(n: DocNode): number {
+  const inside = n.content?.length === 1 ? n.content[0].content : undefined, seen = inside?.map(x => (x.type === 'emoji' ? 1 : x.type === 'text' && !x.marks?.length && /^[\p{Extended_Pictographic}\p{Emoji_Component}\s]+$/u.test(x.text!) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(x.text!) ? [...new Intl.Segmenter().segment(x.text!.replace(/\s+/g, ''))].length : x.type === 'text' && !x.text!.trim() ? 0 : NaN));
+  return seen?.reduce((a, b) => a + b, 0) || 0;
 }
 
 export function ticked(doc: Doc, path: number[]): Doc {

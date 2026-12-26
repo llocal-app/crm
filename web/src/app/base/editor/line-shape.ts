@@ -1,7 +1,7 @@
 import { Fragment, Node, Slice } from 'prosemirror-model';
 import { Transform } from 'prosemirror-transform';
-import { emojiNamed } from './emoji';
-import { schema } from './schema';
+import { emojiNamed } from '../emoji/emoji';
+import { schema, smiled } from './schema';
 
 const { nodes, marks } = schema;
 const line = nodes['paragraph'];
@@ -55,7 +55,7 @@ const drawn = Object.keys(smileys).map(s => s.replace(/[()/|]/g, '\\$&')).join('
 export const smiley = new RegExp(`(^|\\s)(${drawn})(?=\\s|$)`, 'g');
 export const faceOf = (typed: string) => smileys[typed];
 const bare = /(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"]*[^\s<>".,;:!?)])/g;
-const named = /(^|[^\w:]):([a-z0-9_+-]+):/g;
+const named = /(^|[^\p{L}\p{N}_:]):([\p{L}\p{N}_+'-]+(?:::skin-tone-[2-6])?):/gu;
 export const addressed = (typed: string) => (typed.startsWith('www.') ? `https://${typed}` : typed);
 
 const hollow = (n: Node): boolean => !n.isLeaf && n.type !== nodes['table'] && n.children.every(c => (c.isText ? !c.text!.trim() : c.type === nodes['hardBreak'] || (!c.isInline && hollow(c))));
@@ -73,8 +73,8 @@ export function finished(doc: Node): Node {
     if (!n.isText || on!.type.spec.code || n.marks.some(m => m.type === marks['code'] || m.type === marks['link'])) return;
     const all = (pattern: RegExp) => [...n.text!.matchAll(pattern)].map(m => ({ what: m[2], from: tr.mapping.map(pos + m.index + m[1].length), to: tr.mapping.map(pos + m.index + m[0].length) }));
     for (const { what, from, to } of all(bare)) tr.addMark(from, to, marks['link'].create({ href: addressed(what) }));
-    for (const [pattern, face] of [[smiley, faceOf], [named, emojiNamed]] as const) {
-      for (const { what, from, to } of all(pattern).reverse()) if (face(what)) tr.replaceWith(from, to, schema.text(face(what)!, n.marks));
+    for (const [pattern, face] of [[smiley, faceOf], [named, (name: string) => emojiNamed(name)]] as const) {
+      for (const { what, from, to } of all(pattern).reverse()) if (face(what)) tr.replaceWith(from, to, smiled(face(what)!, n.marks));
     }
   });
   const blocks = [...shorn(tr.doc).children];

@@ -25,7 +25,7 @@ interface Box { begin(early: Early | undefined, focus: boolean): void; go(): voi
 
 @Component({
   selector: 'app-line',
-  styleUrls: ['./read.css', './editor.css', './line.css'],
+  styleUrls: ['./read.css', './editor.css', './line.css', '../emoji/emoji.css'],
   encapsulation: ViewEncapsulation.None,
   imports: [LineWrite, Read],
   host: { class: 'ln', '[class.early]': '!open()' },
@@ -50,7 +50,7 @@ export class Line {
   readonly pickers = input<Picker[]>([]);
   readonly draft = input('');
   readonly value = input<Doc>();
-  readonly put = input<(file: File) => Promise<Put>>();
+  readonly put = input<(file: File, whole?: boolean) => Promise<Put>>();
   readonly adds = input<Adding[]>([]);
   readonly later = input<Later[]>([]);
   readonly enter = input<'sends' | 'breaks'>('sends');

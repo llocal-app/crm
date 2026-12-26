@@ -8,7 +8,7 @@ const typing = (e: Event) => e.target instanceof HTMLInputElement;
 
 const change = (view: EditorView, pos: () => number | undefined, node: Node, attrs: Attrs) => view.dispatch(view.state.tr.setNodeMarkup(pos()!, null, { ...node.attrs, ...attrs }));
 
-export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void) => () => void): Record<string, NodeViewConstructor> => ({
+export const nodeViews = (called: (a: Attrs) => string, face: (is: string) => Element | string, watch: (draw: () => void) => () => void): Record<string, NodeViewConstructor> => ({
   taskItem: (node, view, pos): NodeView => {
     const box = make('button', 'rt-box') as HTMLButtonElement, contentDOM = make('div'), dom = make('li', '', box, contentDOM);
     box.type = 'button';
@@ -62,6 +62,10 @@ export const nodeViews = (called: (a: Attrs) => string, watch: (draw: () => void
   mention: (node): NodeView => {
     const dom = make('span', 'rt-at');
     return { dom, destroy: watch(() => (dom.textContent = mentioned(node.attrs, called))), ignoreMutation: () => true };
+  },
+  emoji: (node): NodeView => {
+    const dom = make('span');
+    return { dom, destroy: watch(() => dom.replaceChildren(face(`:${node.attrs['name']}:`))), ignoreMutation: () => true };
   },
   ...Object.fromEntries(['date', 'status', 'file'].map(type => [type, (node: Node): NodeView => {
     const dom = chip(node.toJSON() as DocNode, called) as HTMLElement;

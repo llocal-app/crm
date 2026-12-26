@@ -138,7 +138,7 @@ func (n Node) Simple() bool {
 func (n Node) Empty() bool {
 	empty := true
 	n.Walk(func(n Node) {
-		empty = empty && strings.TrimSpace(n.Text) == "" && !slices.Contains([]string{"mention", "date", "status", "file", "media", "rule", "table"}, n.Type)
+		empty = empty && strings.TrimSpace(n.Text) == "" && !slices.Contains([]string{"mention", "emoji", "date", "status", "file", "media", "rule", "table"}, n.Type)
 	})
 	return empty
 }

@@ -8,13 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 // Emoji is one of the company's own: a picture, or what else it is a name for, 🎉 or :party:.
@@ -36,8 +36,6 @@ type NewEmoji struct {
 }
 
 const emojiMost = 128 << 10
-
-var emojiName = regexp.MustCompile(`^[\pL\pN_+'-]{1,100}$`)
 
 func (e *Engine) Emoji(ctx context.Context) ([]Emoji, error) {
 	out := []Emoji{}
@@ -84,7 +82,7 @@ func (e *Engine) AddEmoji(ctx context.Context, v *Viewer, in NewEmoji) error {
 	switch {
 	case !e.MayAddEmoji(v):
 		return Refusing(403, i18n.T("emoji.may", "An Admin adds emoji here."))
-	case !emojiName.MatchString(name):
+	case !rich.Emoji.MatchString(name):
 		return RefusingOn("name", i18n.T("emoji.name", "A name is letters, numbers, - and _, like ship-it."))
 	case (in.Means == "") == (len(in.Picture) == 0):
 		return Refusing(400, i18n.T("emoji.what", "Give it a picture, or say which emoji it is another name for."))
@@ -204,7 +202,7 @@ var emojiMoves = SetupTable{Table: "emoji", Lacks: []string{"sha256", "still"},
 		return err
 	},
 	Fits: func(_ context.Context, _ *Engine, row map[string]any) error {
-		if name := Str(row["name"]); !emojiName.MatchString(name) || name != strings.ToLower(name) {
+		if name := Str(row["name"]); !rich.Emoji.MatchString(name) || name != strings.ToLower(name) {
 			return Refusing(400, i18n.T("emoji.name", "A name is letters, numbers, - and _, like ship-it."))
 		}
 		return nil

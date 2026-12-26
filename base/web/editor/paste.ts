@@ -5,7 +5,8 @@ import type { Doc } from './doc';
 import { make } from './read';
 import { safe, schema } from './schema';
 
-export interface Put { file: number; name: string; shown: boolean }
+/** What a file became here. Of a picture that was drawn again, spared is how many bytes that saved. */
+export interface Put { file: number; name: string; shown: boolean; picture?: { width: number; height: number; moves?: boolean }; spared?: number }
 export interface Taking { put?: (file: File) => Promise<Put>; read: (markdown: string) => Promise<Doc>; refused: (e: unknown) => void }
 
 const { nodes, marks } = schema;
