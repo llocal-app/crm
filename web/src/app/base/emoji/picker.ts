@@ -33,7 +33,7 @@ interface Section { key: string; label: string; face: string; smiles: Smile[] }
           @for (s of sections(); track s.key) {<button type="button" [class.on]="s.key === at()" [attr.aria-pressed]="s.key === at()" [attr.aria-label]="s.label" [title]="s.label" (click)="go(s.key)">@if (s.key === 'often') {<app-i m="history" [s]="18" />} @else {<app-emoji [is]="s.face" />}</button>}
         </div>
       }
-      <div #all class="ep-all" role="listbox" tabindex="-1" [id]="id" [attr.aria-label]="t('editor.emoji', 'Emoji')" [attr.aria-busy]="!ready()" (scroll)="scrolled()" (pointerover)="over($event)" (click)="pressed($event)"></div>
+      <div #all class="ep-all" role="listbox" tabindex="-1" [id]="id" [attr.aria-label]="t('editor.emoji', 'Emoji')" [attr.aria-busy]="!ready()" (scroll)="scrolled()" (pointermove)="over($event)" (click)="pressed($event)"></div>
       <div class="ep-foot">
         @if (chosen(); as s) {<app-emoji class="ep-big" [is]="emojis.put(s)" /><span class="ep-name"><b>{{ s.label }}</b><span class="meta">{{ typedAs(s) }}</span></span>}
         @else if (failed()) {<span class="ep-name meta">{{ t('emoji.failed', 'They didn’t come. Check your connection.') }}</span><button type="button" class="btn sm" (click)="load()">{{ t('common.try_again', 'Try again') }}</button>}
@@ -170,7 +170,8 @@ export class EmojiPicker {
   }
 
   private smileOf(e: Event) { const at = (e.target as HTMLElement).closest<HTMLElement>('[role=option]'); return at ? Number(at.id.slice(this.id.length + 1)) : -1; }
-  protected over(e: PointerEvent) { const i = this.smileOf(e); if (i >= 0 && e.pointerType === 'mouse') this.on.set(i); }
+  // What comes under a hand that rests isn't chosen by it.
+  protected over(e: PointerEvent) { const i = this.smileOf(e); if (i >= 0 && e.pointerType === 'mouse' && (e.movementX || e.movementY)) this.on.set(i); }
   protected pressed(e: Event) { const i = this.smileOf(e); if (i >= 0) this.pick(this.shown()[i]); }
   private pick(s: Smile) { this.emojis.use(s.is); this.picked.emit(this.emojis.put(s)); }
 

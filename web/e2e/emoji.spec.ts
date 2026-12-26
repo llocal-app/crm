@@ -67,6 +67,7 @@ test('an emoji found, one of our own added, and pictures sent and seen', { tag: 
   page.on('request', r => /\/api\/(files|emoji)/.test(r.url()) && asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.request.patch('/api/me/settings', { data: { emoji: {} } });
+  for (const { place } of await page.request.get('/api/drafts').then(r => r.json())) await page.request.delete(`/api/drafts/${place}`);
   await open(page, { query: '?records' });
   await stands(page);
   await words(page).click();
