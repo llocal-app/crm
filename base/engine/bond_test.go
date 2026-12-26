@@ -331,7 +331,7 @@ func TestWhoSeesWhatIsLinked(t *testing.T) {
 	}
 	refused("Bo parting what Bo can't read", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", refit), "Nothing like that")
 	refused("Bo parting what isn't there", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", 999), "Nothing like that")
-	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, tern), missing)
+	refused("Cal passing words on from a boat Cal can't read", p.quay.MayPass(ctx, cal, "yard", tern), missing)
 
 	p.out.down = errors.New("connection refused")
 	refused("parting while the yard is silent", p.quay.Part(ctx, bo, "boat", tern, "yard", "chore", paint), "connection refused")
@@ -384,11 +384,11 @@ func TestWhatCrossesToALinkedApp(t *testing.T) {
 	p.back.down, p.at = nil, p.at.Add(2*time.Hour)
 	p.heardOf("a change, once the other answers", "boat changed: progress to done")
 	for boat, words := range map[int64]string{gull: "Dry", tern: strings.Repeat("<", 12000)} {
-		if _, err := p.quay.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(words), Passes: true}); err == nil {
+		if _, err := p.quay.WriteNote(ctx, ada, Note{Records: []int64{boat}, Body: Prose(words), Passes: "yard"}); err == nil {
 			t.Errorf("%.5s… was passed on from a boat with nothing linked, or as more than a call takes", words)
 		}
 	}
-	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: true})
+	_, err = p.quay.WriteNote(ctx, ada, Note{Records: []int64{tern}, Body: "**Sails** to [@Bo](mention:2)", Passes: "yard"})
 	p.ok(err)
 	p.heardOf("a note", "chore said: progress to progress")
 	var said, by string

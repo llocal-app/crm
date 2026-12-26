@@ -233,9 +233,10 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   only to who may read it now. A note that crossed is marked on both sides (`bond_item`).
 - That a bound record was bound or parted is live news to whoever reads ours, who sees that something is there. That it moved on is
   only for those who read it: its event is `bond 5 boat` with the boat's id, and a screen hears of the boat.
-- `w.Relay("shipped", ids…)` tells the other app of something that happened to a record, by a word its `Heard` knows. A change of
+- `w.Relay("crew", "shipped", ids…)` tells the app of that slug of something that happened to a record, by a word its `Heard` knows. A change of
   what `Reads` names, a record binned, brought back or merged (`w.Rebind` where an app merges by itself) is told by itself.
-- `Note.Passes` says a note on what is bound to the record too. `e.MayPass` asks first whether its writer sees any of it.
+- `Note.Passes` names one linked app where a note is said too, on what is bound to the record there; no other hears of it. `e.MayPass` asks
+  first whether its writer sees any of it. On a page `TalkKind.beyond` are the places offered, each by what the app calls it.
 - A trigger with `App` starts on what that app tells, and the step `elsewhere` uses one of its tools, as this app with nobody
   there. Only someone who may open the other app saves or switches on a flow that does either. What a call set off carries its
   cause (`kit.Cause`), so two apps that set each other off stop. A step of the app's own that acts there says so with `Across`, and

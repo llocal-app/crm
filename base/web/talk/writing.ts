@@ -105,11 +105,11 @@ export class WritingForm {
   host: { style: 'display:contents' },
   template: `
     <app-editor [value]="talk().body()" [label]="label()" [hint]="hint()" [around]="around()" [first]="true" [invalid]="!!error()" (changed)="talk().typed($event)">
-      @if (kept().length || talk().beyond()) {<button type="button" class="chip nb-who" #who [class.kept]="talk().audience()" aria-haspopup="menu" (click)="pop.toggle(who)"><app-i [m]="talk().audience() ? 'internal' : talk().passes() ? 'out' : 'everyone'" [s]="14" />{{ talk().audience() ? t('composer.only', 'Only {name}', { name: talk().audience()!.name }) : talk().passes() ? talk().beyond() : t('composer.anyone', 'Everyone who sees this') }}<app-i m="opens" [s]="12" [b]="true" /></button>}
+      @if (kept().length || talk().beyond().length) {<button type="button" class="chip nb-who" #who [class.kept]="talk().audience()" aria-haspopup="menu" (click)="pop.toggle(who)"><app-i [m]="talk().audience() ? 'internal' : talk().passes() ? 'out' : 'everyone'" [s]="14" />{{ talk().audience() ? t('composer.only', 'Only {name}', { name: talk().audience()!.name }) : talk().passes() ? talk().passes()!.word : t('composer.anyone', 'Everyone who sees this') }}<app-i m="opens" [s]="12" [b]="true" /></button>}
     </app-editor>
     <app-pop #pop role="menu" align="right" [label]="t('composer.who_reads', 'Who may read it')">
       <button type="button" role="menuitem" [class.on]="!talk().audience() && !talk().passes()" (click)="talk().keepTo()"><app-i m="everyone" [s]="18" />{{ t('composer.anyone', 'Everyone who sees this') }}</button>
-      @if (talk().beyond(); as said) {<button type="button" role="menuitem" [class.on]="talk().passes()" (click)="talk().keepTo(undefined, true)"><app-i m="out" [s]="18" />{{ said }}</button>}
+      @for (b of talk().beyond(); track b.app) {<button type="button" role="menuitem" [class.on]="talk().passes()?.app === b.app" (click)="talk().keepTo(undefined, b)"><app-i m="out" [s]="18" />{{ b.word }}</button>}
       @if (kept().length) {<hr />}
       @for (a of kept(); track a.key) {<button type="button" role="menuitem" [class.on]="talk().audience()?.key === a.key" (click)="talk().keepTo(a)"><app-i m="internal" [s]="18" />{{ a.name }}</button>}
     </app-pop>

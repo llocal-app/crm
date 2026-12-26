@@ -37,8 +37,8 @@ const (
 	newsSaid   = "said"
 )
 
-func (w *Work) Relay(did string, records ...int64) error {
-	return w.relay(did, `b.record_id IN (`+Ints(records)+`)`)
+func (w *Work) Relay(app, did string, records ...int64) error {
+	return w.relay(did, `b.app = ? AND b.record_id IN (`+Ints(records)+`)`, app)
 }
 
 func (w *Work) relay(did, where string, args ...any) error {

@@ -31,9 +31,9 @@ export class TalkKind {
   readonly past = signal<Rec[] | undefined>(undefined);
   readonly body = signal<Doc | undefined>(undefined);
   readonly audience = signal<Audience | undefined>(undefined);
-  /** What an app calls saying it in a linked app too, on what is linked to the record there: empty where nothing is. */
-  readonly beyond = signal('');
-  readonly passes = signal(false);
+  /** The linked apps it may be said in too, on what is linked to the record there, each by what this app calls doing so. */
+  readonly beyond = signal<{ app: string; word: string }[]>([]);
+  readonly passes = signal<{ app: string; word: string } | undefined>(undefined);
   readonly oldest = signal(this.stored() ?? this.oldestFirst);
   readonly fold: number = 220;
   readonly faces: boolean = false;
@@ -64,10 +64,10 @@ export class TalkKind {
   turn() { this.oldest.set(!this.oldest()); localStorage.setItem(`${app.id}.oldest`, String(this.oldest())); }
 
   typed(doc: Doc) { this.body.set(doc); this.keep(); }
-  keepTo(audience?: Audience, passes = false) { this.audience.set(audience); this.passes.set(passes); this.keep(); }
+  keepTo(audience?: Audience, passes?: { app: string; word: string }) { this.audience.set(audience); this.passes.set(passes); this.keep(); }
   private keep() { const doc = this.body(); if (blank(doc)) undraft(this.key()); else draft(this.key(), { doc: doc!, audience: this.audience() }); }
-  said(): Rec { return { body: blank(this.body()) ? '' : this.body(), ...(this.audience() ? { audience: this.audience()!.key } : {}), ...(this.passes() ? { passes: true } : {}) }; }
-  clear() { this.body.set(undefined); undraft(this.key()); this.audience.set(undefined); this.passes.set(false); }
+  said(): Rec { return { body: blank(this.body()) ? '' : this.body(), ...(this.audience() ? { audience: this.audience()!.key } : {}), ...(this.passes() ? { passes: this.passes()!.app } : {}) }; }
+  clear() { this.body.set(undefined); undraft(this.key()); this.audience.set(undefined); this.passes.set(undefined); }
   async attach(files: FileList | null) {
     if (this.putting) return this.putting(Array.from(files ?? []));
     const object = this.page.object(), id = this.page.rec()!['id'], filed = () => this.page.tick.update(n => n + 1);

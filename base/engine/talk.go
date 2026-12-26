@@ -99,7 +99,7 @@ type Note struct {
 	OccurredAt string  `json:"occurred_at"`
 	Mentions   []int64 `json:"mentions"`
 	Audience   string  `json:"audience"`
-	Passes     bool    `json:"passes"` // said on what is bound to it in the linked apps, too
+	Passes     string  `json:"passes"` // the linked app it is said in too, on what is bound to the record there
 	Answers    int64   `json:"answers"`
 }
 
@@ -112,8 +112,8 @@ type Manner struct {
 }
 
 func (e *Engine) WriteNote(ctx context.Context, v *Viewer, n Note) (item int64, err error) {
-	if n.Passes {
-		if err := e.MayPass(ctx, v, n.Records...); err != nil {
+	if n.Passes != "" {
+		if err := e.MayPass(ctx, v, n.Passes, n.Records...); err != nil {
 			return 0, err
 		}
 	}
@@ -145,7 +145,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 		return 0, RefusingOn("subject", i18n.T("talk.subject", "Keep the subject under 255 characters."))
 	case len(n.Mentions) > 20:
 		return 0, Refusing(400, i18n.T("talk.people", "Name 20 people at most."))
-	case n.Passes && n.Audience != "":
+	case n.Passes != "" && n.Audience != "":
 		return 0, Refusing(400, i18n.T("bond.kept", "What is kept to some here isn’t said in a linked app too. Choose one."))
 	}
 	at := w.Now
@@ -257,8 +257,8 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 			return 0, err
 		}
 	}
-	if n.Passes {
-		if err := w.PassOn(item, n.Body, n.Records...); err != nil {
+	if n.Passes != "" {
+		if err := w.PassOn(n.Passes, item, n.Body, n.Records...); err != nil {
 			return 0, err
 		}
 	}
