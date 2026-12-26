@@ -24,12 +24,12 @@ export class Installed {
   private readonly router = inject(Router);
   private readonly at = computed(() => `${app.id}.device.${this.api.me()?.id}`);
   /** It stands in a window of its own, not in a browser's tab. */
-  readonly isApp = matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
-  readonly isHand = matchMedia('(pointer: coarse)').matches;
+  readonly isApp = this.api.browser && (matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone);
+  readonly isHand = this.api.browser && matchMedia('(pointer: coarse)').matches;
   private readonly asking = signal<Asking | undefined>(undefined);
   readonly way = computed<Way | undefined>(() => (this.isApp ? undefined : this.asking() ? 'press' : isPhone ? 'steps' : isMac ? 'menu' : undefined));
   /** This browser's number among the person's devices, 0 while they aren't told here. */
-  readonly device = linkedSignal(() => Number(localStorage.getItem(this.at())) || 0);
+  readonly device = linkedSignal(() => (this.api.browser && Number(localStorage.getItem(this.at()))) || 0);
   private readonly allowed = signal(typeof Notification === 'undefined' ? undefined : Notification.permission);
   readonly rings = computed<Rings>(() => {
     if (isPhone && !this.isApp) return 'first';
@@ -44,6 +44,7 @@ export class Installed {
   private isOld = false;
 
   constructor() {
+    if (!this.api.browser) return;
     effect(() => {
       const n = this.counts()();
       if (this.api.opened()) (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
@@ -155,7 +156,7 @@ export class Installed {
   }
 
   private async subscribed() { return (await (await sw!.getRegistration())?.pushManager?.getSubscription()) ?? undefined; }
-  private async shown() { return (await (await sw!.getRegistration())?.getNotifications()) ?? []; }
+  private async shown() { return (await (await sw?.getRegistration())?.getNotifications()) ?? []; }
 
   /** Each time the app opens: a browser may have lost it, or the person removed it from another device; and what was read elsewhere goes from here. */
   private async save(asked = false, anew = false): Promise<void> {

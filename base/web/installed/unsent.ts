@@ -7,7 +7,7 @@ import { app } from '../manifest';
 /** Something written that hasn't gone: it waits for a connection, or was refused and why. */
 export interface Waits { client: string; path: string; body: Record<string, unknown>; at: number; why?: string }
 
-const away = (e: unknown) => e instanceof HttpErrorResponse && (e.status === 0 || e.status === 401 || (e.status > 501 && e.status < 505));
+const isAway = (e: unknown) => e instanceof HttpErrorResponse && (e.status === 0 || (e.status > 501 && e.status < 505)), isOut = (e: unknown) => e instanceof HttpErrorResponse && e.status === 401;
 
 /**
  * What is written goes at once, in the order it was written, or once there is a connection, by whichever page is open then. Each has a
@@ -23,6 +23,7 @@ export class Unsent {
   private wait = 0;
 
   constructor() {
+    if (!this.api.browser) return;
     effect(() => { if (this.api.me()) untracked(() => this.all.set(this.kept())); });
     effect(() => { if (this.api.opened() && this.api.me()) untracked(() => this.go()); });
     addEventListener('storage', e => { if (e.key === this.at()) this.all.set(this.kept()); });
@@ -57,7 +58,8 @@ export class Unsent {
           this.drop(client);
           this.wait = 0;
         } catch (e) {
-          if (away(e)) return void setTimeout(() => this.go(), this.wait = Math.min(2 * this.wait + 2000, 60_000));
+          if (isOut(e)) return;
+          if (isAway(e)) return void setTimeout(() => this.go(), this.wait = Math.min(2 * this.wait + 2000, 60_000));
           this.keep(all => all.map(w => (w.client === client ? { ...w, why: refusal(e).lines.map(l => l.text).join(' ') } : w)));
         }
       }

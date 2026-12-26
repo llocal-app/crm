@@ -21,7 +21,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
 - `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
 - `web/`: the screens, a folder a part: the shell, lists, a board, forms, a record, what was said on
-  it, reports, Setup, flows, moving in, duplicates, the marks, emoji, pictures. `copies/` lays them into an app.
+  it, reports, Setup, flows, moving in, duplicates, the marks, emoji, pictures, the app on a device. `copies/` lays them into an app.
 
 ## What belongs here
 

@@ -24,12 +24,12 @@ export class Installed {
   private readonly router = inject(Router);
   private readonly at = computed(() => `${app.id}.device.${this.api.me()?.id}`);
   /** It stands in a window of its own, not in a browser's tab. */
-  readonly isApp = matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone;
-  readonly isHand = matchMedia('(pointer: coarse)').matches;
+  readonly isApp = this.api.browser && (matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone);
+  readonly isHand = this.api.browser && matchMedia('(pointer: coarse)').matches;
   private readonly asking = signal<Asking | undefined>(undefined);
   readonly way = computed<Way | undefined>(() => (this.isApp ? undefined : this.asking() ? 'press' : isPhone ? 'steps' : isMac ? 'menu' : undefined));
   /** This browser's number among the person's devices, 0 while they aren't told here. */
-  readonly device = linkedSignal(() => Number(localStorage.getItem(this.at())) || 0);
+  readonly device = linkedSignal(() => (this.api.browser && Number(localStorage.getItem(this.at()))) || 0);
   private readonly allowed = signal(typeof Notification === 'undefined' ? undefined : Notification.permission);
   readonly rings = computed<Rings>(() => {
     if (isPhone && !this.isApp) return 'first';
@@ -44,6 +44,7 @@ export class Installed {
   private isOld = false;
 
   constructor() {
+    if (!this.api.browser) return;
     effect(() => {
       const n = this.counts()();
       if (this.api.opened()) (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.())?.catch(() => {});
@@ -75,9 +76,14 @@ export class Installed {
       if (data.came) this.came.set({ topic: data.came });
       if (data.kept) this.old();
     });
-    document.addEventListener('visibilitychange', async () => { if (!document.hidden && this.device() && (await this.shown()).length) this.save(); });
-    // A page opened on what is kept has no stream yet to tell it that nobody is signed in: the worker finds out by this, and sends it on.
-    for (const at of [window, document]) at.addEventListener(at === window ? 'online' : 'visibilitychange', () => { if (this.isOld && !document.hidden) this.me().catch(() => {}); });
+    // A page opened on what is kept has no stream to tell it that nobody is signed in any more: by this the worker finds out, and sends it on.
+    const looks = () => { if (this.isOld) this.me().catch(() => {}); };
+    addEventListener('online', looks);
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) return;
+      looks();
+      if (this.device() && (await this.shown()).length) this.save();
+    });
   }
 
   /** There is a connection, and somebody signed in. */
@@ -150,7 +156,7 @@ export class Installed {
   }
 
   private async subscribed() { return (await (await sw!.getRegistration())?.pushManager?.getSubscription()) ?? undefined; }
-  private async shown() { return (await (await sw!.getRegistration())?.getNotifications()) ?? []; }
+  private async shown() { return (await (await sw?.getRegistration())?.getNotifications()) ?? []; }
 
   /** Each time the app opens: a browser may have lost it, or the person removed it from another device; and what was read elsewhere goes from here. */
   private async save(asked = false, anew = false): Promise<void> {

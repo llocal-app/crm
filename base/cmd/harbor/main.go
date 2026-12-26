@@ -91,8 +91,18 @@ func (o *radio) on(a *app.App) {
 			if err := rows.Scan(&person); err != nil || !hears(l.Channel, person) {
 				return err
 			}
-			return a.E.Push(r.Context(), person, push.Notice{Topic: topic(l.Channel), Title: l.By, Body: l.Body, Page: fmt.Sprint("/radio/", l.Channel)})
+			return a.E.Push(r.Context(), person, push.Notice{Topic: topic(l.Channel), Title: "Harbor", Body: "Somebody speaks on the radio", Page: fmt.Sprint("/radio/", l.Channel), Ask: fmt.Sprint("/api/last/", l.Channel)})
 		})
+	}))
+	a.Get("/api/last/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, l := range slices.Backward(o.said) {
+			if l.Channel == app.ID(r) && hears(l.Channel, v.Self()) {
+				return map[string]string{"title": l.By, "body": l.Body}, nil
+			}
+		}
+		return nil, nil
 	}))
 	a.Post("/api/heard/{id}", a.As(func(v *engine.Viewer, r *http.Request) (any, error) {
 		o.mu.Lock()
