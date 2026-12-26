@@ -18,7 +18,7 @@ func TestWhatAPageMayLoad(t *testing.T) {
 	}
 	asks := func(route http.HandlerFunc) map[string]string {
 		w := httptest.NewRecorder()
-		policy(built)(route).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		policy(built, false)(route).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
 		all := map[string]string{}
 		for _, one := range strings.Split(w.Header().Get("Content-Security-Policy"), "; ") {
 			name, from, _ := strings.Cut(one, " ")

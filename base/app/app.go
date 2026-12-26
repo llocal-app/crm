@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,8 @@ type Spec struct {
 	Guide   []byte
 	Engine  []func(*engine.Engine)
 	Parts   []func(*App)
+	// Installs is for an app that can be installed and tells people with its pages closed; without it nothing of either is there.
+	Installs *Installs
 }
 
 type App struct {
@@ -44,6 +47,8 @@ type App struct {
 
 	roles    []recipe.Role
 	fallback string
+	static   string
+	installs bool // it does, at this address
 	limits   *limits
 	stays    chan struct{} // closed once the request that keeps the database open is under way
 	turns    turns
@@ -128,12 +133,15 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
-	e, err := engine.Open(ctx, k.DB, s.Name, now, s.Engine...)
+	ctx, parts := context.Background(), s.Engine
+	if s.Installs != nil {
+		parts = append(slices.Clone(parts), (*engine.Engine).Pushes)
+	}
+	e, err := engine.Open(ctx, k.DB, s.Name, now, parts...)
 	if err != nil {
 		return nil, err
 	}
-	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, stays: make(chan struct{}), limits: newLimits(), turns: turns{of: map[string]*line{}},
+	a := &App{App: k, Spec: s, E: e, roles: rec.Roles, static: rec.Static, stays: make(chan struct{}), limits: newLimits(), turns: turns{of: map[string]*line{}},
 		registry: registry{acts: map[string]Act{}, called: map[string]Place{}, elsewhere: map[string]i18n.Msg{}, says: map[string]i18n.Msg{}, aliases: map[string]string{}, handlers: map[string]http.HandlerFunc{}, tooled: map[string]bool{}, long: map[string]bool{}, toolOf: map[string]kit.Tool{}, adds: map[string]more{}, makes: map[string]Draft{}, onCards: map[string]Offering{}}}
 	_, a.fallback = rec.RoleNames()
 	a.Home, a.Checklist = a.home, a.steps
@@ -145,7 +153,10 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	e.Title, e.Hosts = s.Title, s.hosts()
 	e.Siblings, e.LinkRoles = host{k}, func(string) []string { return rec.LinkRoles }
 	e.SetKey(key)
-	a.Use(policy(rec.Static))
+	if err := a.drawn(); err != nil {
+		return nil, err
+	}
+	a.Use(policy(rec.Static, s.Installs != nil))
 	a.refusals.by = map[string]refused{}
 	for _, part := range s.Parts {
 		part(a)
@@ -156,7 +167,7 @@ func Start(s Spec, k *kit.App) (*App, error) {
 	settle(a.seen)
 	on := shared{a}
 	for _, routes := range []func(shared){a.recordRoutes, a.screenRoutes, a.stageRoutes, a.timelineRoutes, a.presenceRoutes, a.sameRoutes, a.flowRoutes, a.reportRoutes, a.dashboardRoutes, a.gadgetRoutes, a.sharingRoutes,
-		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.cardRoutes, a.foundRoutes} {
+		a.accessRoutes, a.myRoutes, a.draftRoutes, a.emojiRoutes, a.setupRoutes, a.importRoutes, a.integrationRoutes, a.connectionRoutes, a.hoursRoutes, a.skillRoutes, a.workRoutes, a.linkedRoutes, a.cardRoutes, a.foundRoutes, a.installRoutes} {
 		routes(on)
 	}
 	if err := e.AskLinked(ctx); err != nil {

@@ -37,12 +37,14 @@ export interface Pipeline { id: number; object: string; name: string; is_default
 export interface Catalog {
   objects: Obj[]; pipelines: Pipeline[]; tabs: { app: string; object: string }[];
   company: { name: string; banner?: string; banner_url?: string; dates?: string; time_unit?: string; time_shown?: string; currency: string; currency_digits: number; time_zone: string; zone_unset?: boolean; fiscal_year_month: number; language: string; languages: string[]; week_start?: number; tax_rate?: number; day_from?: number; day_to?: number; workday: number; workdays: number; emoji_open: boolean };
-  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> } };
+  me: { id: number; name: string; roles: string[]; teams: number[] | null; is_admin: boolean; language: string; language_chosen: boolean; home_app: string; csv_separator: ',' | ';'; queue_team_id: number | null; starred_views: number[]; view_columns: Record<number, string[]>; emoji: { tone?: number; used?: Record<string, number> }; push_words?: boolean; install_offered?: string };
   alone: boolean;
   sample: number;
   sample_state?: 'loading' | 'checking' | 'done' | 'failed' | 'undoing' | 'stuck';
   keys?: string;
   linked?: Sibling[];
+  /** The app can be installed at this address; `offer` once the person has used it a while. */
+  installs?: { offer: boolean };
 }
 export interface Sibling { slug: string; name: string; address: string }
 export interface Query { scope?: string; filters?: Filter[]; sort?: string[]; fields?: string[]; q?: string; after?: string; limit?: number }
@@ -137,7 +139,7 @@ export class Api {
     for (const kept of me ? [localStorage, sessionStorage] : []) {
       const was = kept.getItem('whose');
       if (was === `${me}`) continue;
-      for (const at of Object.keys(kept)) if (was ? !/\.(recent|draft)\.\d/.test(at) : /\.(recent$|draft\.[a-z])/.test(at)) kept.removeItem(at);
+      for (const at of Object.keys(kept)) if (was ? !/\.(recent|draft|unsent)\.\d/.test(at) : /\.(recent$|draft\.[a-z])/.test(at)) kept.removeItem(at);
       kept.setItem('whose', `${me}`);
     }
   });
@@ -280,7 +282,7 @@ export class Api {
       // One that was refused, as while the host starts again, is not tried again by the browser.
       mine.onerror = () => {
         const refused = mine.readyState === EventSource.CLOSED;
-        this.offline.set(!navigator.onLine || refused);
+        if (!navigator.onLine || refused) this.offline.set(true);
         if (refused) again = setTimeout(open, wait = Math.min(2 * wait + 2000, 60_000));
       };
       hears('message', e => {

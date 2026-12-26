@@ -7,18 +7,22 @@ import { Rail } from '../src/app/base/shell/rail';
 import { Shell } from '../src/app/base/shell/shell';
 import { Radio } from './radio';
 
+declare module '../src/app/base/marks/marks-shell' {
+  interface OwnMeanings { harbor: true }
+}
+
 const harbor: Manifest = {
   id: 'harbor',
   name: 'Harbor',
   noun: () => 'Harbor',
-  mark: 'custom',
-  glyphs: [],
+  mark: 'harbor',
+  glyphs: [['anchor', ['harbor']]],
   words: {},
   apps: { harbor: { label: () => 'Harbor', dock: [] } },
   objects: { boat: { hue: 222 } },
   brings: {},
   more: ['boat'],
-  mine: [],
+  mine: [{ label: () => 'My settings', link: ['/settings'] }],
   awake: true,
   rail: {
     places: [
@@ -42,6 +46,7 @@ const channel = () => import('./channel').then(m => m.Channel);
 const routes: Routes = [
   { path: '', title: () => 'Radio', pathMatch: 'full', loadComponent: () => import('./channel').then(m => m.Nobody), data: { fills: true } },
   { path: 'radio/:id', title: () => 'Radio', loadComponent: channel, data: { fills: true } },
+  { path: 'settings', title: () => 'My settings', loadComponent: () => import('./channel').then(m => m.Settings) },
   { path: 'tides', title: () => 'Tides', loadComponent: () => import('./tides').then(m => m.Tides), data: { fills: true } },
 ];
 
