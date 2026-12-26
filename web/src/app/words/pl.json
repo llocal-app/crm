@@ -2182,7 +2182,7 @@
   "me.first": "Zanim zmienisz własne ustawienia, otwórz raz {app} samodzielnie.",
   "me.home": "Strona główna to jedna z: {homes}.",
   "me.language": "Język to jeden z tych, które oferuje firma, na przykład en, albo null, by brać go z przeglądarki.",
-  "me.look": "Motyw to light albo dark, albo null, by był taki jak na twoim urządzeniu.",
+  "me.look": "Motyw to light albo dark, albo null, by był taki jak na Twoim urządzeniu.",
   "me.none": "{name} nie jest Twoim ustawieniem. Są to: {names}.",
   "me.notify": "Powiadomienia to każdy ich rodzaj z bell, mail, both albo off: {example}.",
   "me.signature": "Podpis to tekst.",

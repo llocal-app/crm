@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 
-// Holds every pair of a word and what it stands on to 4.5, and of a mark to 3, in both looks and under any accent. Run from an app's
-// web folder; what it is given names pairs of the app's own, as "ink / column", and "~" for a mark's: -v says what each comes to.
+// In an app's web folder: node src/app/base/look/contrast.mjs [-v] ['ink / column' for words of the app's own, 'line ~ ground' for marks]
 const sheet = file => readFileSync(file, 'utf8').replace(/@import "(\.[^"]+)";/g, (_, at) => sheet(join(dirname(file), at)));
 const css = sheet(resolve('src/styles.css'));
 const accents = [/--accent: ([^;]+);/.exec(css)[1], '#0f766e', '#16a34a', '#ca8a04', '#ea580c', '#e11d48', '#7c3aed', '#db2777', '#0891b2', '#4f46e5', '#facc15'];
