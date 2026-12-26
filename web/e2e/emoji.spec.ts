@@ -62,7 +62,7 @@ test('each kind of picture leaves the browser as it should', async ({ page }) =>
 });
 
 test('an emoji found, one of our own added, and pictures sent and seen', { tag: '@both' }, async ({ page }) => {
-  const failed: string[] = [], asked: string[] = [], own = unique('ship').toLowerCase();
+  const failed: string[] = [], asked: string[] = [], own = unique('shipped').toLowerCase();
   page.on('pageerror', e => failed.push(e.message));
   page.on('request', r => /\/api\/(files|emoji)/.test(r.url()) && asked.push(`${r.method()} ${new URL(r.url()).pathname}`));
   await page.emulateMedia({ reducedMotion: 'reduce' });
