@@ -80,7 +80,7 @@ export class Drafts {
     clearTimeout(this.waits.get(place));
     this.waits.delete(place);
     if (this.going.has(place)) return;
-    const one = this.here().get(place), at = `/api/drafts/${encodeURIComponent(place)}`;
+    const one = this.here().get(place), at = `/api/drafts/${place}`;
     this.going.add(place);
     try {
       await firstValueFrom(one ? this.http.put(at, said(one), { keepalive: leaving }) : this.http.delete(at, { keepalive: leaving }));

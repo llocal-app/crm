@@ -161,6 +161,7 @@ export class LineWrite {
   private plugins: Plugin[] = [];
   private reading?: Promise<unknown>;
   private toldAt = 0;
+  private met = false;
   private looked?: Asking;
   private hurried?: Asking;
   private readonly state = signal<EditorState | undefined>(undefined, { equal: () => false });
@@ -168,7 +169,6 @@ export class LineWrite {
   /** Where what is on its way ends, until it is told that it went: what is typed meanwhile stays. */
   private readonly going = signal<number | undefined>(undefined);
   private readonly dropped = signal(-1);
-  private readonly met = signal(false);
   protected readonly files = signal<Held[]>([]);
   protected readonly here = signal(false);
   protected readonly tall = signal(false);
@@ -208,7 +208,7 @@ export class LineWrite {
     effect(() => { const kept = this.kept(); if (this.view && kept !== untracked(this.now)) untracked(() => this.fill(kept, false)); });
     effect(() => { this.names.keys(); this.names.known(); this.placeholder(); this.label(); this.sends(); this.here(); if (this.view) untracked(() => this.view!.dispatch(this.view!.state.tr)); });
     // The names of emoji are there before the first message goes, for those typed whole.
-    effect(() => { if (this.here() && !untracked(this.met)) { this.met.set(true); this.waits(findEmoji('').catch(() => {})); } });
+    effect(() => { if (this.here() && !this.met) { this.met = true; this.waits(findEmoji('').catch(() => {})); } });
     afterRenderEffect(() => {
       const state = this.state();
       if (!state) return;

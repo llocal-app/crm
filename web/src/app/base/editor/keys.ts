@@ -115,10 +115,11 @@ export const written = (more: Record<string, Command>) => [
 
 export const mark = (sign: string, type: MarkType, stays = (before: string) => false) => {
   const c = sign[0] === '*' ? '\\*' : sign[0], s = c.repeat(sign.length);
-  return new InputRule(new RegExp(`(^|[^\\w${c}])${s}([^${c}\\s](?:[^${c}]*[^${c}\\s])?)${s}$`), (state, m, start, end) => {
+  // A phone's word is in the document before its sign is heard, so what was typed may be none of it.
+  return new InputRule(new RegExp(`(^|[^\\w${c}])${s}([^${c}\\s](?:[^${c}]*[^${c}\\s])?)${s}$`), (state, m, start, at, typed) => {
     if (stays(m.input!)) return null;
-    const from = start + m[1].length, to = end - sign.length + 1;
-    return state.tr.delete(to, end).delete(from, from + sign.length).addMark(from, to - sign.length, type.create()).removeStoredMark(type);
+    const tr = typed ? state.tr.insertText(typed, at) : state.tr, from = start + m[1].length, end = at + typed.length, to = end - sign.length;
+    return tr.delete(to, end).delete(from, from + sign.length).addMark(from, to - sign.length, type.create()).removeStoredMark(type);
   });
 };
 

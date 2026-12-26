@@ -10,9 +10,10 @@ const kinds: Record<string, string> = { '.html': 'text/html', '.js': 'text/javas
 const words = (page: Page) => page.getByRole('textbox', { name: /^Message #/ });
 const mod = 'ControlOrMeta';
 
-async function open(page: Page, query = '') {
+async function open(page: Page, { query = '', parts = Promise.resolve() } = {}) {
   await page.route('**/box/**', async r => {
     const name = new URL(r.request().url()).pathname.slice(5) || 'index.html';
+    if (name.startsWith('chunk-')) await parts;
     await r.fulfill({ body: await readFile(join('dist/box', name)), contentType: kinds[extname(name)] });
   });
   await page.goto(`/box/${query}`);
@@ -32,6 +33,7 @@ const drawn = (page: Page) => page.evaluate(() => {
   const last = (window as any).box.said().at(-1);
   return last ? last.doc.content.map(one).join('') : '';
 });
+const send = (page: Page) => (phone() ? page.getByRole('button', { name: 'Send' }).tap() : page.keyboard.press('Enter'));
 const count = (page: Page) => page.evaluate(() => (window as any).box.said().length as number);
 
 async function press(page: Page, keys: string) {
@@ -110,6 +112,7 @@ const pasted: [what: string, clip: Clip, doc: string, before?: string][] = [
 ];
 
 async function paste(page: Page, box: Locator, { text, html, code, shift }: Clip) {
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   if (shift) await page.keyboard.down('Shift');
   await box.evaluate((el, { text, html, code }) => {
     const clipboardData = new DataTransfer();
@@ -120,6 +123,10 @@ async function paste(page: Page, box: Locator, { text, html, code, shift }: Clip
   }, { text, html, code });
   if (shift) await page.keyboard.up('Shift');
 }
+
+test.beforeEach(async ({ page }) => {
+  for (const { place } of await page.request.get('/api/drafts').then(r => r.json())) await page.request.delete(`/api/drafts/${place}`);
+});
 
 test('each key and each paste leaves the document it should', async ({ page }) => {
   await open(page);
@@ -145,4 +152,93 @@ test('each key and each paste leaves the document it should', async ({ page }) =
   }
   expect(wrong.join('\n')).toBe('');
   expect(await page.evaluate(() => 'bad' in window)).toBe(false);
+
+  await open(page, { query: '?enter=breaks' });
+  await stands(page);
+  await press(page, '- one{Enter}two{Enter}{Enter}after');
+  await is('Enter for a line', '<ul><li><p>one</p></li><li><p>two</p></li></ul><p>after</p>');
+  expect(wrong.join('\n')).toBe('');
+});
+
+test('a message begun before the box has come, left, gone on with elsewhere, and sent', { tag: '@both' }, async ({ page, browser }) => {
+  const failed: string[] = [], puts: string[] = [];
+  page.on('pageerror', e => failed.push(e.message));
+  page.on('request', r => r.url().includes('/api/drafts/') && puts.push(r.method()));
+  let come = () => {};
+  await open(page, { parts: new Promise<void>(done => (come = done)) });
+  await expect(words(page)).toBeFocused();
+  await page.keyboard.type('so *very* go');
+  const ime = await page.context().newCDPSession(page);
+  await ime.send('Input.imeSetComposition', { text: 'od', selectionStart: 2, selectionEnd: 2 });
+  come();
+  await page.waitForLoadState('networkidle');
+  await expect(page.locator('.ln.early')).toHaveCount(1);
+  await ime.send('Input.insertText', { text: 'od' });
+  await stands(page);
+  await expect(words(page)).toBeFocused();
+  await expect(words(page).locator('strong')).toHaveText('very');
+  await page.keyboard.type('!');
+  await send(page);
+  await expect.poll(() => drawn(page)).toBe('<p>so <b>very</b> good!</p>');
+  await expect(words(page)).toHaveText('');
+  expect(puts, 'a message written in one go is no draft').toEqual([]);
+
+  await page.keyboard.type('Half a thought');
+  await expect.poll(() => page.request.get('/api/drafts').then(r => r.json()).then(all => all.length)).toBe(1);
+  expect(puts).toEqual(['PUT']);
+  await page.getByRole('button', { name: '#sales' }).click();
+  await expect(words(page)).toHaveText('');
+  await page.getByRole('button', { name: '#general' }).click();
+  await expect(words(page)).toHaveText('Half a thought');
+
+  const { baseURL, ...device } = test.info().project.use, elsewhere = await browser.newContext({ baseURL, ...device }), tom = await browser.newContext({ baseURL });
+  await tom.addCookies([{ name: 'llocal_dev_as', value: '1', url: baseURL! }]);
+  expect(await tom.request.get('/api/drafts').then(r => r.json())).toEqual([]);
+  const there = await elsewhere.newPage();
+  await open(there);
+  await stands(there);
+  await expect(words(there)).toHaveText('Half a thought');
+  await there.keyboard.type(', and the rest');
+  await expect(words(page)).toHaveText('Half a thought, and the rest');
+  await send(there);
+  await expect(words(page)).toHaveText('');
+  await tom.close();
+  await elsewhere.close();
+
+  const picture = (await page.screenshot({ clip: { x: 0, y: 0, width: 200, height: 120 } })).toString('base64');
+  await words(page).evaluate((el, picture) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(new File([Uint8Array.from(atob(picture), c => c.charCodeAt(0))], 'hood.png', { type: 'image/png' }));
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  }, picture);
+  await expect(page.getByRole('list', { name: 'Files to send' }).getByRole('img', { name: 'hood.png' })).toBeVisible();
+  await expect.poll(() => page.request.get('/api/drafts').then(r => r.json()).then(all => all[0]?.files.length)).toBe(1);
+  await page.reload();
+  await stands(page);
+  await expect(page.getByRole('list', { name: 'Files to send' }).getByRole('img', { name: 'hood.png' })).toBeVisible();
+  await words(page).click();
+
+  await page.keyboard.type('there is no line');
+  await send(page);
+  await expect(words(page)).toHaveText('there is no line');
+  await words(page).press(mod + '+a');
+  await ime.send('Input.imeSetComposition', { text: 'Ask', selectionStart: 3, selectionEnd: 3 });
+  await ime.send('Input.insertText', { text: 'Ask' });
+  await page.keyboard.insertText(' @');
+  await ime.send('Input.imeSetComposition', { text: 'to', selectionStart: 2, selectionEnd: 2 });
+  await page.getByRole('option', { name: 'Tom Lindqvist' }).click();
+  await expect(words(page).locator('.rt-at')).toHaveText('@Tom Lindqvist');
+  await page.keyboard.press(phone() ? 'Enter' : 'Shift+Enter');
+  await page.keyboard.insertText('today');
+  await shot(page, 'box');
+  await send(page);
+  await expect.poll(() => drawn(page)).toBe('<p>Ask @person <br>today</p>');
+  expect(await page.evaluate(() => (window as any).box.said().at(-1).files.length)).toBe(1);
+  await expect(page.getByRole('list', { name: 'Files to send' })).toHaveCount(0);
+  await expect.poll(() => page.request.get('/api/drafts').then(r => r.json())).toEqual([]);
+
+  await words(page).press('ArrowUp');
+  await expect(words(page)).toContainText('@Tom Lindqvist');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  expect(failed).toEqual([]);
 });

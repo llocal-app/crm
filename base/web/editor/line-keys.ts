@@ -4,7 +4,7 @@ import { InputRule, inputRules, textblockTypeInputRule, undoInputRule, wrappingI
 import { keymap } from 'prosemirror-keymap';
 import type { Node } from 'prosemirror-model';
 import { liftListItem, sinkListItem, splitListItem } from 'prosemirror-schema-list';
-import { Command, EditorState, Selection, TextSelection, Transaction } from 'prosemirror-state';
+import { Command, EditorState, Plugin, Selection, TextSelection, Transaction } from 'prosemirror-state';
 import { goToNextCell } from 'prosemirror-tables';
 import type { EditorView } from 'prosemirror-view';
 import { emojiNamed } from './emoji';
@@ -36,6 +36,7 @@ const nextLine: Command = (state, dispatch, view) => splitBlock(state, dispatch 
 export const breaks = chainCommands(leavesCode, codeLine, inItem(type => splitListItem(type, type === nodes['taskItem'] ? { done: false } : undefined)), inItem(liftListItem), leavesQuote, nextLine);
 
 const unquoted: Command = (state, dispatch) => atStart(state) && inQuote(state) && state.selection.$from.parent.type === nodes['paragraph'] && lift(state, dispatch);
+const back = chainCommands(unquoted, backwards);
 
 /** Lines chosen are one block of code, and code is lines again. */
 export const asCode = (leaf: (n: Node) => string): Command => (state, dispatch) => {
@@ -78,10 +79,12 @@ export const lineKeys = (first: Record<string, Command>, does: Doing) => {
       // With Ctrl and Alt held Windows gives the letter as the shift leaves it.
       'Mod-Alt-Shift-c': code, 'Mod-Alt-Shift-C': code, 'Mod-Shift-u': run(does.link), 'Mod-Shift-f': run(does.read),
       'Mod-Shift-7': asList(nodes['orderedList']), 'Mod-Shift-8': asList(nodes['bulletList']), 'Mod-Shift-9': within(nodes['blockquote']),
-      'Backspace': chainCommands(unquoted, backwards), 'ArrowDown': beyond((_, view) => view.endOfTextblock('down')), 'ArrowRight': chainCommands(offCode, beyond(({ selection: { $from } }) => $from.parentOffset === $from.parent.content.size)),
+      'Backspace': back, 'ArrowDown': beyond((_, view) => view.endOfTextblock('down')), 'ArrowRight': chainCommands(offCode, beyond(({ selection: { $from } }) => $from.parentOffset === $from.parent.content.size)),
       'Tab': chainCommands(goToNextCell(1), inItem(sinkListItem), indent), 'Shift-Tab': chainCommands(goToNextCell(-1), inItem(liftListItem)),
     }),
     keymap(baseKeymap),
+    // A phone's keyboard names no key, only what is about to go.
+    new Plugin({ props: { handleDOMEvents: { beforeinput: (view, e) => e.inputType === 'deleteContentBackward' && back(view.state, view.dispatch) && (e.preventDefault(), true) } } }),
   ];
 };
 

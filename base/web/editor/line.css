@@ -43,8 +43,9 @@
 .cpop.ln-emoji{width:300px}
 .ln-emoji>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));max-height:240px;margin-block-start:8px;overflow-y:auto}
 .ln-emoji>div>button{display:grid;place-items:center;height:34px;border-radius:8px;font-size:20px;cursor:pointer}
+.cpop.ln-link{width:max-content;max-width:calc(100vw - 16px)}
 .ln-link .in{width:160px}
 @media (hover:hover){.ln-t:not(.on):hover,.ln-bar button:not(.on):hover,.ln-emoji>div>button:hover{background:var(--wash-strong);color:var(--ink)}.ln-send.ready:hover{background:var(--accent-fill-hover)}}
 @media (prefers-reduced-motion:reduce){.ln-coming::after{animation:none}}
-@media (pointer:coarse){.ln-words .ProseMirror,.ln-early{min-height:var(--tap);padding-block:11px;font-size:16px}.ln-t,.ln-send{width:40px;min-width:40px;height:42px;margin-inline:0}.ln-send{height:40px;margin:2px 1px}.ln-bar button{min-width:38px;height:40px}.ln-asks button{min-height:var(--tap)}.ln-box.plus{padding-inline-start:45px}.ln-link form{flex-wrap:wrap}}
-@media (max-width:639.98px){.ln-box.here{grid-template:"bar bar bar bar" auto "files files files files" auto "words words words words" auto "plus over tools send" auto / auto minmax(0,1fr) auto auto}.ln-box:not(.here) .ln-tools{display:none}}
+@media (pointer:coarse){.ln-words .ProseMirror,.ln-early{min-height:var(--tap);padding-block:11px;font-size:16px}.ln-t,.ln-send{width:40px;min-width:40px;height:42px;margin-inline:0}.ln-send{height:40px;margin:2px 1px}.ln-bar button{min-width:38px;height:40px}.ln-asks button{min-height:var(--tap)}.ln-box.plus{padding-inline-start:45px}}
+@media (max-width:639.98px){.ln-link .in{flex:1;width:0}.ln-box.here{grid-template:"bar bar bar bar" auto "files files files files" auto "words words words words" auto "plus over tools send" auto / auto minmax(0,1fr) auto auto}.ln-box:not(.here) .ln-tools{display:none}}
