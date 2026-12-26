@@ -794,7 +794,7 @@ func (x *exporter) files(sheets bool) error {
 					ref = "activity:" + fmt.Sprint(item.Int64)
 				}
 				fields := map[string]any{"name": name}
-				if seen {
+				if seen && !sheets {
 					fields["_picture"] = after
 				}
 				page, sums = append(page, bundle.Line{ID: fmt.Sprint(after), Fields: fields, Refs: map[string]string{"on": ref}, File: path.Join("files", fmt.Sprint(after), name), CreatedBy: x.person(by), CreatedAt: at}), append(sums, sha)

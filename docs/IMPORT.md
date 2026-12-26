@@ -120,7 +120,8 @@ One record a line:
 - `file`, on a line of an object that becomes `file`, is the path in the bundle under `files/`;
   its `refs` say which record it is on. `address` is where to fetch it instead: a public
   address only, and one that asks for a sign-in is refused with that sentence.
-- `_link` among a file's `fields` leaves it at its `address`, with a link to it here.
+- `_link` among a file's `fields` leaves it at its `address`, with a link to it here. `_picture` is what is known of a
+  picture: `{"width": 2560, "height": 1920, "moves": false, "small": "<a small one, base64>"}`.
 - `followers` are the user ids of who follows the record.
 - `history` is what the record went through, oldest first: `{"at": "…", "by": "<user id>",
   "field": "StageName", "from": "Prospecting", "to": "Closed Won"}`, or an `event` (`created`,
@@ -291,7 +292,7 @@ download takes them too, each with whom it is kept to, and the audit trail says 
 The bundle carries how the CRM is set up as well as its records, under `setup/`, a table a
 file, a row a line: report folders, reports, dashboards and their tiles and schedules, email
 templates, flows and their versions, validation rules, lead scoring rules, list views,
-business hours and holidays, response-time policies, saved replies, who may see what (each
+business hours and holidays, the company's own emoji with their pictures, response-time policies, saved replies, who may see what (each
 role's access to each object, fields hidden or read-only, teams' objects) and the Setup audit
 trail. A column that points at something names it, never by a
 number that means nothing elsewhere: `{"object": "account"}`, `{"field": "account.tier__c"}`,

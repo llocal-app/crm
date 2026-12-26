@@ -17,9 +17,22 @@ export async function based(b: Blob) {
 let painter: Worker | undefined;
 let last: Promise<unknown> = Promise.resolve();
 
-// Off the page's own thread, where the browser can draw there, and one at a time: a phone holds few pictures whole.
-async function paint(given: Blob, asked: Asked): Promise<Drawn | undefined> {
-  if (typeof OffscreenCanvas === 'undefined') return import('./redraw').then(m => m.redraw(given, asked)).catch(() => undefined);
+// What nothing but a page can open, or draw, is drawn on the page.
+async function here(given: Blob, asked: Asked): Promise<Drawn | undefined> {
+  const img = new Image();
+  img.src = URL.createObjectURL(given);
+  try {
+    await img.decode();
+    return await (await import('./redraw')).redraw(given, asked, img);
+  } catch {
+    return undefined;
+  } finally {
+    URL.revokeObjectURL(img.src);
+  }
+}
+
+async function apart(given: Blob, asked: Asked): Promise<Drawn | undefined> {
+  if (typeof OffscreenCanvas === 'undefined') return undefined;
   painter ??= new Worker(new URL('./redraw.worker', import.meta.url), { type: 'module' });
   const by = painter;
   return new Promise(done => {
@@ -31,7 +44,8 @@ async function paint(given: Blob, asked: Asked): Promise<Drawn | undefined> {
 }
 
 export function redrawn(given: Blob, asked: Asked): Promise<Drawn | undefined> {
-  const next = last.then(() => paint(given, asked));
+  // Off the page's own thread, where the browser can draw there, and one at a time: a phone holds few pictures whole.
+  const next = last.then(async () => (await apart(given, asked)) ?? here(given, asked));
   last = next;
   return next;
 }

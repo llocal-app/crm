@@ -573,7 +573,7 @@ func (e *Engine) Storage(ctx context.Context, v *Viewer) (*Storage, error) {
 	var s Storage
 	var page int64
 	err := e.db.QueryRowContext(ctx, `SELECT (SELECT page_count FROM pragma_page_count()) - (SELECT freelist_count FROM pragma_freelist_count()),
-		(SELECT page_size FROM pragma_page_size()), (SELECT coalesce(sum(size), 0) FROM (SELECT max(size) AS size FROM file GROUP BY sha256)),
+		(SELECT page_size FROM pragma_page_size()), (SELECT coalesce(sum(size), 0) FROM (SELECT max(size) AS size FROM file GROUP BY sha256)) + (SELECT coalesce(sum(size), 0) FROM picture WHERE sha256 IS NOT NULL),
 		(SELECT count(*) FROM file), (SELECT count(*) FROM item WHERE kind = 'email')`).Scan(&s.Database, &page, &s.Files, &s.Count, &s.Mail)
 	s.MailPerThousand = mailPerThousand
 	s.Database *= page

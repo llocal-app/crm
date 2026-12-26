@@ -106,6 +106,9 @@ func sweepActivity(t *testing.T, e *Engine, v *base.Viewer, seen map[int64]bool)
 			bytes.Close()
 			all = append(all, f)
 		}
+		if _, f, err := e.Small(ctx, v, id); err == nil {
+			all = append(all, f)
+		}
 	}
 	return all
 }
@@ -799,6 +802,7 @@ func TestTalkIsNeverOverheard(t *testing.T) {
 			"who may read it":       second(e.Readers(ctx, v, "opportunity", deal, "")),
 			"its files":             second(e.Files(ctx, v, "opportunity", deal)),
 			"its file by id":        second3(e.File(ctx, v, file.ID)),
+			"a small one of it":     second3(e.Small(ctx, v, file.ID)),
 			"its tags":              second(e.Tags(ctx, v, "opportunity", deal)),
 			"a note on it":          second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{deal}, Body: "x"})),
 			"a note through it":     second(e.LogActivity(ctx, v, Activity{Kind: "note", Records: []int64{acme, deal}, Body: "x"})),

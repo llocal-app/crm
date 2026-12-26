@@ -92,12 +92,21 @@ func (e *Engine) pictureOf(ctx context.Context, file int64) (*Picture, error) {
 }
 
 // gatherSmalls puts small pictures by the hundred into files that never change, so that neither the disk holds a file for each nor
-// every copy of the database all of them. One of which half is gone gives back the rest, to go into the next.
+// every copy of the database all of them. One of which half is gone, or anything for a month, gives back the rest, to go into the next.
 func (e *Engine) gatherSmalls(ctx context.Context, until time.Time) error {
 	most := min(packSize, e.mostFile())
-	thin, err := Table(ctx, e.db, `SELECT sha256 FROM picture WHERE sha256 IS NOT NULL GROUP BY sha256 HAVING sum(size) < ?`, most/2)
-	for _, pack := range thin {
-		err = CmpErr(err, e.loosen(ctx, Str(pack["sha256"])))
+	packs, err := Table(ctx, e.db, `SELECT sha256, sum(size) AS size FROM picture WHERE sha256 IS NOT NULL GROUP BY sha256`)
+	for _, pack := range packs {
+		sha, left := Str(pack["sha256"]), Num(pack["size"])
+		file, lost := e.Data.Stat(e.stored(sha))
+		if err = CmpErr(err, lost); err != nil {
+			return err
+		}
+		if left < file.Size()/2 || left < file.Size() && time.Since(file.ModTime()) > 30*24*time.Hour {
+			if err := e.loosen(ctx, sha); err != nil {
+				return err
+			}
+		}
 	}
 	for err == nil && time.Now().Before(until) {
 		var ids, starts []int64

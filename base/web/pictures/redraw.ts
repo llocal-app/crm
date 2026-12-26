@@ -61,9 +61,10 @@ export function told(b: Uint8Array): { shown: boolean; moves: boolean; telling: 
   return { shown: false, moves: false, telling: true };
 }
 
-export async function redraw(given: Blob, { whole, most = screen }: Asked): Promise<Drawn> {
+/** Seen is the same picture as the page has opened it, where it could not be opened here. */
+export async function redraw(given: Blob, { whole, most = screen }: Asked, seen: ImageBitmapSource = given): Promise<Drawn> {
   const { shown, moves, telling } = told(new Uint8Array(await given.arrayBuffer()));
-  const picture = await createImageBitmap(given, { imageOrientation: 'from-image' }), { width, height } = picture, side = Math.max(width, height);
+  const picture = await createImageBitmap(seen, { imageOrientation: 'from-image' }), { width, height } = picture, side = Math.max(width, height);
   try {
     const little = drawn(picture, Math.min(preview, most)), clear = clears(little);
     const small = side > preview || moves || given.size > slight ? await smaller(little.on, 0.7, clear) : undefined;

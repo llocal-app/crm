@@ -338,6 +338,7 @@ export class LineWrite {
     if (!it || upTo === undefined) return;
     const rest = state.tr.delete(0, upTo).doc;
     this.files.update(all => all.filter(f => !files.includes(f)));
+    this.whole.set(false);
     this.shows(this.begun(blank(rest.toJSON()) ? undefined : (rest.toJSON() as Doc)));
     this.changed();
     this.toldAt = 0;

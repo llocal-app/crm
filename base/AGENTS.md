@@ -20,7 +20,7 @@ What an app over a catalog of objects is built on, whichever app it is: a Go mod
   system's own file fills a `NewSpreadsheet`, as `dataexport/` does.
 - `i18n/`: messages in the reader's language. `i18n/words` holds an app's words to its catalogs.
 - `web/`: the screens, a folder a part: the shell, lists, a board, forms, a record, what was said on
-  it, reports, Setup, flows, moving in, duplicates, the marks. `copies/` lays them into an app.
+  it, reports, Setup, flows, moving in, duplicates, the marks, emoji, pictures. `copies/` lays them into an app.
 
 ## What belongs here
 
@@ -361,6 +361,15 @@ note that says more than plain words. A person's screen is given the document. A
 an export are given Markdown and give it; `?rich_text=document` on their request asks for the document.
 Lists, searches and filters read its words. A mention in it reaches the bell of whoever may read it.
 
+A mention may be of a record: `{person}`, `{team}` or `{record}`. Its name is nowhere in the text. `Trait{Sign: "#"}` puts a sign
+before it, and has what mentions one found by the name it has now, by whoever may see it. To anyone else it is
+"a private channel", by the object's label. A page has the names by itself and follows a rename. In an app's engine:
+
+- `Reading.Text`, for what all who read the item may see, says only `#channel`. `Reading.Sought` is what its words' index is given,
+  or an index of the app's own takes `reading.Records()`, and asks `e.RecordsCalled(ctx, v, word)` which are meant by a word;
+- `e.WordsFor(ctx, v, body, doc)` is what was said in plain words as somebody may read it, for an excerpt, a notice or a letter, and
+  `e.NamesFor(ctx, v, docs…)` what `Markdown`, `Plain` and `HTML` take.
+
 In an app's engine:
 
 - `e.Keyed(engine.Keys{Pattern: "[A-Z]{2,10}-[0-9]+", Find: …, Link: …})` makes a record's key a link wherever
@@ -389,7 +398,7 @@ On an app's page:
 - a record's page has the notes' box and timeline already. A `TalkKind` whose `oldestFirst` is true starts
   with the oldest, its box at the end; one whose `faces` is true draws who said it in place of a glyph, one whose
   `tabs` is true shows one of its `filters` at a time, and `words` names what it writes;
-- `web/package.json` of an app needs the `prosemirror-` packages and `gemoji` at the CRM's versions.
+- `web/package.json` of an app needs the `prosemirror-` packages at the CRM's versions.
 
 ## A line at a time
 
@@ -414,6 +423,7 @@ On an app's page:
   anything else stands beside its buttons. `fill({doc, files})` puts what was sent back into it, and `bare()` is true while nothing is in it.
 - `a.Setting(app.EnterSends)` lets each person choose whether Enter sends (`enter_sends`), and the app hands it on as `enter`: `sends` or `breaks`.
 - Its code is a chunk of its own, asked for as soon as a page that has one is read. Until it stands a plain box takes the words.
+- With a choice that `puts` `{type: 'mention', attrs: {record: 17}}`, `#general` is drawn with the picker's sign at once.
 
 Its keys follow the habits of Slack, and the CRM's own editor keeps its other ones:
 
@@ -432,6 +442,37 @@ Its keys follow the habits of Slack, and the CRM's own editor keeps its other on
 
 While it is written each line is a paragraph; `line-shape.ts` makes them one with breaks, and an empty line parts two. Pasted Markdown is
 read, but not with Shift held. `web/e2e/box.spec.ts` in the CRM has each key and paste with what it leaves, on a page of its own (`npx ng build box`).
+
+## Emoji
+
+`web/emoji/` has everyone's, from open data as text the first load knows nothing of (35 KB beside it, as much again for Polish),
+drawn by the device. Their names are those people type elsewhere. `cmd/emoji/make.mjs` makes the data anew.
+
+```html
+<app-emoji-picker (picked)="put($event)" />   <!-- in <app-pop look="pop ep-pop">: 🎉, 👋🏽 or :party: -->
+<app-emoji [is]="reaction.emoji" />            <!-- any of these, drawn -->
+<app-read [doc]="m.doc" [large]="true" />      <!-- a message of emoji alone is large -->
+```
+
+- A company's own is `:party:` wherever it is kept: a node in a document, plain text from an agent, a reaction. `inject(Emojis)`
+  finds, names and counts them; `often(3)` are the three a person uses most. Their tone and those are `me.emoji`.
+- `e.Face(ctx, said)` is what a reaction is kept as, whatever name it was given by; it refuses what is no emoji. `e.EmojiBy(func(v) bool)`
+  says who of everyone doesn't add one, and `e.AddEmoji` is how a move brings them.
+- `faces.json` and `words-pl.json` hold a group a paragraph, in the same order: the emoji, `~` where it takes a tone, `^17` for a
+  set too new for some devices, its names, and after `|` its words. `web.Files` has them for Go.
+- Windows draws no flags: there alone, `flags.woff2` is asked for by the first one on a page.
+
+## Pictures
+
+`web/pictures/` draws a picture again before it is sent, off the page's own thread: 2,560 pixels at most, WebP or JPEG, whichever is
+smaller, under 400 KB, upright, without its place and camera. `around(…).put` does it for every box; `put(file, true)` sends the
+original. `ready(file)` does it alone. What is small already and tells nothing goes as it is, and so does what moves. A picture
+the browser can't open, as HEIC outside Safari, goes as a file as it came, and the person is told what it tells.
+
+- `FileInfo.picture` is its size and whether it moves, and `/api/files/{id}/small` a small one, or the picture itself where it has none.
+- `<app-pictures [files]="files" />` shows several together, and `<app-picture [file]="f" />` one: small ones alone, in the room they
+  will take. One that moves has a button that stops it, and stands still from the start for whoever asked for less motion.
+- `e.AddFile` and `e.DraftFile` take an `*engine.Picture` last. The small ones gather by the hundred into files (`engine/pictures.go`).
 
 ## An app's screens
 

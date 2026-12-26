@@ -144,6 +144,7 @@ file in `web/e2e/`. A line that names no test is seen on the screen before a rel
 | Change or delete a logged activity | S H | Done | `base/engine/talk.go`, `base/engine/talkbin.go`, `base/web/talk/timeline.ts`; `TestATimelineShowsEachKindInOrder`, `TestNobodyReadsAPrivateDealsNotesAnotherWay`. A note's, call's or meeting's words, from its line's "…", by whoever wrote it or an Admin; deleted, it waits 30 days in the Recycle Bin and comes back whole. Mail is not changed |
 | Notes in rich text | S Z H | Done | `base/web/editor`, `base/engine/prose.go`; `TestARichField`, `editor.spec`. Headings, lists, checklists that tick in place, tables, code, quotes, panels, folds, links, dates, status marks, mentions of a person or a team, emoji, pictures and files; Markdown as it is typed and pasted; a case's number becomes its link; a draft is kept until it is saved. An agent or a key gives and takes Markdown |
 | React to a note, link to it, read the oldest first | S Z H | Done | `base/web/talk`; `editor.spec` |
+| Every emoji by group, name and word; skin tones; the company's own, still or moving, with other names | S | Done | `base/web/emoji`, `base/engine/emoji.go`; `TestACompanysOwnEmoji`, `emoji.spec`. Everyone adds one, or Admins alone |
 | An event's clash said before it is saved | S H | Done | `base/web/form/form.ts`. The person's own events at the same time, under its end; a moved start keeps its length |
 | Calendar by day, week and month | S H | Done | `TestTheCalendar`, `calendar.spec` |
 | Invite people to an event | S H | Partly | attendees kept and shown; no invitation goes out |
@@ -195,7 +196,7 @@ file in `web/e2e/`. A line that names no test is seen on the screen before a rel
 | Teams as queues | S Z H | Done | `engine/routing.go` `CaseTeams`, `desk.ts`. A team that holds cases is a queue: the queue's switch shows it, mailboxes and forms send to it, and a case nobody has offers Take on its row and on the case, with Undo, saying who was a moment sooner (`TestTakeAndWhoMaySetSkills`) |
 | Escalation rules | S Z | Done | ready-made flow "Escalate a case left waiting"; `TestTheReadyMadeFlows`. A flow, by whole days |
 | Public reply and internal note | S Z H | Done | `TestTheSupportDesk`, `desk.spec` |
-| Files on a reply or a note | S Z H | Done | on a reply, up to 10, and in a note, where a picture is shown |
+| Files on a reply or a note | S Z H | Done | on a reply, up to 10, and in a note, where a picture is shown. One is drawn again in the browser first, for a screen and without where it was taken, unless the original is asked for; `emoji.spec`, `TestSmallPictures` |
 | Copies (CC) and followers | Z H | Done | `crm/reply.ts`, `base/app/screens.go`. CC is per reply |
 | Saved replies with placeholders, own or shared | S Z H | Done | `engine/macro.go`; `TestTheReplyBox`, `desk.spec`. Each says in words whom it is shared with; a page of their own (`saved-replies.ts`) lists, makes and changes them outside a case; one made from a reply goes into that reply, and the menu opens by the reply box every time |
 | Saved replies that also set the status, fields, tags, a person and a team | Z H | Done | applied in the reply's own save; `TestADeskAnAgentFromAnotherFinds` |
