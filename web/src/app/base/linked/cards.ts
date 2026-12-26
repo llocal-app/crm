@@ -29,9 +29,10 @@ export class Cards {
   private readonly own = computed<Sibling>(() => ({ slug: app.id, name: app.name, address: this.here }));
 
   constructor() {
-    inject(Api).onChange(object => {
-      const told = object.startsWith('card ') ? object.slice(5) : '';
-      for (const [address, shown] of this.kept) if (object === '*' || (told ? address === told || shown().card?.address === told : this.isOwn(address))) this.old(address);
+    const api = inject(Api);
+    api.onChange(object => {
+      const told = object.startsWith('card ') ? object.slice(5) : '', ours = !!api.object(object) || object === 'activity';
+      for (const [address, shown] of this.kept) if (object === '*' || (told ? address === told || shown().card?.address === told : ours && this.isOwn(address))) this.old(address);
     });
   }
 
