@@ -113,9 +113,9 @@ func TestACardIsAsItsReaderSeesIt(t *testing.T) {
 		{fmt.Sprint("/o/trip/", trip), "/trips/T-1 Trip T-1 Round the bay Planned dropped Cal [[Boat Gull]]", "/trips/T-1 Trip T-1 Round the bay Planned dropped Cal []"},
 		{" t-1 ", "/trips/T-1 Trip T-1 Round the bay Planned dropped Cal [[Boat Gull]]", "/trips/T-1 Trip T-1 Round the bay Planned dropped Cal []"},
 		{fmt.Sprint("/o/crew__c/", crew), fmt.Sprint("/o/crew__c/", crew, " Crew Nights Ada []"), "Hidden"},
-		{fmt.Sprint("/o/boat/", tern, "?item=", ours), fmt.Sprint("/o/boat/", tern, "?item=", ours, " Note Hull sound Ada [[Boat Tern]]"), fmt.Sprint("/o/boat/", tern, "?item=", ours, " Note Hull sound Ada [[Boat Tern]]")},
-		{fmt.Sprint("/o/boat/", gull, "?item=", theirs), fmt.Sprint("/o/boat/", gull, "?item=", theirs, " Note For sale Ada [[Boat Gull]]"), "Hidden"},
-		{fmt.Sprint("/o/boat/", tern, "?item=", theirs), "Hidden", "Hidden"},
+		{fmt.Sprint("/o/boat/", tern, "?comment=", ours), fmt.Sprint("/o/boat/", tern, "?comment=", ours, " Note Hull sound Ada [[Boat Tern]]"), fmt.Sprint("/o/boat/", tern, "?comment=", ours, " Note Hull sound Ada [[Boat Tern]]")},
+		{fmt.Sprint("/o/boat/", gull, "?comment=", theirs), fmt.Sprint("/o/boat/", gull, "?comment=", theirs, " Note For sale Ada [[Boat Gull]]"), "Hidden"},
+		{fmt.Sprint("/o/boat/", tern, "?comment=", theirs), "Hidden", "Hidden"},
 		{fmt.Sprint("/o/boat?view=", season), fmt.Sprint("/o/boat?view=", season, " View of boats Season nobody []"), fmt.Sprint("/o/boat?view=", season, " View of boats Season nobody []")},
 		{fmt.Sprint("/reports/", report), fmt.Sprint("/reports/", report, " Report Boats by season Ada []"), "Hidden"},
 		{fmt.Sprint("/o/trip/", tern), "Hidden", "Hidden"},
@@ -181,7 +181,7 @@ func TestAnAppThatShowsARecordHearsOfIt(t *testing.T) {
 	tern, gull := a.make("boat", map[string]any{"name": "Tern", "owner_id": 3}), a.make("boat", map[string]any{"name": "Gull", "owner_id": 1})
 	trip := a.make("trip", map[string]any{"name": "Round the bay", "code": "T-1", "owner_id": 3})
 	at := fmt.Sprint(a.URL, "/o/boat/", tern)
-	if is := watch(a.cal, "yard", fmt.Sprint("/o/boat/", tern, "?item=4"), true); is.Address != at || !is.On {
+	if is := watch(a.cal, "yard", fmt.Sprint("/o/boat/", tern, "?comment=4"), true); is.Address != at || !is.On {
 		t.Errorf("Cal has the yard hear of Tern: %+v", is)
 	}
 	watch(a.cal, "loft", "/trips/T-1", true)

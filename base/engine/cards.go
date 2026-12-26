@@ -134,7 +134,7 @@ func (e *Engine) opening(ctx context.Context, address string) (toOpen, error) {
 		return toOpen{}, nil
 	}
 	q := at.Query()
-	item := WholeNum(q.Get("item"))
+	item := WholeNum(q.Get("comment"))
 	for _, page := range e.pages {
 		if object, id, err := page(ctx, at); err != nil || object != "" {
 			return toOpen{object: object, id: id, item: item}, err
@@ -302,7 +302,7 @@ func (e *Engine) noteCard(ctx context.Context, v *Viewer, item int64, on *Card, 
 	if !e.Hears(ctx, v, item) {
 		return nil, nil
 	}
-	card := &Card{Address: on.Address + "?item=" + strconv.FormatInt(item, 10), Facts: [][2]string{{on.Kind, strings.TrimSpace(on.Key + " " + on.Title)}}, Acts: []CardAct{}}
+	card := &Card{Address: on.Address + "?comment=" + strconv.FormatInt(item, 10), Facts: [][2]string{{on.Kind, strings.TrimSpace(on.Key + " " + on.Title)}}, Acts: []CardAct{}}
 	var kind, subject, body string
 	err := e.Reader(ctx).QueryRowContext(ctx, `SELECT i.kind, coalesce(i.subject, c.subject, ''), i.body, coalesce(i.created_by, 0) FROM item i JOIN conversation c ON c.id = i.conversation_id
 		WHERE i.id = ? AND EXISTS (SELECT 1 FROM conversation_link WHERE conversation_id = c.id AND record_id = ?)`, item, on.ID).Scan(&kind, &subject, &body, &card.owner)

@@ -247,7 +247,16 @@ with none draws nothing of it. A record bound to one of another app's is a **bon
   one that only a linked app sets off.
 - `a.Across("POST /api/boats", "Make a boat", args)` offers a route to other apps' flows, its needed fields first.
 - What is about a bond asks `v.Present()`: a flow, a key and a linked app with nobody behind it read none.
-- `app/linked.go` has the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
+- **A card** is what a page's address shows wherever somebody pasted it, as they may see it (`engine/cards.go`): any record, a note on one
+  (`?comment=`), a view, a report, whatever `Saves` a page of its own, and a record's bare key. It has what `Introduces` says, else the name and the stage, whose it is, and
+  a few facts: `Introduction.Facts`, else the first two of its page with something in them. `e.Pages(func(ctx, url) (object, id, err))` says which record an address of the app's own is of.
+  `a.OnCard("boat", func(ctx, v, card) ([]engine.CardAct, error))` says what may be done from it now, three tools at most with what each asks for; with
+  no more said it is moving it to a stage and writing on it (`a.MoveAct`, `a.NoteAct`).
+- An app that shows another's cards asks to hear of each record once, `e.WatchThere(ctx, v, address, on)`, and `e.OnCardNews(func(w, from, news) error)` follows what it is
+  told: an address, one word, a line's id and whose doing, never what it says (`engine/watched.go`). `e.ShowsCards` says who may have an address on a page, and their
+  pages ask for it anew. `e.CardsThere`, `e.PeopleThere` (who belongs to it, and who may read it) and `e.ActThere` ask as somebody present.
+- On a page `<app-card [address]="a" />` draws one, and with `[small]="true"` in a line of words. All on the screen are asked for in one call (`linked/cards.ts`).
+- `app/linked.go` and `app/cards.go` have the doors. A screen puts `<app-bound object="boat" [id]="id">` where the linked records go; `linkedApps()` says
   whether there are any apps at all. The launcher and the app switch reach the person's other apps by themselves.
 - `Demo.Linked` pairs records of the sample with those of a linked app's sample.
 
