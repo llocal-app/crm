@@ -101,6 +101,17 @@ export class Rail extends Frame {
   private readonly dragged = signal<Record<string, number>>({});
   protected readonly width = computed(() => this.dragged()[this.keeps()] ?? ((this.api.browser && Number(localStorage.getItem(this.keeps()))) || this.usual()));
 
+  private readonly root = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    super();
+    // An iPhone lays its keyboard over a page and pushes it up: the frame is as high as what is seen, and where that is.
+    const seen = this.api.browser && matchMedia('(pointer: coarse)').matches ? visualViewport : null;
+    const fit = () => { this.root.style.height = `${seen!.height * seen!.scale}px`; this.root.style.top = seen!.scale === 1 ? `${seen!.offsetTop}px` : '0'; };
+    seen?.addEventListener('resize', fit);
+    seen?.addEventListener('scroll', fit);
+  }
+
   protected override scrolls() { return this.main().nativeElement; }
 
   /** What a loader gives. Until it has come the one before stays, or, with `anew`, nothing. */

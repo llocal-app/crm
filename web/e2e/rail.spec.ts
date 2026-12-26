@@ -20,6 +20,7 @@ async function way() {
   return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, cut: () => { shut = true; server.closeAllConnections(); }, mend: () => { shut = false; }, end: () => { server.closeAllConnections(); server.close(); } };
 }
 
+// The two widths share the app, so what one says the other hears.
 const heard = (page: Page) => page.evaluate(() => (window as unknown as { heard: number[] }).heard);
 /** What came from a stream is written down as it comes, before the app makes one thing of the same told twice. */
 const listens = (page: Page) => page.addInitScript(() => {
@@ -32,7 +33,7 @@ test('the frame, a page cut off that misses and doubles nothing, and one that he
   const say = async (channel: number, body: string) => (await (await ada.post(`/api/radio/${channel}`, { data: { body } })).json()).n as number;
   const bar = page.getByRole('navigation', { name: 'Harbor' }), list = page.getByRole('navigation', { name: 'Channels' }), said = page.getByRole('list', { name: 'Said' });
   await listens(page);
-  const first = await say(1, 'Fog until noon');
+  await say(1, 'Fog until noon');
   await page.goto(by.url);
 
   // The bar, and the list its place brings; on a phone the list is the screen.
@@ -79,8 +80,9 @@ test('the frame, a page cut off that misses and doubles nothing, and one that he
   by.mend();
   await expect(said).toContainText('Dunlin is in');
   await expect(page.getByText('Can’t reach Harbor.')).toHaveCount(0);
-  const all = await heard(page);
-  expect(all.filter(n => n >= before)).toEqual(Array.from({ length: last - before + 1 }, (_, i) => before + i));
+  const since = (await heard(page)).filter(n => n >= before);
+  expect(since).toContain(last);
+  expect(since).toEqual(since.map((_, i) => before + i));
   expect(again).toEqual([]);
 
   // Hidden, as behind another window: it goes on hearing, and counts.
@@ -88,7 +90,7 @@ test('the frame, a page cut off that misses and doubles nothing, and one that he
   const unseen = await say(1, 'Anybody there?');
   await expect.poll(() => heard(page)).toContain(unseen);
   await expect(said).toContainText('Anybody there?');
-  if (wide) await expect(list.getByRole('link', { name: /All boats 1/ })).toBeVisible();
+  if (wide) await expect(list.getByRole('link', { name: /All boats \d+/ })).toBeVisible();
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
 
   // A shared page stands in the frame, and what the first person alone may hear reaches nobody else.
@@ -100,11 +102,10 @@ test('the frame, a page cut off that misses and doubles nothing, and one that he
   await page.goto(`${by.url}/_llocal/switch?to=1`);
   await page.goto(`${by.url}/radio/1`);
   await expect(said).toContainText('Anybody there?');
-  await say(3, 'For the pilots');
-  const open = await say(1, 'Over and out');
+  const kept = await say(3, 'For the pilots'), open = await say(1, 'Over and out');
   await expect(said).toContainText('Over and out');
-  expect((await heard(page)).filter(n => n >= open - 1)).toEqual([open]);
-  expect(first).toBeLessThan(open);
+  await expect.poll(() => heard(page)).toContain(open);
+  expect(await heard(page)).not.toContain(kept);
   by.end();
   await ada.dispose();
 });

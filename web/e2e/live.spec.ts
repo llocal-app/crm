@@ -16,7 +16,8 @@ test('an open record asks for nothing while nothing happens, and hears at once w
   await page.clock.runFor(5_000);
   await page.waitForLoadState('networkidle');
   const requests = asked(page);
-  await page.clock.runFor('01:00:00');
+  // Leads are scored again each hour: that is work, and it is asked for then.
+  await page.clock.runFor('45:00');
   expect(requests).toEqual([]);
 
   const other = await page.context().newPage(), name = unique('Gull');
