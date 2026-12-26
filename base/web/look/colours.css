@@ -1,5 +1,6 @@
 :root, [data-look="light"] {
   --accent-mark: var(--accent-fill);
+  --raised-mute: #5d6370;
   --on-bright: #15171c;
   --night: #15171c;
 
@@ -39,6 +40,7 @@
   [data-look="dark"] {
     --accent-mark: color-mix(in oklch, var(--accent) 75%, #fff);
 
+    --raised-mute: #c8cdd7;
     --night: #3b404b;
 
     --chart-new: oklch(0.47 0.1 262);

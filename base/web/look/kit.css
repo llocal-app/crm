@@ -16,7 +16,7 @@
 
     --ground: color-mix(in oklab, var(--accent-fill) 5%, #111318);
     --surface: color-mix(in oklab, var(--accent-fill) 4%, #1f2229);
-    --raised: #4a505e;
+    --raised: #444a58;
     --ink: #eceef2;
     --ink-soft: #bfc4ce;
     --ink-mute: #a4abb8;

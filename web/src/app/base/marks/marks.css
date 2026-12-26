@@ -53,7 +53,7 @@ kbd{padding:2px 7px;border-radius:7px;background:var(--wash-strong);color:var(--
 .rchip>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:12px;background:var(--wash-strong)}
 .seg>*{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:36px;height:32px;padding:0 11px;border-radius:9px;color:var(--ink-soft);font-weight:var(--weight-medium);white-space:nowrap}
-.seg>.on{background:var(--raised);color:var(--ink);font-weight:var(--weight-strong);box-shadow:0 0 0 1px rgb(var(--shade) / .04),0 1px 3px rgb(var(--shade) / .1)}
+.seg>.on{--ink-mute:var(--raised-mute);background:var(--raised);color:var(--ink);font-weight:var(--weight-strong);box-shadow:0 0 0 1px rgb(var(--shade) / .04),0 1px 3px rgb(var(--shade) / .1)}
 .cmenu .seg{display:flex;margin:6px 4px}
 .cmenu .seg>button{flex:1;width:auto;min-height:32px;border-radius:9px}
 .cmenu .seg>.on{background:var(--raised)}

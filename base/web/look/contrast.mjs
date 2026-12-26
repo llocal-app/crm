@@ -14,7 +14,7 @@ const own = mark => process.argv.slice(2).filter(a => a.includes(mark)).map(a =>
 
 const words = [
   ...each(['ink', 'ink-soft', 'ink-mute'], [...plain, ...chosen]), ...each(['accent-ink'], [...plain.slice(0, 5), ...chosen]),
-  ...each(['ink', 'ink-soft'], ['raised', 'neutral-wash', 'good-wash', 'warn-wash', 'bad-wash', 'info-wash']), ['placeholder', 'surface'],
+  ...each(['ink', 'ink-soft'], ['raised', 'neutral-wash', 'good-wash', 'warn-wash', 'bad-wash', 'info-wash']), ['placeholder', 'surface'], ['raised-mute', 'raised'],
   ...each(['good', 'warn', 'bad'], ['ground', 'surface', 'accent-wash']), ...['good', 'warn', 'bad', 'info', 'violet'].map(c => [c, `${c}-wash`]), ['info', 'surface'],
   ...each(['surface'], ['ink', 'good', 'warn', 'bad']), ...each(['on-accent'], ['accent-fill', 'accent-fill-hover', 'night']),
   ...each(['on-float', 'on-float-soft', 'on-float-mute'], ['float']), ['on-float', 'night'], ['on-bright', 'chart-warn'], ...each(['on-paper', 'on-paper-mute'], ['paper']),
