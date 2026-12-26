@@ -151,10 +151,28 @@ func fewer(notes []note) []note {
 		}
 	}
 	order := func(a, b note) int {
-		return cmp.Or(strings.Compare(a.word, b.word), strings.Compare(a.on.Object, b.on.Object), cmp.Compare(a.on.ID, b.on.ID))
+		return cmp.Or(strings.Compare(a.word, b.word), strings.Compare(a.on.Object, b.on.Object), cmp.Compare(a.on.ID, b.on.ID), cmp.Compare(named(a), named(b)))
 	}
 	slices.SortFunc(plain, order)
-	return append(slices.CompactFunc(plain, func(a, b note) bool { return order(a, b) == 0 }), words...)
+	once := plain[:0]
+	for _, n := range plain {
+		if last := len(once) - 1; last >= 0 && order(once[last], n) == 0 {
+			if one, other := once[last].on.To, n.on.To; one != nil {
+				once[last].on.To = func(person int64) bool { return one(person) || other(person) }
+			}
+			continue
+		}
+		once = append(once, n)
+	}
+	return append(once, words...)
+}
+
+// named is 1 where a note says itself who hears it.
+func named(n note) int {
+	if n.on.To == nil {
+		return 0
+	}
+	return 1
 }
 
 func (h *Hub) tell() {

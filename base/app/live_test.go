@@ -343,6 +343,22 @@ func TestWhatIsSaidIsHeardByWhomTheAppSays(t *testing.T) {
 	}
 }
 
+// Of much at once only the kind is told, to everyone whom any of it was for and to nobody else.
+func TestMuchAtOnceIsToldToAllItWasFor(t *testing.T) {
+	var all []note
+	for i := range int64(20) {
+		all = append(all, note{on: engine.Event{Object: "talk", ID: i + 1, To: func(p int64) bool { return p == i%2+1 }}})
+	}
+	all = append(all, note{on: engine.Event{Object: "talk", ID: 30}})
+	h := newHub(nil, func(_ context.Context, v *engine.Viewer, _ engine.Event) bool { return v.ID == 4 })
+	told := fewer(all)
+	for person, want := range map[int64]string{1: "[data: talk\n\n]", 2: "[data: talk\n\n]", 3: "[]", 4: "[data: talk\n\n]"} {
+		if got := h.heard(&engine.Viewer{ID: person}, told); fmt.Sprint(got) != want {
+			t.Errorf("%d heard %q", person, got)
+		}
+	}
+}
+
 // Whoever hears little of much that is said is told now and then where the stream stands, and misses nothing by a cut.
 func TestAQuietPageKeepsItsPlace(t *testing.T) {
 	h := newHub(everyone, func(context.Context, *engine.Viewer, engine.Event) bool { return true })
