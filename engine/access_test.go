@@ -598,8 +598,10 @@ func TestEveryWayInIsSwept(t *testing.T) {
 	// NextDue says when a job falls due, and nothing of it;
 	// ZoomHost says what Zoom does for the person asking, no record; whom a saved thing is shared with, which
 	// is whose and who changes it, is no record either (TestWhoOpensChangesAndStarsWhatIsShared), nor is what
-	// a report or a gadget asks for: a record it is told is read as the person.
-	neither := []string{"Stop", "NextDue", "Offers", "Joins", "Rights", "Arrives", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares",
+	// a report or a gadget asks for: a record it is told is read as the person. The devices somebody is told
+	// on are their own, and what is told there is the app's to say (TestADevicesLife).
+	neither := []string{"Devices", "SaveDevice", "RemoveDevice", "EndDevices", "PushKey", "Pushes", "Push", "TryPush", "TakeBack",
+		"Stop", "NextDue", "Offers", "Joins", "Rights", "Arrives", "ShutOut", "ThingPage", "Things", "ThingsCalled", "Thing", "Changing", "Giving", "Share", "Give", "Star", "Starred", "NameShares",
 		"ViewColumns", "KeepColumns", "ReportKind", "ReportKinds", "GadgetKinds", "Gadget", "Asks", "Told", "ZoomHost", "Address", "Sends", "VisitorZone", "SampleIn", "SampleState", "AskAdmins",
 		"Letters", "Skills", "Fills", "FlowsToRun", "UnreadApart", "NoticeChoices", "CanMail", "Mails", "Catalog", "Before", "Handle", "Queue", "Work", "Reconcile", "Atomic", "Tally", "Tallied",
 		"CheckRules", "Today", "DB", "LearnNow", "Submitted", "Tick", "WorkFor", "Addressed", "AnswersByMail", "SetKey", "Sealing", "WorkOn", "Seller", "TaxRate", "Hides", "FindServers", "Passwords",
@@ -653,7 +655,7 @@ func TestEveryWayInIsSwept(t *testing.T) {
 		"Error.Error", "FieldError.String", "Message.Header", "Message.Automatic", "RateLimited.Error", "Wait.Error", "Answered.Error", "FieldError.In", "Company.MarshalJSON", "CompanySettings.MarshalJSON", "CompanySettings.UnmarshalJSON", "term.String", "fact.String", "Reader.Moment"}
 	for _, name := range strings.Fields(`Str Num Table Handle Refusing RefusingOn Wrong WrongAs Each Ident Ints ExportObject ActivityObject OnName Inline FlowViewer NullID PlainWords CheckTold Listed ManagerOf
 		Norm Singular PlainName SourceObject Ignore Count FirstProblem TextOf Moment Clip Unstage PublicAddress StageOf PathSQL Optional WholeNum Counted Bounded LocalDay Normal NormalPhone NormalDomain NormalName
-		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad ClipTo`) {
+		Cut HTMLText Written MailRef MessageID ProviderSaid OnlyAdmin HandOnSQL Unchanged Nullable RefKey Shown Same Roles TurnedDown CmpErr OpenHoursOf Untelling AllWrong FlowNews.Line Abroad ClipTo BrowserOf`) {
 		plain = append(plain, name)
 	}
 	// Types a part holds only inside a write, a step, a pull or a statement already made for a viewer, and the
