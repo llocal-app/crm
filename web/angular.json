@@ -37,6 +37,23 @@
           "defaultConfiguration": "production"
         }
       }
+    },
+    "box": {
+      "projectType": "application",
+      "root": "e2e/box",
+      "sourceRoot": "e2e/box",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "e2e/box/main.ts",
+            "index": "e2e/box/index.html",
+            "outputPath": { "base": "dist/box", "browser": "" },
+            "tsConfig": "e2e/box/tsconfig.json",
+            "styles": ["src/styles.css"]
+          }
+        }
+      }
     }
   }
 }

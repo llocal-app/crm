@@ -146,7 +146,7 @@ func fewer(notes []note) []note {
 		}
 	}
 	for i, n := range plain {
-		if changed > 8 && n.word == "" && n.on.Object != "notification" {
+		if changed > 8 && n.word == "" && n.on.Object != "notification" && n.on.Object != "draft" {
 			plain[i].on.ID = 0
 		}
 	}
