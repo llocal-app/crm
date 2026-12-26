@@ -3,7 +3,7 @@ import { Component, ViewEncapsulation, computed, effect, inject, signal, untrack
 import { Api } from '../api';
 import { t } from '../i18n';
 import { app } from '../manifest';
-import { Glyph } from '../marks/marks-shell';
+import { Glyph } from '../marks/marks';
 import { Installed } from './installed';
 import { InstallSteps } from './steps';
 
