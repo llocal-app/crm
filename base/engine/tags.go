@@ -48,12 +48,19 @@ func (e *Engine) Tags(ctx context.Context, v *Viewer, object string, id int64) (
 	return e.tags(ctx, `SELECT g.name, g.color FROM record_tag rt JOIN tag g ON g.id = rt.tag_id WHERE rt.record_id = ? ORDER BY g.name`, id)
 }
 
-func (e *Engine) TagNames(ctx context.Context, v *Viewer, typed string) ([]Tag, error) {
+// TagNames are the tags on what somebody may read, by what they typed.
+func (e *Engine) TagNames(ctx context.Context, v *Viewer, typed string) (_ []Tag, err error) {
 	if v == nil {
 		return nil, Refusing(403, i18n.T("tag.signed_in", "Only someone signed in sees the tags."))
 	}
-	typed = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(typed))
-	return e.tags(ctx, `SELECT name, color FROM tag WHERE name LIKE ? ESCAPE '\' ORDER BY name LIMIT 200`, typed+"%")
+	ctx, done := Bounded(ctx, &err)
+	defer done()
+	c := e.Catalog()
+	s := e.Select(c, v, c.ByName["record"], false)
+	may, typed := s.Whichever("r"), strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(typed))
+	return e.tags(ctx, `SELECT g.name, g.color FROM tag g WHERE g.name LIKE `+s.Arg(typed+"%")+` ESCAPE '\'
+		AND EXISTS (SELECT 1 FROM record_tag rt JOIN record r ON r.id = rt.record_id WHERE rt.tag_id = g.id AND r.deleted_at IS NULL AND (`+may+`) IS 1)
+		ORDER BY g.name LIMIT 200`, append(s.args, e.Params(c, v)...)...)
 }
 
 func (e *Engine) tags(ctx context.Context, query string, args ...any) ([]Tag, error) {
