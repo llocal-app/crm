@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/llocal-app/crm/base/i18n"
+	"github.com/llocal-app/crm/base/rich"
 )
 
 func (s *Select) heard(c, i string) string {
@@ -190,7 +191,7 @@ func (w *Work) Note(n Note, how Manner) (int64, error) {
 	}
 	item, _ := res.LastInsertId()
 	w.Heard = append(w.Heard, item)
-	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+body.Text)); err != nil {
+	if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, item, strings.TrimSpace(n.Subject+" "+body.Sought)); err != nil {
 		return 0, err
 	}
 	if err := w.spoke(item, body.Text); err != nil {
@@ -465,7 +466,14 @@ func (w *Work) spoken(item int64, kind, did string, records []int64) (Spoken, er
 }
 
 func (w *Work) found(item int64) error {
-	return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) SELECT i.id, trim(c.subject || ' ' || i.body) FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item)
+	var text, doc string
+	if err := w.Tx.QueryRowContext(w.Ctx, `SELECT trim(c.subject || ' ' || i.body), coalesce(i.doc, '') FROM item i JOIN conversation c ON c.id = i.conversation_id WHERE i.id = ?`, item).Scan(&text, &doc); err != nil {
+		return Ignore(err, sql.ErrNoRows)
+	}
+	if doc != "" {
+		text = sought(text, rich.Stored(doc))
+	}
+	return w.Exec(`INSERT OR REPLACE INTO item_search (rowid, body) VALUES (?, ?)`, item, text)
 }
 
 func (w *Work) rewrite(item int64, kind string, records []int64, words Prose) error {

@@ -31,6 +31,7 @@ type Attrs struct {
 	Rowspan  int    `json:"rowspan,omitempty"`
 	Person   int64  `json:"person,omitempty"`
 	Team     int64  `json:"team,omitempty"`
+	Record   int64  `json:"record,omitempty"`
 	File     int64  `json:"file,omitempty"`
 	Name     string `json:"name,omitempty"`
 	Width    int    `json:"width,omitempty"`
@@ -112,7 +113,7 @@ func (n Node) Refiled(to map[int64]int64) Node {
 func (n Node) Loose(name func(Attrs) string) Node {
 	switch {
 	case n.Type == "mention":
-		return Text("@" + n.Attrs.Said().called(name))
+		return Text(n.Attrs.Said().called(name))
 	case n.Type == "media":
 		return Node{Type: "paragraph", Content: []Node{Text(n.Attrs.Said().Name)}}
 	case n.Attrs.Said().File != 0:
@@ -143,15 +144,19 @@ func (n Node) Empty() bool {
 }
 
 func (n Node) Mentions() (people, teams []int64) {
-	of := func(id func(Attrs) int64) []int64 {
-		return gather(n, func(n Node) []int64 {
-			if n.Type == "mention" && id(n.Attrs.Said()) != 0 {
-				return []int64{id(*n.Attrs)}
-			}
-			return nil
-		})
-	}
-	return of(func(a Attrs) int64 { return a.Person }), of(func(a Attrs) int64 { return a.Team })
+	return n.mentioned(func(a Attrs) int64 { return a.Person }), n.mentioned(func(a Attrs) int64 { return a.Team })
+}
+
+// Records are those it mentions, as #general does a channel.
+func (n Node) Records() []int64 { return n.mentioned(func(a Attrs) int64 { return a.Record }) }
+
+func (n Node) mentioned(id func(Attrs) int64) []int64 {
+	return gather(n, func(n Node) []int64 {
+		if n.Type == "mention" && id(n.Attrs.Said()) != 0 {
+			return []int64{id(*n.Attrs)}
+		}
+		return nil
+	})
 }
 
 func (n Node) Files() []int64 {

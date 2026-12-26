@@ -248,7 +248,7 @@ func (e *Engine) items(ctx context.Context, c *Catalog, v *Viewer, rec int64, id
 		return nil
 	})
 	if err == nil {
-		err = e.shownRich(ctx, e.db, v, slices.Collect(maps.Values(out)), "doc")
+		err = e.shownRich(ctx, v, slices.Collect(maps.Values(out)), "doc")
 	}
 	if err != nil {
 		return nil, err

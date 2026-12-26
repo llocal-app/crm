@@ -69,6 +69,8 @@ var shapes = map[string]shape{
 			return Attrs{Person: a.Person}, a.Person > 0
 		case a.Team != 0:
 			return Attrs{Team: a.Team}, a.Team > 0
+		case a.Record != 0:
+			return Attrs{Record: a.Record}, a.Record > 0
 		}
 		return Attrs{Name: a.Name}, a.Name != ""
 	}},

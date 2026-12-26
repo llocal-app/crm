@@ -12,7 +12,7 @@ import (
 )
 
 func called(a Attrs) string {
-	return map[Attrs]string{{Person: 12}: "Ana Silva", {Team: 3}: "Billing"}[a]
+	return map[Attrs]string{{Person: 12}: "Ana Silva", {Team: 3}: "Billing", {Record: 17}: "#general"}[a]
 }
 
 func golden(t *testing.T, name string) string {
@@ -54,7 +54,7 @@ func TestEverything(t *testing.T) {
 		Key:   func(key string) string { return "/browse/" + key },
 	}), "><", ">\n<"), golden(t, "everything.html"))
 	people, teams := doc.Mentions()
-	same(t, "what it names", fmt.Sprint(people, teams, doc.Files(), doc.Keys(keys)), "[12] [3] [7 9] [PAY-12]")
+	same(t, "what it names", fmt.Sprint(people, teams, doc.Records(), doc.Files(), doc.Keys(keys)), "[12] [3] [17] [7 9] [PAY-12]")
 }
 
 func TestMarkdownAsPeopleWriteIt(t *testing.T) {
@@ -168,6 +168,7 @@ func TestWhatComesFromOutside(t *testing.T) {
 		words(`{"type":"text","text":""}`):                                "words",
 		words(`{"type":"date","attrs":{"day":"31/12/2026"}}`):             "attributes",
 		words(`{"type":"mention","attrs":{"team":-1}}`):                   "attributes",
+		words(`{"type":"mention","attrs":{"record":-1}}`):                 "attributes",
 		words(`{"type":"status","attrs":{"text":"x","color":"red;x"}}`):   "attributes",
 		words(`{"type":"text","text":"x","marks":[{"type":"onclick"}]}`):  "no mark called",
 		in(deep): "one inside another",

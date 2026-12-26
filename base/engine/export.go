@@ -567,7 +567,7 @@ func (x *exporter) then(o *Object, f *Field, held string) string {
 		return ""
 	case f.Type == "rich_text":
 		doc := rich.Stored(held)
-		called, err := names(x.ctx, x.e.db, doc)
+		called, err := x.e.NamesFor(x.ctx, x.v, doc)
 		if err != nil {
 			return ""
 		}
@@ -706,7 +706,7 @@ func (x *exporter) items() error {
 			return nil
 		})
 		if err == nil {
-			err = e.shownRich(x.ctx, e.db, x.v.InMarkdown(), docs, "body")
+			err = e.shownRich(x.ctx, x.v.InMarkdown(), docs, "body")
 		}
 		if err != nil {
 			return err

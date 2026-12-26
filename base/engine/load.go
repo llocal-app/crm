@@ -552,7 +552,7 @@ func (e *Engine) loadJob(ctx context.Context, j *Job) error {
 		for o := j.Progress["object"]; o < int64(len(l.order)); o++ {
 			om := l.order[o]
 			for !l.dry && l.files() != "" && om.To != "file" && time.Now().Before(until) {
-				rows, err := l.rowsWhere(ctx, om.Source, j.Progress["after"], `state IN ('made', 'updated') AND content LIKE '%](file:%'`, 100)
+				rows, err := l.rowsWhere(ctx, om.Source, j.Progress["after"], `state IN ('made', 'updated') AND (content LIKE '%](file:%' OR content LIKE '%](mention:record-%')`, 100)
 				if err != nil {
 					return err
 				}
@@ -2015,7 +2015,7 @@ func (l *loader) item(w *Work, om *ObjectMap, s *staged, key string) error {
 		}
 		a.Item, _ = res.LastInsertId()
 		s.record = a.Item
-		if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, a.Item, strings.TrimSpace(Str(values["subject"])+" "+body)); err != nil {
+		if err := w.Exec(`INSERT INTO item_search (rowid, body) VALUES (?, ?)`, a.Item, strings.TrimSpace(Str(values["subject"])+" "+sought(body, whole.Node))); err != nil {
 			return err
 		}
 		if err := w.spoke(a.Item, body); err != nil {

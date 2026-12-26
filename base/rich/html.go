@@ -99,7 +99,7 @@ func (v View) inline(b *strings.Builder, n Node) {
 	case "hardBreak":
 		b.WriteString("<br>")
 	case "mention":
-		b.WriteString("<strong>@" + html.EscapeString(a.called(v.Name)) + "</strong>")
+		b.WriteString("<strong>" + html.EscapeString(a.called(v.Name)) + "</strong>")
 	case "date":
 		b.WriteString(`<time datetime="` + a.Day + `">` + html.EscapeString(v.Day(a.Day)) + "</time>")
 	case "status":

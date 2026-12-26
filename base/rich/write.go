@@ -13,7 +13,7 @@ type writer struct {
 	plain bool
 }
 
-// Plain and Markdown are given what a mention's person or team is called now.
+// Plain and Markdown are given what a mention's person or team is called now, and a record with its sign: #general.
 func (n Node) Plain(name func(Attrs) string) string {
 	return writer{name, true}.blocks(n.Content, false)
 }
@@ -23,10 +23,13 @@ func (n Node) Markdown(name func(Attrs) string) string {
 }
 
 func (a Attrs) called(name func(Attrs) string) string {
-	if a.Person == 0 && a.Team == 0 {
-		return a.Name
+	switch {
+	case a.Record != 0:
+		return name(a)
+	case a.Person == 0 && a.Team == 0:
+		return "@" + a.Name
 	}
-	return name(a)
+	return "@" + name(a)
 }
 
 func (w writer) blocks(nodes []Node, tight bool) string {
@@ -244,11 +247,14 @@ func (w writer) leaf(n Node) string {
 		}
 		return "\\\n"
 	case "mention":
-		label, to = "@"+a.called(w.name), "mention:"
-		if a.Person != 0 {
+		label, to = a.called(w.name), "mention:"
+		switch {
+		case a.Person != 0:
 			to = fmt.Sprintf("mention:%d", a.Person)
-		} else if a.Team != 0 {
+		case a.Team != 0:
 			to = fmt.Sprintf("mention:team-%d", a.Team)
+		case a.Record != 0:
+			to = fmt.Sprintf("mention:record-%d", a.Record)
 		}
 	case "date":
 		label, to = a.Day, "date:"+a.Day

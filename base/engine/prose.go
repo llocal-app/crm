@@ -23,11 +23,13 @@ func (p *Prose) UnmarshalJSON(raw []byte) error {
 	return json.Unmarshal(raw, (*string)(p))
 }
 
-// Reading is prose as an item keeps it: its plain words, and the document where that says more.
+// Reading is prose as an item keeps it: its plain words, and the document where that says more. A record it mentions is only
+// what kind of thing it is in Text, which all who read the item may see, and goes by its id in Sought, the words to find it by.
 type Reading struct {
 	rich.Node
-	Text string
-	Doc  any
+	Text   string
+	Doc    any
+	Sought string
 }
 
 func (w *Work) Reads(words Prose) (Reading, error) {
@@ -44,10 +46,11 @@ func (w *Work) Reads(words Prose) (Reading, error) {
 		return Reading{}, err
 	}
 	s := Reading{Node: doc, Text: strings.TrimSpace(doc.Plain(called))}
+	s.Sought = sought(s.Text, doc)
 	if !doc.Simple() {
 		s.Doc = document(doc)
 	} else if strings.Join(strings.Fields(s.Text), " ") == strings.Join(strings.Fields(text), " ") {
-		s.Text = text
+		s.Text, s.Sought = text, text
 	}
 	return s, nil
 }
@@ -72,20 +75,24 @@ func document(doc rich.Node) string {
 
 func names(ctx context.Context, q Queryer, docs ...rich.Node) (func(rich.Attrs) string, error) {
 	called := map[rich.Attrs]string{}
-	var people, teams []int64
+	var people, teams, records []int64
 	for _, doc := range docs {
 		p, t := doc.Mentions()
-		people, teams = append(people, p...), append(teams, t...)
+		people, teams, records = append(people, p...), append(teams, t...), append(records, doc.Records()...)
 	}
 	for _, in := range []struct {
-		table string
+		named string
 		ids   []int64
 		as    func(int64) rich.Attrs
-	}{{"_user", people, func(id int64) rich.Attrs { return rich.Attrs{Person: id} }}, {"_group", teams, func(id int64) rich.Attrs { return rich.Attrs{Team: id} }}} {
+	}{
+		{"_user", people, func(id int64) rich.Attrs { return rich.Attrs{Person: id} }},
+		{"_group", teams, func(id int64) rich.Attrs { return rich.Attrs{Team: id} }},
+		{"(SELECT r.id, '#' || lower(replace(o.label, ' ', '-')) AS name FROM record r JOIN _object o ON o.id = r.object_id)", records, func(id int64) rich.Attrs { return rich.Attrs{Record: id} }},
+	} {
 		if len(in.ids) == 0 {
 			continue
 		}
-		if err := Each(ctx, q, fmt.Sprintf(`SELECT id, name FROM %s WHERE id IN (%s)`, in.table, Ints(in.ids)), nil, func(rows *sql.Rows) error {
+		if err := Each(ctx, q, fmt.Sprintf(`SELECT id, name FROM %s WHERE id IN (%s)`, in.named, Ints(in.ids)), nil, func(rows *sql.Rows) error {
 			var id int64
 			var name string
 			err := rows.Scan(&id, &name)
@@ -98,6 +105,48 @@ func names(ctx context.Context, q Queryer, docs ...rich.Node) (func(rich.Attrs) 
 	return func(a rich.Attrs) string { return called[a] }, nil
 }
 
+// NamesFor says what those a document mentions are called to a reader: a record they may not see is only what kind of thing it is.
+func (e *Engine) NamesFor(ctx context.Context, v *Viewer, docs ...rich.Node) (func(rich.Attrs) string, error) {
+	called, err := names(ctx, e.Reader(ctx), docs...)
+	var records []int64
+	for _, doc := range docs {
+		records = append(records, doc.Records()...)
+	}
+	if err != nil || len(records) == 0 {
+		return called, err
+	}
+	known, err := e.recordsTo(ctx, v, records)
+	return func(a rich.Attrs) string {
+		if a.Record != 0 {
+			return known[a.Record].word()
+		}
+		return called(a)
+	}, err
+}
+
+// WordsFor are the plain words of what was said as a reader may have them, from the body and the document it is kept with.
+func (e *Engine) WordsFor(ctx context.Context, v *Viewer, body, doc string) (string, error) {
+	if !strings.Contains(doc, `"record":`) {
+		return body, nil
+	}
+	read := rich.Stored(doc)
+	called, err := e.NamesFor(ctx, v, read)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(read.Plain(called)), nil
+}
+
+// sought has each record a document mentions by its id, so that nobody finds by its name what they may not see.
+func sought(text string, doc rich.Node) string {
+	for _, id := range doc.Records() {
+		text += " " + recordWord(id)
+	}
+	return text
+}
+
+func recordWord(id int64) string { return fmt.Sprintf("zzr%d", id) }
+
 // An agent, a key and a flow read Markdown; a person's screen reads the document.
 func (v *Viewer) readsMarkdown() bool { return v != nil && v.Through != "" && !v.Documents }
 
@@ -108,7 +157,7 @@ func (v *Viewer) InMarkdown() *Viewer {
 	return &as
 }
 
-func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []map[string]any, fields ...string) error {
+func (e *Engine) shownRich(ctx context.Context, v *Viewer, records []map[string]any, fields ...string) error {
 	markdown := v.readsMarkdown()
 	var docs []rich.Node
 	for _, r := range records {
@@ -128,7 +177,7 @@ func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []
 	if len(docs) == 0 {
 		return nil
 	}
-	called, err := names(ctx, q, docs...)
+	called, err := e.NamesFor(ctx, v, docs...)
 	for _, r := range records {
 		for _, name := range fields {
 			if doc, ok := r[name].(rich.Node); ok {
@@ -142,7 +191,7 @@ func (e *Engine) shownRich(ctx context.Context, q Queryer, v *Viewer, records []
 // RichFor is one stored text as its reader gets it: a document, or Markdown.
 func (e *Engine) RichFor(ctx context.Context, v *Viewer, stored string) (any, error) {
 	one := map[string]any{"text": stored}
-	err := e.shownRich(ctx, e.db, v, []map[string]any{one}, "text")
+	err := e.shownRich(ctx, v, []map[string]any{one}, "text")
 	return one["text"], err
 }
 

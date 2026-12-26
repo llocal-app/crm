@@ -182,13 +182,17 @@ func (e *Engine) saidLately(ctx context.Context, v *Viewer, on map[int64]Hit, by
 	c := e.Catalog()
 	s := e.Select(c, v, c.ByName["record"], false)
 	var out []Happening
-	query := fmt.Sprintf(`SELECT min(l.record_id), i.kind, i.occurred_at, coalesce(i.created_by, 0), coalesce(`+wrote("i")+`, ''), i.body FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id
+	query := fmt.Sprintf(`SELECT min(l.record_id), i.kind, i.occurred_at, coalesce(i.created_by, 0), coalesce(`+wrote("i")+`, ''), i.body, coalesce(i.doc, '') FROM conversation_link l JOIN conversation c ON c.id = l.conversation_id
 		JOIN item i ON i.conversation_id = c.id LEFT JOIN _user u ON u.id = i.created_by
 		WHERE l.record_id IN (%s) AND (%s) IS 1%s GROUP BY i.id ORDER BY i.occurred_at DESC, i.id DESC LIMIT %d`, recordsOf(on), s.heard("c", "i"), onlyBy("i.created_by", by), streamed)
 	return out, Each(ctx, e.db, query, append(s.args, e.Params(c, v)...), func(rows *sql.Rows) error {
 		h := Happening{Did: "said"}
-		var kind, body string
-		if err := rows.Scan(&h.Record, &kind, &h.At, &h.By, &h.ByName, &body); err != nil {
+		var kind, body, doc string
+		err := rows.Scan(&h.Record, &kind, &h.At, &h.By, &h.ByName, &body, &doc)
+		if err == nil {
+			body, err = e.WordsFor(ctx, v, body, doc)
+		}
+		if err != nil {
 			return err
 		}
 		h.Said = excerpt(body, nil)

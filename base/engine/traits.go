@@ -16,6 +16,8 @@ type Trait struct {
 	Always       []string
 	Aside        []string
 	Words        bool
+	// Sign stands before its name where words mention one, as # does a channel's, and those are found by its name.
+	Sign string
 	// Absent says in SQL when a record has no such field; at is the column a path from it leads to.
 	Absent func(f *Field, at func(path string) string) string
 	// Whole has a formula of the company's own come to nothing where a number it works with is blank, in place of taking that for zero.

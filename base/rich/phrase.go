@@ -285,6 +285,8 @@ func chip(label, to string, picture bool) (Node, bool) {
 		a.Name = strings.TrimPrefix(label, "@")
 		if team, ok := strings.CutPrefix(value, "team-"); ok {
 			a.Team, _ = strconv.ParseInt(team, 10, 64)
+		} else if record, ok := strings.CutPrefix(value, "record-"); ok {
+			a.Record, _ = strconv.ParseInt(record, 10, 64)
 		} else {
 			a.Person, _ = strconv.ParseInt(value, 10, 64)
 		}
