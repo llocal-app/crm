@@ -196,7 +196,7 @@ app-mini .hole{fill:oklch(from var(--soft) 0.97 c h);stroke:var(--ink);stroke-wi
 .rp-main{display:grid;gap:var(--space-4);min-width:0}
 .rp-body.solo{grid-template-columns:minmax(0,1fr)}
 
-.rp-build{position:sticky;top:124px;display:grid;gap:0;padding:var(--space-2) 0;max-height:calc(100dvh - 148px);overflow:auto}
+.rp-build{position:sticky;top:calc(var(--over) + 27px);display:grid;gap:0;padding:var(--space-2) 0;max-height:calc(100dvh - 148px);overflow:auto}
 .rp-build>section{display:grid;gap:8px;padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--rule)}
 .rp-build>section:last-child{border-bottom:0}
 .rp-build h3{display:flex;align-items:baseline;gap:8px;color:var(--ink-mute);font-size:var(--m);font-weight:var(--weight-medium)}

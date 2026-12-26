@@ -268,7 +268,10 @@ a.morec{display:block}
 .lkv.mid>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lkv.mid>span:last-child{flex:none}
 .dt .lkv.mid wbr{display:none}
-.cst-t .mini .stream{stroke:color-mix(in oklch,var(--accent-fill) 22%,transparent)}
+.cst-t .mini path{fill:none;stroke-linecap:round}
+.cst-t .mini .stream{stroke:color-mix(in oklch,var(--accent-fill) 22%,transparent);stroke-width:16}
+.cst-t .mini rect{fill:var(--surface);stroke:var(--rule-strong);stroke-width:1.5}
+.cst-t .mini .l{stroke:var(--rule-strong);stroke-width:3}
 .cst-t .mini .glow{fill:color-mix(in oklch,var(--accent-fill) 8%,transparent)}
 .cst.fresh .state-a{margin-top:4px}
 .sheet:has(>table.dt){overflow-x:auto}

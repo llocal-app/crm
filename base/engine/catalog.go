@@ -709,7 +709,7 @@ func (c *Catalog) idsOf(o *Object, path string) (any, error) {
 
 func (e *Engine) For(v *Viewer) *Catalog {
 	c := e.Catalog()
-	out := &Catalog{Company: c.Company}
+	out := &Catalog{Company: c.Company, Pipelines: []*Pipeline{}}
 	for _, p := range c.Pipelines {
 		mine := *p
 		mine.Stages = slices.DeleteFunc(slices.Clone(p.Stages), func(s *Stage) bool { return s.Place != nil && !e.Access.Place(v, s.Place.ID) })

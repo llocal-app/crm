@@ -32,7 +32,7 @@ input[type="checkbox"].mixed{border-color:var(--accent-fill);background:var(--ac
 .dt tfoot td.first{color:var(--ink-mute);font-weight:var(--weight-medium)}
 .dt .stage,.dt .age,.dt .sla{vertical-align:middle}
 .pen{position:absolute;top:50%;left:8px;translate:0 -50%;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--wash-strong);color:var(--ink-soft)}
-.s-rail{display:grid;gap:2px;position:sticky;top:120px}
+.s-rail{display:grid;gap:2px;position:sticky;top:calc(var(--over) + 23px)}
 .search{display:grid;grid-template-columns:200px minmax(0,1fr);gap:var(--space-7);align-items:start}
 @media (max-width:639.98px){.search{grid-template-columns:minmax(0,1fr);gap:var(--space-4)}}
 .s-q{margin:0 0 var(--space-4);color:var(--ink-soft)}

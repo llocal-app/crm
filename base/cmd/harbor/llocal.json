@@ -1,0 +1,12 @@
+{
+  "shape": "standard",
+  "base": "go",
+  "build": "true",
+  "start": "./server",
+  "port": 8080,
+  "static": "web",
+  "roles": [
+    {"name": "admin", "title": "Admin", "about": "Everything, Setup included"},
+    {"name": "hand", "title": "Hand", "about": "The boats and the radio", "default": true}
+  ]
+}
